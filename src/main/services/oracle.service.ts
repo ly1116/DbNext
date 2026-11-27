@@ -186,12 +186,24 @@ export async function oraListColumns(connectionId: string, schema: string, table
   const conn = await pool.getConnection();
   try {
     const res = await conn.execute(
-      `SELECT c.COLUMN_NAME, c.DATA_TYPE, c.DATA_LENGTH, c.DATA_PRECISION, c.DATA_SCALE, c.NULLABLE, c.DATA_DEFAULT, cm.COMMENTS
+      `SELECT c.COLUMN_NAME, c.COLUMN_ID, c.DATA_TYPE, c.DATA_LENGTH, c.DATA_PRECISION, c.DATA_SCALE, c.NULLABLE, c.DATA_DEFAULT, cm.COMMENTS
        FROM ALL_TAB_COLUMNS c LEFT JOIN ALL_COL_COMMENTS cm ON cm.OWNER = c.OWNER AND cm.TABLE_NAME = c.TABLE_NAME AND cm.COLUMN_NAME = c.COLUMN_NAME
        WHERE c.OWNER = '${owner}' AND c.TABLE_NAME = '${tbl}' ORDER BY c.COLUMN_ID`,
       [],
       { autoCommit: false },
     );
+    // 主键探测（Oracle 的 ALL_TAB_COLUMNS 不暴露列键，须单独查约束）：用于判定表数据是否可内联编辑
+    const pkRes = await conn.execute(
+      `SELECT cc.COLUMN_NAME AS COLUMN_NAME
+       FROM ALL_CONSTRAINTS c
+       JOIN ALL_CONS_COLUMNS cc
+         ON cc.OWNER = c.OWNER AND cc.CONSTRAINT_NAME = c.CONSTRAINT_NAME AND cc.TABLE_NAME = c.TABLE_NAME
+       WHERE c.OWNER = '${owner}' AND c.TABLE_NAME = '${tbl}' AND c.CONSTRAINT_TYPE = 'P'
+       ORDER BY cc.POSITION`,
+      [],
+      { autoCommit: false },
+    );
+    const pkCols = new Set((pkRes.rows ?? []).map((r) => (r as Record<string, unknown>).COLUMN_NAME as string));
     return (res.rows ?? []).map((r) => {
       const o = r as Record<string, unknown>;
       const dt = (o.DATA_TYPE as string) || 'VARCHAR2';
@@ -207,6 +219,7 @@ export async function oraListColumns(connectionId: string, schema: string, table
         name: o.COLUMN_NAME as string,
         dataType: dt,
         nullable: (o.NULLABLE as string) === 'Y',
+        key: pkCols.has(o.COLUMN_NAME as string) ? ('PRI' as const) : undefined,
         ordinal: Number(o.COLUMN_ID),
         fullType,
         defaultValue: def == null ? undefined : String(def).trim(),
@@ -361,7 +374,7 @@ export async function oraListIndexes(connectionId: string, schema: string, table
   const conn = await pool.getConnection();
   try {
     const res = await conn.execute(
-      `SELECT i.INDEX_NAME AS name, DECODE(i.UNIQUENESS, 'UNIQUE', 'Y', 'N') AS is_unique,
+      `SELECT i.INDEX_NAME AS index_name, DECODE(i.UNIQUENESS, 'UNIQUE', 'Y', 'N') AS is_unique,
               LISTAGG(c.COLUMN_NAME, ',') WITHIN GROUP (ORDER BY c.COLUMN_POSITION) AS cols
        FROM ALL_INDEXES i
        JOIN ALL_IND_COLUMNS c ON c.INDEX_OWNER = i.OWNER AND c.INDEX_NAME = i.INDEX_NAME
@@ -394,13 +407,14 @@ export async function oraListForeignKeys(connectionId: string, schema: string, t
   try {
     const res = await conn.execute(
       `SELECT a.CONSTRAINT_NAME AS name,
-              LISTAGG(a.COLUMN_NAME, ',') WITHIN GROUP (ORDER BY a.POSITION) AS cols,
+              LISTAGG(ac.COLUMN_NAME, ',') WITHIN GROUP (ORDER BY ac.POSITION) AS cols,
               c.TABLE_NAME AS ref_table,
-              LISTAGG(b.COLUMN_NAME, ',') WITHIN GROUP (ORDER BY a.POSITION) AS ref_cols,
+              LISTAGG(bc.COLUMN_NAME, ',') WITHIN GROUP (ORDER BY bc.POSITION) AS ref_cols,
               c.DELETE_RULE AS on_delete
        FROM ALL_CONSTRAINTS a
+       JOIN ALL_CONS_COLUMNS ac ON ac.OWNER = a.OWNER AND ac.CONSTRAINT_NAME = a.CONSTRAINT_NAME
        JOIN ALL_CONSTRAINTS c ON c.CONSTRAINT_NAME = a.R_CONSTRAINT_NAME AND c.OWNER = a.R_OWNER
-       JOIN ALL_CONS_COLUMNS b ON b.OWNER = c.OWNER AND b.CONSTRAINT_NAME = c.CONSTRAINT_NAME AND b.POSITION = a.POSITION
+       JOIN ALL_CONS_COLUMNS bc ON bc.OWNER = c.OWNER AND bc.CONSTRAINT_NAME = c.CONSTRAINT_NAME AND bc.POSITION = ac.POSITION
        WHERE a.CONSTRAINT_TYPE = 'R' AND a.OWNER = '${owner}' AND a.TABLE_NAME = '${tbl}'
        GROUP BY a.CONSTRAINT_NAME, c.TABLE_NAME, c.DELETE_RULE
        ORDER BY a.CONSTRAINT_NAME`,

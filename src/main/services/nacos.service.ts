@@ -1,4 +1,4 @@
-import type { ConnectionConfig, NacosConfigDetail, NacosConfigItem, NacosConfigPage, NacosConfigSpec, NacosHistoryDetail, NacosHistoryItem, NacosHistoryPage, NacosInstanceInfo, NacosNamespace, NacosPermissionItem, NacosPermissionPage, NacosRoleItem, NacosRolePage, NacosServiceDetail, NacosServiceItem, NacosServicePage, NacosUserItem, NacosUserPage } from '@shared/types';
+import type { ConnectionConfig, NacosConfigDetail, NacosConfigItem, NacosConfigPage, NacosConfigSpec, NacosHistoryDetail, NacosHistoryItem, NacosHistoryPage, NacosInstanceInfo, NacosInstanceSpec, NacosNamespace, NacosPermissionItem, NacosPermissionPage, NacosRoleItem, NacosRolePage, NacosServiceDetail, NacosServiceItem, NacosServicePage, NacosUserItem, NacosUserPage } from '@shared/types';
 import { getConnection } from './connection-store';
 
 /**
@@ -54,6 +54,14 @@ function cfgOf(connectionId: string): ConnectionConfig {
 /** 表单编码 POST body */
 function form(data: Record<string, string>): string {
   return new URLSearchParams(data).toString();
+}
+
+/** 模糊搜索通配符包裹：对齐官方控制台，把裸词 pdpi 包成 *pdpi*（Nacos 服务端 * → %）。
+ *  入参已含 * 则原样返回避免重复包裹；空串返回空（= 不限）。 */
+function likeWrap(v: string | undefined): string {
+  const s = (v ?? '').trim();
+  if (!s) return '';
+  return s.includes('*') ? s : `*${s}*`;
 }
 
 /** 解码 JWT payload（仅诊断用；不含签名，无敏感信息） */
@@ -121,6 +129,11 @@ function forbiddenMsg(cfg: ConnectionConfig, what: string, detail: string): Erro
 /** 带 token 查询串的 URL */
 function withToken(url: string, token: string): string {
   return token ? `${url}${url.includes('?') ? '&' : '?'}accessToken=${encodeURIComponent(token)}` : url;
+}
+
+/** 脱敏 URL（隐藏 accessToken 明文，仅供诊断日志） */
+function redactToken(url: string): string {
+  return url.replace(/(accessToken=)[^&]+/gi, '$1***');
 }
 
 /**
@@ -202,6 +215,7 @@ async function rawRequest(
       }
     }
     if (method !== 'GET') headers['Content-Type'] = 'application/x-www-form-urlencoded';
+    console.log(`[DataRoost][nacos] → ${method} ${redactToken(url)}`);
     return fetch(url, {
       method,
       headers,
@@ -477,9 +491,9 @@ async function v2ListConfigs(
   const cfg = cfgOf(connectionId);
   const q = new URLSearchParams({
     search: 'blur',
-    dataId: opts.dataId || '',
-    groupName: opts.group || '',
-    appName: opts.appName || '',
+    dataId: likeWrap(opts.dataId),
+    groupName: likeWrap(opts.group),
+    appName: likeWrap(opts.appName),
     pageNo: String(pageNo),
     pageSize: String(pageSize),
     namespaceId: tenant,
@@ -517,9 +531,9 @@ export async function nacosListConfigs(
     const ns = tenant === '' ? 'public' : tenant;
     const q = new URLSearchParams({
       search: 'blur',
-      dataId: opts.dataId || '',
-      groupName: opts.group || '',
-      appName: opts.appName || '',
+      dataId: likeWrap(opts.dataId),
+      groupName: likeWrap(opts.group),
+      appName: likeWrap(opts.appName),
       pageNo: String(pageNo),
       pageSize: String(pageSize),
       namespaceId: ns,
@@ -546,9 +560,9 @@ export async function nacosListConfigs(
 
   const q = new URLSearchParams({
     search: 'blur',
-    dataId: opts.dataId || '',
-    group: opts.group || '',
-    app: opts.appName || '',
+    dataId: likeWrap(opts.dataId),
+    group: likeWrap(opts.group),
+    appName: likeWrap(opts.appName),
     pageNo: String(pageNo),
     pageSize: String(pageSize),
     tenant,
@@ -951,6 +965,76 @@ export async function nacosInstanceList(connectionId: string, tenant: string, se
     clusterName: String(h.clusterName ?? 'DEFAULT'),
     metadata: (h.metadata as Record<string, string>) ?? {},
   }));
+}
+
+/* ————————————————— 服务 / 实例写操作（v1 Open API） ————————————————— */
+
+/** 删除服务：DELETE /v1/ns/service */
+export async function nacosDeleteService(connectionId: string, tenant: string, serviceName: string, group: string): Promise<void> {
+  const ns = tenant === '' && apiVerOf(cfgOf(connectionId)) === 'v3' ? 'public' : tenant;
+  const q = new URLSearchParams({ serviceName, groupName: group, namespaceId: ns });
+  const text = await sendForm(connectionId, `/v1/ns/service?${q.toString()}`, 'DELETE', {});
+  if (text.trim() && !text.trim().startsWith('ok')) throw new Error(`删除服务失败：${text.slice(0, 200)}`);
+}
+
+/** 更新服务配置（保护阈值 / 元数据）：PUT /v1/ns/service */
+export async function nacosUpdateService(
+  connectionId: string,
+  tenant: string,
+  spec: { name: string; group: string; protectThreshold?: number; metadata?: Record<string, string> },
+): Promise<void> {
+  const name = (spec.name || '').trim();
+  if (!name) throw new Error('服务名不能为空');
+  const group = (spec.group || 'DEFAULT_GROUP').trim() || 'DEFAULT_GROUP';
+  const ns = tenant === '' && apiVerOf(cfgOf(connectionId)) === 'v3' ? 'public' : tenant;
+  const data: Record<string, string> = {
+    serviceName: name,
+    groupName: group,
+    namespaceId: ns,
+    protectThreshold: String(Number.isFinite(spec.protectThreshold) ? spec.protectThreshold : 0),
+    metadata: JSON.stringify(spec.metadata ?? {}),
+  };
+  const text = await sendForm(connectionId, '/v1/ns/service', 'PUT', data);
+  if (text.trim() && !text.trim().startsWith('ok')) throw new Error(`更新服务失败：${text.slice(0, 200)}`);
+}
+
+function instanceForm(tenant: string, s: NacosInstanceSpec): Record<string, string> {
+  // 实例写操作统一走 v1 Open API，namespaceId 直接传 tenant（空串=public 由服务端处理）
+  const data: Record<string, string> = {
+    serviceName: s.serviceName,
+    groupName: s.group || 'DEFAULT_GROUP',
+    namespaceId: tenant,
+    ip: s.ip,
+    port: String(s.port),
+    clusterName: s.cluster || 'DEFAULT',
+    weight: String(Number.isFinite(s.weight) ? s.weight : 1),
+    metadata: JSON.stringify(s.metadata ?? {}),
+  };
+  if (s.enabled !== undefined) data.enabled = String(s.enabled);
+  // healthy 由服务端判定，注册时不强制；仅显式传入时带上（用于标记不健康）
+  if (s.healthy !== undefined) data.healthy = String(s.healthy);
+  if (s.ephemeral !== undefined) data.ephemeral = String(s.ephemeral);
+  return data;
+}
+
+/** 注册实例：POST /v1/ns/instance */
+export async function nacosRegisterInstance(connectionId: string, tenant: string, spec: NacosInstanceSpec): Promise<void> {
+  const text = await sendForm(connectionId, '/v1/ns/instance', 'POST', instanceForm(tenant, spec));
+  if (text.trim() && !text.trim().startsWith('ok')) throw new Error(`注册实例失败：${text.slice(0, 200)}`);
+}
+
+/** 更新实例（权重 / 上下线 / 健康 / 元数据）：PUT /v1/ns/instance */
+export async function nacosUpdateInstance(connectionId: string, tenant: string, spec: NacosInstanceSpec): Promise<void> {
+  const text = await sendForm(connectionId, '/v1/ns/instance', 'PUT', instanceForm(tenant, spec));
+  if (text.trim() && !text.trim().startsWith('ok')) throw new Error(`更新实例失败：${text.slice(0, 200)}`);
+}
+
+/** 注销实例：DELETE /v1/ns/instance */
+export async function nacosDeleteInstance(connectionId: string, tenant: string, spec: NacosInstanceSpec): Promise<void> {
+  const data = instanceForm(tenant, spec);
+  const q = new URLSearchParams(data);
+  const text = await sendForm(connectionId, `/v1/ns/instance?${q.toString()}`, 'DELETE', {});
+  if (text.trim() && !text.trim().startsWith('ok')) throw new Error(`注销实例失败：${text.slice(0, 200)}`);
 }
 
 /* ————————————————— 访问控制（用户 / 角色 / 权限，v1 控制台 + v3 控制台） ————————————————— */

@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { cn } from '@renderer/lib/utils';
+import { cn } from '@renderer/utils/cn';
 
 const Textarea = React.forwardRef<HTMLTextAreaElement, React.TextareaHTMLAttributes<HTMLTextAreaElement>>(
   ({ className, ...props }, ref) => (

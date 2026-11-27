@@ -1,6 +1,13 @@
 import { useEffect, useState } from 'react';
 import { api } from '@renderer/api';
 import { Button } from '@renderer/components/ui/button';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@renderer/components/ui/select';
 import { Icon } from '@renderer/components/common/icons';
 import { useConnections } from '@renderer/store/connectionStore';
 import { inferType } from './nacosShared';
@@ -219,41 +226,35 @@ export function NacosSyncDialog({ connectionId, tenant, shownConfigs, checkedKey
           <div className="mb-3 grid grid-cols-2 gap-3">
             <label className="flex flex-col gap-1">
               <span className="text-[12px] font-medium text-foreground">目标集群</span>
-              <select
+              <Select
                 value={syncTargetConn}
                 disabled={syncBusy}
-                onChange={(e) => {
-                  setSyncTargetConn(e.target.value);
-                  setSyncPlan(null);
-                }}
-                className="h-7 rounded-md border border-border bg-background px-1.5 text-[12px] text-foreground outline-none focus:border-primary"
+                onValueChange={(v) => { setSyncTargetConn(v); setSyncPlan(null); }}
               >
-                {nacosConns.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name} ({c.host}:{c.port})
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger className="h-7 text-[12px]"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  {nacosConns.map((c) => (
+                    <SelectItem key={c.id} value={c.id}>{c.name} ({c.host}:{c.port})</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </label>
             <label className="flex flex-col gap-1">
               <span className="text-[12px] font-medium text-foreground">目标命名空间</span>
-              <select
+              <Select
                 value={syncTargetNs}
                 disabled={syncBusy || syncNsLoading}
-                onChange={(e) => {
-                  setSyncTargetNs(e.target.value);
-                  setSyncPlan(null);
-                }}
-                className="h-7 rounded-md border border-border bg-background px-1.5 text-[12px] text-foreground outline-none focus:border-primary"
+                onValueChange={(v) => { setSyncTargetNs(v); setSyncPlan(null); }}
               >
-                {syncNsLoading && <option value="">加载中…</option>}
-                {!syncNsLoading &&
-                  syncTargetNsOpts.map((ns) => (
-                    <option key={ns.namespaceId || 'public'} value={ns.namespaceId}>
+                <SelectTrigger className="h-7 text-[12px]"><SelectValue placeholder={syncNsLoading ? '加载中…' : '选择命名空间'} /></SelectTrigger>
+                <SelectContent>
+                  {syncTargetNsOpts.map((ns) => (
+                    <SelectItem key={ns.namespaceId || 'public'} value={ns.namespaceId}>
                       {ns.namespaceId === '' ? 'public' : ns.namespaceShowName || ns.namespaceId}
-                    </option>
+                    </SelectItem>
                   ))}
-              </select>
+                </SelectContent>
+              </Select>
             </label>
           </div>
           <label className="mb-1 flex flex-col gap-1">

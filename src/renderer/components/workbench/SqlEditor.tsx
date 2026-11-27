@@ -5,8 +5,8 @@ import { basicSetup } from 'codemirror';
 import { sql, PostgreSQL, MySQL } from '@codemirror/lang-sql';
 import { autocompletion } from '@codemirror/autocomplete';
 import { editorTheme } from '@renderer/theme/editor-themes';
-import { makeSqlComplete } from '@renderer/theme/sql-completion';
-import { aiMentionComplete, aiMentionHighlighter } from '@renderer/theme/ai-mention';
+import { makeSqlComplete } from '@renderer/editor/sql-completion';
+import { aiMentionComplete, aiMentionHighlighter } from '@renderer/editor/ai-mention';
 import { usePrefs } from '@renderer/store/prefsStore';
 
 /** 行号槽内的「运行此语句」标记（Navicat 式）：点击重新运行已执行语句 */

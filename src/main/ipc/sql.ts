@@ -61,7 +61,7 @@ import {
   type DbMetaKind,
   type PgMetaKind,
 } from '../services/sql.service';
-import { runDiff, type DiffSideOptions } from '../services/diff.service';
+import { runDiff, applySchemaSync, type DiffSideOptions } from '../services/diff.service';
 import {
   oraGetRoutineParams,
   oraExecRoutine,
@@ -138,4 +138,6 @@ export function registerSqlIpc(): void {
 
   // —— 结构对比 ——
   handle(IPC.DIFF_RUN, (_e, leftId: string, rightId: string, leftOpts?: DiffSideOptions, rightOpts?: DiffSideOptions): Promise<SchemaDiffResult> => runDiff(leftId, rightId, leftOpts, rightOpts));
+  handle(IPC.DIFF_APPLY_SYNC, (_e, connectionId: string, statements: string[], database?: string) =>
+    applySchemaSync(connectionId, statements, database));
 }

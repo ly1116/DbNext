@@ -1,4 +1,5 @@
-import type { DataroostApi } from './vite-env';
+import type { DataroostApi } from '@shared/api';
+import type { SyncAutoPush } from '@shared/types';
 
 /**
  * 渲染进程 API 封装。
@@ -17,6 +18,8 @@ const NOT_DESKTOP = '当前为浏览器预览模式，无真实后端。请用�
 const browserFallback: DataroostApi = {
   getVersion: async () => '0.0.0 (web-preview)',
   getPlatform: async () => 'browser' as const,
+  // 浏览器预览没有主窗口需要放行，空实现即可
+  notifyRendererReady: () => {},
   windowControl: async () => {},
   openSshWindow: async () => { throw new Error(NOT_DESKTOP); },
   openExternal: async () => { throw new Error(NOT_DESKTOP); },
@@ -34,6 +37,7 @@ const browserFallback: DataroostApi = {
   terminalResize: () => { throw new Error(NOT_DESKTOP); },
   terminalExit: () => { throw new Error(NOT_DESKTOP); },
   onTerminalData: () => () => {},
+  onTerminalClosed: () => () => {},
   listDir: async () => { throw new Error(NOT_DESKTOP); },
   stat: async () => { throw new Error(NOT_DESKTOP); },
   mkdir: async () => { throw new Error(NOT_DESKTOP); },
@@ -43,6 +47,7 @@ const browserFallback: DataroostApi = {
   touch: async () => { throw new Error(NOT_DESKTOP); },
   readTextFile: async () => { throw new Error(NOT_DESKTOP); },
   writeTextFile: async () => { throw new Error(NOT_DESKTOP); },
+  extractArchive: async () => { throw new Error(NOT_DESKTOP); },
   getRoutineParams: async () => [],
   execRoutine: async () => { throw new Error(NOT_DESKTOP); },
   debugStart: async () => { throw new Error(NOT_DESKTOP); },
@@ -53,6 +58,8 @@ const browserFallback: DataroostApi = {
   uploadDir: async () => { throw new Error(NOT_DESKTOP); },
   downloadDir: async () => { throw new Error(NOT_DESKTOP); },
   listTransfers: async () => [],
+  cancelTransfer: async () => { throw new Error(NOT_DESKTOP); },
+  clearTransfers: async () => 0,
   onTransferProgress: () => () => {},
   redisKeys: async () => { throw new Error(NOT_DESKTOP); },
   redisGet: async () => { throw new Error(NOT_DESKTOP); },
@@ -83,6 +90,11 @@ const browserFallback: DataroostApi = {
   nacosCreateService: async () => { throw new Error(NOT_DESKTOP); },
   nacosServiceDetail: async () => { throw new Error(NOT_DESKTOP); },
   nacosInstanceList: async () => { throw new Error(NOT_DESKTOP); },
+  nacosDeleteService: async () => { throw new Error(NOT_DESKTOP); },
+  nacosUpdateService: async () => { throw new Error(NOT_DESKTOP); },
+  nacosRegisterInstance: async () => { throw new Error(NOT_DESKTOP); },
+  nacosUpdateInstance: async () => { throw new Error(NOT_DESKTOP); },
+  nacosDeleteInstance: async () => { throw new Error(NOT_DESKTOP); },
   runSql: async () => { throw new Error(NOT_DESKTOP); },
   runSqlPaged: async () => { throw new Error(NOT_DESKTOP); },
   runScript: async () => { throw new Error(NOT_DESKTOP); },
@@ -122,6 +134,7 @@ const browserFallback: DataroostApi = {
   renameObject: async () => { throw new Error(NOT_DESKTOP); },
   listPgMeta: async () => { throw new Error(NOT_DESKTOP); },
   runDiff: async () => { throw new Error(NOT_DESKTOP); },
+  applySchemaSync: async () => { throw new Error(NOT_DESKTOP); },
   dataTransferRun: async () => { throw new Error(NOT_DESKTOP); },
   dataTransferCancel: async () => { throw new Error(NOT_DESKTOP); },
   onDataTransferProgress: () => () => {},
@@ -135,7 +148,8 @@ const browserFallback: DataroostApi = {
   getFolders: async () => [],
   setFolders: async (f) => f,
   getSyncConfig: async () => ({ hasToken: false, gistId: '', autoPush: 'off', pullOnStartup: false }),
-  setSyncConfig: async (_t: string, _g?: string) => ({ hasToken: false, gistId: '', autoPush: 'off', pullOnStartup: false }),
+  setSyncConfig: async (_t: string, _g?: string, autoPush?: SyncAutoPush, pullOnStartup?: boolean) =>
+    ({ hasToken: false, gistId: '', autoPush: autoPush ?? 'off', pullOnStartup: pullOnStartup ?? false }),
   resetSyncConfig: async () => ({ hasToken: false, gistId: '', autoPush: 'off', pullOnStartup: false }),
   setZoomFactor: (factor: number) => {
     // 浏览器预览降级：body CSS zoom 近似 webFrame
@@ -148,11 +162,13 @@ const browserFallback: DataroostApi = {
   onMaximized: () => () => {},
   onSyncChanged: () => () => {},
   localList: async () => { throw new Error(NOT_DESKTOP); },
+  probeLocalFile: async () => { throw new Error(NOT_DESKTOP); },
   readFile: async () => { throw new Error(NOT_DESKTOP); },
   writeFile: async () => { throw new Error(NOT_DESKTOP); },
   openDialog: async () => { throw new Error(NOT_DESKTOP); },
   clipboardRead: async () => { throw new Error(NOT_DESKTOP); },
   clipboardWrite: async () => { throw new Error(NOT_DESKTOP); },
+  clipboardFiles: async () => [],
   pathForFile: () => '',
   setNativeBackgroundColor: () => {},
   onSshInputRequest: () => () => {},

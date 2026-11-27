@@ -1,18 +1,19 @@
-import { useEffect, useRef, useState } from "react";
-import { Icon } from "@renderer/components/common/icons";
-import { ContextMenu, type MenuItem } from "@renderer/components/common/ContextMenu";
-import { api } from "@renderer/api";
-import { Button } from "@renderer/components/ui/button";
-import { Table, TableBody, TableHead, TableHeader, TableRow, TableCell } from "@renderer/components/ui/table";
-import { cn } from "@renderer/lib/utils";
-import { useAppStore } from "@renderer/store/appStore";
-import { useConnections } from "@renderer/store/connectionStore";
-import { ErrorBox } from "@renderer/components/common/States";
-import { CreateTableDialog } from "@renderer/components/common/CreateTableDialog";
-import { errMsg } from "@renderer/utils/errMsg";
-import type { DbTab } from "@renderer/store/appStore";
-import type { DbObjectMeta } from "@shared/types";
-import { fmtBytes, fmtNum, hasStorage, objFilterCache } from "./shared";
+import { useEffect, useRef, useState } from 'react';
+import { Icon } from '@renderer/components/common/icons';
+import { ContextMenu, type MenuItem } from '@renderer/components/common/ContextMenu';
+import { api } from '@renderer/api';
+import { Button } from '@renderer/components/ui/button';
+import { Table, TableBody, TableHead, TableHeader, TableRow, TableCell } from '@renderer/components/ui/table';
+import { cn } from '@renderer/utils/cn';
+import { useAppStore } from '@renderer/store/appStore';
+import { useConnections } from '@renderer/store/connectionStore';
+import { ErrorBox } from '@renderer/components/common/States';
+import { CreateTableDialog } from '@renderer/components/common/CreateTableDialog';
+import { errMsg } from '@renderer/utils/errMsg';
+import { confirmDialog, promptDialog } from '@renderer/components/common/PromptDialog';
+import type { DbTab } from '@renderer/store/appStore';
+import type { DbObjectMeta } from '@shared/types';
+import { fmtBytes, fmtNum, hasStorage, objFilterCache } from './shared';
 
 /* ——————————————— 列宽拖拽（表/视图清单共用一套列定义）——————————————— */
 
@@ -34,6 +35,41 @@ const OBJLIST_COL_MIN = 56;
 const OBJLIST_COL_MAX = 640;
 /** 列宽持久化 key：表 / 视图 / 物化视图共用一套宽度，切标签不丢 */
 const OBJLIST_COL_LS = 'dataroost:objlist-colw:v1';
+
+/**
+ * 生成表/视图（含物化视图）注释 DDL，跨方言：
+ * - MySQL：`ALTER TABLE \`schema\`.\`table\` COMMENT='...'`（空串表示清除）；
+ * - PostgreSQL / openGauss(Vastbase) / Oracle：`COMMENT ON TABLE "schema"."table" IS '...'`
+ * 单引号统一转义为两个单引号。
+ */
+function tableCommentSql(kind: string | undefined, schema: string | undefined, table: string, comment: string): string {
+  const esc = (s: string) => s.replace(/'/g, "''");
+  if (kind === 'mysql') {
+    const q = (s: string) => '`' + s.replace(/`/g, '``') + '`';
+    const t = schema ? `${q(schema)}.${q(table)}` : q(table);
+    return `ALTER TABLE ${t} COMMENT='${esc(comment)}';`;
+  }
+  const qId = (s: string) => `"${s.replace(/"/g, '""')}"`;
+  const t = schema ? `${qId(schema)}.${qId(table)}` : qId(table);
+  return `COMMENT ON TABLE ${t} IS '${esc(comment)}';`;
+}
+
+/**
+ * 生成清空表（TRUNCATE）DDL，跨方言：
+ * - MySQL：`TRUNCATE TABLE \`schema\`.\`table\``
+ * - PostgreSQL / openGauss(Vastbase) / Oracle：`TRUNCATE TABLE "schema"."table"`
+ * 不加 CASCADE：被外键引用时让数据库报错，避免误清关联表。
+ */
+function truncateTableSql(kind: string | undefined, schema: string | undefined, table: string): string {
+  if (kind === 'mysql') {
+    const q = (s: string) => '`' + s.replace(/`/g, '``') + '`';
+    const t = schema ? `${q(schema)}.${q(table)}` : q(table);
+    return `TRUNCATE TABLE ${t};`;
+  }
+  const qId = (s: string) => `"${s.replace(/"/g, '""')}"`;
+  const t = schema ? `${qId(schema)}.${qId(table)}` : qId(table);
+  return `TRUNCATE TABLE ${t};`;
+}
 
 /** 读取持久化列宽；localStorage 不可用或数据损坏时回退默认宽度 */
 function loadColWidths(): Record<ObjListColKey, number> {
@@ -250,13 +286,54 @@ export function ObjListTab({ tab }: { tab: Extract<DbTab, { type: 'objlist' }> }
         { label: '打开表数据', onClick: () => openTable(item.name) },
         { separator: true, label: '' },
         { label: '编辑结构…', onClick: () => { setEditName(item.name); setCreateOpen(true); } },
+        {
+          label: `修改${kindLabel}注释…`,
+          onClick: () => void (async () => {
+            const next = await promptDialog({
+              title: `修改${kindLabel}注释：${item.name}`,
+              value: item.comment ?? '',
+              placeholder: '输入注释，留空则清除',
+              allowEmpty: true,
+            });
+            if (next === null) return;
+            try {
+              const sql = tableCommentSql(connObj?.kind, tab.schema, item.name, next);
+              await api.runSql(tab.connId, sql, connObj?.kind === 'postgres' ? tab.pgDb : undefined);
+              await load();
+            } catch (e) {
+              setError(errMsg(e));
+            }
+          })(),
+        },
         { label: '重命名', onClick: () => startRename(item.name) },
         { separator: true, label: '' },
         { label: '新建表…', onClick: () => { setEditName(undefined); setCreateOpen(true); } },
         { label: '刷新', onClick: () => void load() },
         { separator: true, label: '' },
+        // 清空表仅对物理表有效（视图/物化视图无 TRUNCATE 语义）
+        ...(tab.kind === 'table' ? [{
+          label: '清空表数据…',
+          danger: true,
+          onClick: () => void (async () => {
+            const ok = await confirmDialog({
+              // 标题固定短文案：长表名放正文用等宽 + break-all 显示，避免撑破弹窗
+              title: '确认清空表？',
+              description: `表：${item.name}\n将执行 TRUNCATE TABLE 删除表中全部数据（约 ${item.rows ?? 0} 行），表结构保留。此操作不可恢复。`,
+              okText: '清空',
+              danger: true,
+            });
+            if (!ok) return;
+            try {
+              const sql = truncateTableSql(connObj?.kind, tab.schema, item.name);
+              await api.runSql(tab.connId, sql, connObj?.kind === 'postgres' ? tab.pgDb : undefined);
+              await load();
+            } catch (e) {
+              setError(errMsg(e));
+            }
+          })(),
+        }] : []),
         { label: '删除', danger: true, onClick: () => void (async () => {
-            if (!confirm(`确认删除${kindLabel}「${item.name}」？此操作不可恢复。`)) return;
+            if (!(await confirmDialog(`确认删除${kindLabel}「${item.name}」？此操作不可恢复。`))) return;
             try {
               await api.dropObject(tab.connId, tab.kind, tab.schema, item.name, tab.pgDb);
               await load();
@@ -387,7 +464,12 @@ export function ObjListTab({ tab }: { tab: Extract<DbTab, { type: 'objlist' }> }
   const batchDelete = async () => {
     const names = [...checked].filter((n) => items?.some((x) => x.name === n));
     if (!names.length) return;
-    if (!window.confirm(`确认删除选中的 ${names.length} 个${kindLabel}？此操作不可恢复。`)) return;
+    if (!(await confirmDialog({
+      title: `确认删除选中的 ${names.length} 个${kindLabel}？`,
+      description: '此操作不可恢复。',
+      okText: '删除',
+      danger: true,
+    }))) return;
     setLoading(true);
     const failed: string[] = [];
     for (const name of names) {

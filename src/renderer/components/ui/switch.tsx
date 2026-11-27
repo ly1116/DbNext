@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { Switch as SwitchPrimitive } from 'radix-ui';
-import { cn } from '@renderer/lib/utils';
+import { cn } from '@renderer/utils/cn';
 
 const Switch = React.forwardRef<
   React.ElementRef<typeof SwitchPrimitive.Root>,

@@ -21,44 +21,54 @@ const DARCULA_TERM: ITheme = {
   selection: '#214283',
   black: '#000000',
   red: '#ff6b68',
-  green: '#a8c023',
-  yellow: '#d6bf6b',
-  blue: '#5394ec',
-  magenta: '#a771bf',
-  cyan: '#4fcad0',
+  // 绿/黄/蓝较原 Darcula 提亮一档：截图里 UOS 的欢迎信息与系统状态色更鲜明，
+  // 配合 minimumContrastRatio=1.0 保留原始 ANSI 色层次（灰提示 / 绿标题 / 黄数值可辨）。
+  green: '#5fdb73',
+  yellow: '#e5c558',
+  blue: '#61afef',
+  magenta: '#c678dd',
+  cyan: '#56b6c2',
   white: '#d4d4d4',
-  brightBlack: '#555555',
+  brightBlack: '#6b6b6b',
   brightRed: '#ff8785',
-  brightGreen: '#bcda46',
-  brightYellow: '#e6d580',
-  brightBlue: '#7cb2ff',
-  brightMagenta: '#c393dc',
-  brightCyan: '#71e0e5',
+  brightGreen: '#8ce99a',
+  brightYellow: '#f2d77e',
+  brightBlue: '#8cc8ff',
+  brightMagenta: '#d9a6ea',
+  brightCyan: '#85dfe8',
   brightWhite: '#ffffff',
 };
 
+/**
+ * 浅色终端配色：白底上要让 ANSI 色真正「出彩」。
+ * 关键点：
+ * - 普通色用高饱和、中等明度（绿/黄在白底上够醒目）；
+ * - bright 变体比普通色更深更浓 —— 大量程序用 ESC[1;3Xm（粗体亮色）输出重点信息
+ *   （如 UOS motd 的绿色栏目标题 / 黄色数值），若 bright 比普通色更浅就会糊在白底上看不见。
+ */
 const LIGHT_TERM: ITheme = {
   background: '#ffffff',
-  foreground: '#1f1f1f',
-  cursor: '#1f1f1f',
+  foreground: '#24292f',
+  cursor: '#24292f',
   cursorAccent: '#ffffff',
-  selection: '#add6ff',
-  black: '#000000',
-  red: '#cd3131',
-  green: '#107c41',
-  yellow: '#b7791f',
-  blue: '#005fb8',
-  magenta: '#af00db',
-  cyan: '#0e7c7b',
-  white: '#555555',
-  brightBlack: '#8a8a8a',
-  brightRed: '#d13438',
-  brightGreen: '#28a745',
-  brightYellow: '#e5a00d',
-  brightBlue: '#0a7bd4',
-  brightMagenta: '#c586c0',
-  brightCyan: '#23a4a3',
-  brightWhite: '#1f1f1f',
+  selection: '#b6d7ff',
+  black: '#1a1a1a',
+  red: '#d1242f',
+  green: '#1a7f37',
+  yellow: '#9a6700',
+  blue: '#0969da',
+  magenta: '#8250df',
+  cyan: '#1b7c83',
+  white: '#57606a',
+  // bright 系列比普通色更深/更饱和，保证 ESC[1;3Xm 的粗体亮色在白底上醒目
+  brightBlack: '#6e7781',
+  brightRed: '#cf222e',
+  brightGreen: '#116329',
+  brightYellow: '#7d4e00',
+  brightBlue: '#0550ae',
+  brightMagenta: '#6639ba',
+  brightCyan: '#0f666d',
+  brightWhite: '#24292f',
 };
 
 const THEMES: Record<ThemeName, ITheme> = {

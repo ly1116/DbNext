@@ -1,13 +1,14 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Icon, IconBox, StatusIcon } from "@renderer/components/common/icons";
-import { api } from "@renderer/api";
-import { Button } from "@renderer/components/ui/button";
-import { Table, TableBody, TableHead, TableHeader, TableRow, TableCell } from "@renderer/components/ui/table";
-import { cn } from "@renderer/lib/utils";
-import { useConnections } from "@renderer/store/connectionStore";
-import { ErrorBox } from "@renderer/components/common/States";
-import { errMsg } from "@renderer/utils/errMsg";
-import type { DbUser, DbUserPrivEdit, DbUserPrivilege, DbUserSpec } from "@shared/types";
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Icon, IconBox, StatusIcon } from '@renderer/components/common/icons';
+import { api } from '@renderer/api';
+import { Button } from '@renderer/components/ui/button';
+import { Table, TableBody, TableHead, TableHeader, TableRow, TableCell } from '@renderer/components/ui/table';
+import { cn } from '@renderer/utils/cn';
+import { useConnections } from '@renderer/store/connectionStore';
+import { ErrorBox } from '@renderer/components/common/States';
+import { errMsg } from '@renderer/utils/errMsg';
+import type { DbUser, DbUserPrivEdit, DbUserPrivilege, DbUserSpec } from '@shared/types';
+import { confirmDialog } from '@renderer/components/common/PromptDialog';
 
 /** 朴素首字母头像（shadcn 风格：纯色底 + 首字母；内置账号用虚线描边区分） */
 function UserAvatar({ name, builtin, size = 26 }: { name: string; builtin?: boolean; size?: number }) {
@@ -148,17 +149,22 @@ export function UsersTab({ connId }: { connId: string }) {
 
   const del = async (u: DbUser) => {
     if (u.builtin) {
-      window.alert(`「${u.name}」是数据库内置保留账号，由服务器管理，不能删除。`);
+      setError(`「${u.name}」是数据库内置保留账号，由服务器管理，不能删除。`);
       return;
     }
     const label = u.host ? `'${u.name}'@'${u.host}'` : u.name;
-    if (!window.confirm(`确认删除用户 ${label}？该操作不可撤销${isOra ? '（DROP USER ... CASCADE 会一并清理其对象）' : ''}。`)) return;
+    if (!(await confirmDialog({
+      title: `确认删除用户 ${label}？`,
+      description: `该操作不可撤销${isOra ? '（DROP USER ... CASCADE 会一并清理其对象）' : ''}。`,
+      okText: '删除',
+      danger: true,
+    }))) return;
     try {
       await api.dropUser(connId, u.name, u.host);
       await load();
       if (selected?.name === u.name) setSelected(null);
     } catch (e) {
-      window.alert(`删除失败：${errMsg(e)}`);
+      setError(`删除失败：${errMsg(e)}`);
     }
   };
 
@@ -209,7 +215,12 @@ export function UsersTab({ connId }: { connId: string }) {
   const batchDelete = async () => {
     const targets = users.filter((u) => checked.has(ukey(u)) && !u.builtin);
     if (!targets.length) return;
-    if (!window.confirm(`确认删除选中的 ${targets.length} 个账户？该操作不可撤销。`)) return;
+    if (!(await confirmDialog({
+      title: `确认删除选中的 ${targets.length} 个账户？`,
+      description: '该操作不可撤销。',
+      okText: '删除',
+      danger: true,
+    }))) return;
     const failed: string[] = [];
     for (const u of targets) {
       try {
@@ -221,7 +232,7 @@ export function UsersTab({ connId }: { connId: string }) {
     setChecked(new Set());
     if (selected && targets.some((u) => ukey(u) === ukey(selected))) setSelected(null);
     await load();
-    if (failed.length) window.alert(`${failed.length} 个账户删除失败：${failed.join('、')}`);
+    if (failed.length) setError(`${failed.length} 个账户删除失败：${failed.join('、')}`);
   };
 
   /** 可排序表头（用户名/主机）：与对象清单同款 ↑/↓/↕ 指示，无列宽拖拽（列宽按百分比） */

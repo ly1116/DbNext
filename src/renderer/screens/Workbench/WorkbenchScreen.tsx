@@ -8,13 +8,14 @@ import { SftpTree } from '@renderer/components/workbench/SftpTree';
 import { NacosTree } from '@renderer/components/workbench/NacosTree';
 import { AiSidebar } from '@renderer/components/workbench/AiSidebar';
 import { WorkbenchStatusBar } from '@renderer/components/workbench/WorkbenchStatusBar';
-import { KindIcon } from '@renderer/components/common/KindIcon';
+import { RedisScreen } from '@renderer/screens/Redis/RedisScreen';
+import { NacosBrowser } from '@renderer/screens/Nacos/NacosScreen';
+import { NacosAccessScreen } from '@renderer/screens/Nacos/NacosAccessScreen';
 import { ContextMenu, type MenuItem } from '@renderer/components/common/ContextMenu';
 import { useConnections } from '@renderer/store/connectionStore';
 import { useAppStore, type DbTab, type TermTab } from '@renderer/store/appStore';
 import { usePrefs } from '@renderer/store/prefsStore';
-import type { ConnectionStatus, ConnectionSummary } from '@shared/types';
-import { api } from '@renderer/api';
+import type { ConnectionStatus, ConnectionSummary, EnvironmentTag } from '@shared/types';
 import { Icon, IconBox } from '@renderer/components/common/icons';
 
 /**
@@ -67,10 +68,6 @@ export function WorkbenchScreen() {
   // 终端数据通路版本号：进 key 强制已开会话重挂载（v3=先订阅后建会话；v4=@ai 拦截+尺寸自愈；v5=清残留行；v6=流式+保留输入行；v7=Markdown ANSI 渲染）
   const TERM_LOGIC_V = 7;
   const [termRefresh, setTermRefresh] = useState<Record<string, number>>({});
-  /** 终端字号「跟随终端」开关：开=字号跟随全局偏好；关=每个标签独立字号（工具条 A-/A+ 控制） */
-  const [termFollow, setTermFollow] = useState<Record<string, boolean>>({});
-  /** 每标签独立字号覆盖（仅「跟随终端」关闭时使用），单位 px */
-  const [termFont, setTermFont] = useState<Record<string, number>>({});
 
   const showDb = !!activeDbTab && dbTabs.some((t) => t.id === activeDbTab);
   /** 激活终端标签（按标签 id 解析出连接）；无激活标签时回退到第一个标签 */
@@ -414,8 +411,6 @@ export function WorkbenchScreen() {
                     激活文件编辑标签时全部隐藏（终端会话不中断） */}
                 {termTabs.map((t) => {
                   const c = connections.find((x) => x.id === t.connId);
-                  const follow = termFollow[t.id] ?? true;
-                  const fontOverride = follow ? undefined : termFont[t.id];
                   return (
                     <div
                       key={`pane:${t.id}`}
@@ -427,31 +422,10 @@ export function WorkbenchScreen() {
                         hostLabel={c?.name}
                         connection={c}
                         status={c?.status}
-                        follow={follow}
-                        onToggleFollow={() =>
-                          setTermFollow((m) => {
-                            const next = { ...m, [t.id]: follow ? false : true };
-                            if (follow) {
-                              // 关掉「跟随」时快照当前全局字号，作为本标签独立字号的起点
-                              setTermFont((f) => ({ ...f, [t.id]: usePrefs.getState().prefs.fontSize }));
-                            } else {
-                              setTermFont((f) => {
-                                const n = { ...f };
-                                delete n[t.id];
-                                return n;
-                              });
-                            }
-                            return next;
-                          })
-                        }
                         onFontDelta={(d) => {
-                          if (follow) {
-                            const cur = usePrefs.getState().prefs.fontSize;
-                            usePrefs.getState().patch({ fontSize: Math.min(28, Math.max(10, cur + d)) });
-                          } else {
-                            const cur = termFont[t.id] ?? usePrefs.getState().prefs.fontSize;
-                            setTermFont((m) => ({ ...m, [t.id]: Math.min(28, Math.max(10, cur + d)) }));
-                          }
+                          // 字号统一跟随全局偏好：A-/A+ 直接调整全局字号
+                          const cur = usePrefs.getState().prefs.fontSize;
+                          usePrefs.getState().patch({ fontSize: Math.min(28, Math.max(10, cur + d)) });
                         }}
                         sftpOpen={sftpOpen}
                         onToggleSftp={() => setSftpOpen((v) => !v)}
@@ -465,7 +439,6 @@ export function WorkbenchScreen() {
                           connectionId={t.connId}
                           hostLabel={c?.name}
                           active={!activeEditor && wbSidebar === 'ssh' && activeTermTab?.id === t.id}
-                          fontSizeOverride={fontOverride}
                         />
                       </div>
                     </div>
@@ -489,7 +462,6 @@ export function WorkbenchScreen() {
                     />
                   </div>
                 ))}
-                {!activeEditor && isSshHost && <QuickCommandBar connectionId={activeTermConn} />}
               </>
             )}
           </div>
@@ -502,19 +474,26 @@ export function WorkbenchScreen() {
                 {visibleDbTabs.map((t) => {
                   const isActive = activeDbTab === t.id;
                   const glyph = dbTabGlyph(t);
+                  const conn = connections.find((c) => c.id === t.connId);
+                  const hoverTitle = tabHoverTitle(t, conn);
                   return (
                     <div
                       key={t.id}
                       data-tab-id={t.id}
-                      className={`group flex h-[26px] shrink-0 items-center gap-1.5 rounded-lg px-2.5 transition-colors ${isActive ? 'tab-chip-active font-medium' : 'text-muted-foreground hover:bg-secondary hover:text-foreground'}`}
+                      className={`group flex h-[26px] shrink-0 items-center gap-1.5 rounded-lg px-2.5 transition-colors ${
+                        isActive
+                          ? `tab-chip-active font-medium ${conn?.environment === 'prod' ? 'tab-chip-env-prod' : 'tab-chip-env-other'}`
+                          : 'text-muted-foreground hover:bg-secondary hover:text-foreground'
+                      }`}
                       onContextMenu={(e) => {
                         e.preventDefault();
                         setActiveDbTab(t.id);
                         setTabMenu({ x: e.clientX, y: e.clientY, tabId: t.id });
                       }}
                     >
-                      <button onClick={() => setActiveDbTab(t.id)} className="flex items-center gap-1.5">
+                      <button onClick={() => setActiveDbTab(t.id)} className="flex min-w-0 items-center gap-1.5" title={hoverTitle}>
                         {glyph}
+                        <TabEnvBadge conn={conn} />
                         <span className="max-w-[150px] truncate text-[length:calc(var(--pref-fs)*0.857)]">{t.title}</span>
                       </button>
                       <button
@@ -547,13 +526,16 @@ export function WorkbenchScreen() {
                           {visibleDbTabs.map((t) => {
                             const isActive = activeDbTab === t.id;
                             const glyph = dbTabGlyph(t);
+                            const conn = connections.find((c) => c.id === t.connId);
                             return (
                               <button
                                 key={t.id}
                                 onClick={() => activateDbTabFromMore(t.id)}
+                                title={tabHoverTitle(t, conn)}
                                 className={`flex w-full items-center gap-2 px-2.5 py-1 text-left text-[length:calc(var(--pref-fs)*0.857)] ${isActive ? 'bg-secondary text-primary' : 'text-foreground hover:bg-secondary'}`}
                               >
                                 {glyph}
+                                <TabEnvBadge conn={conn} />
                                 <span className="min-w-0 flex-1 truncate">{t.title}</span>
                                 <span
                                   role="button"
@@ -596,7 +578,17 @@ export function WorkbenchScreen() {
               )}
 
               {showDb ? (
-                <DbDataTabs />
+                <DbDataTabs
+                  renderRedis={({ connId, dbIndex, reloadKey }) => (
+                    <RedisScreen key={reloadKey} connId={connId} dbIndex={dbIndex} />
+                  )}
+                  renderNacos={({ connId, namespace, reloadKey }) => (
+                    <NacosBrowser key={reloadKey} connectionId={connId} initialNamespace={namespace} />
+                  )}
+                  renderNacosAccess={({ connId, reloadKey }) => (
+                    <NacosAccessScreen key={reloadKey} connectionId={connId} />
+                  )}
+                />
               ) : (
                 <Empty
                   text={
@@ -648,51 +640,6 @@ export function WorkbenchScreen() {
 
       {/* 底部状态栏：连接上下文跟随激活标签（v4 核心原则） */}
       <WorkbenchStatusBar />
-    </div>
-  );
-}
-
-/** 终端底部「快捷命令」栏 */
-function QuickCommandBar({ connectionId }: { connectionId: string | null }) {
-  const [cmd, setCmd] = useState('');
-  const SNIPPETS = ['df -h', 'free -m', 'systemctl status', 'ps aux | head -20', 'uptime', 'uname -a'];
-  const send = (text: string) => {
-    const v = (text ?? '').trim();
-    if (!v || !connectionId) return;
-    try {
-      api.terminalWrite(connectionId, v + '\n');
-    } catch {
-      /* ignore */
-    }
-    setCmd('');
-  };
-  return (
-    <div className="statusbar" style={{ height: 32 }}>
-      <span className="shrink-0 text-[11px] text-muted-foreground">快捷命令</span>
-      <select
-        value=""
-        onChange={(e) => {
-          if (e.target.value) setCmd(e.target.value);
-        }}
-        className="ipt text-[length:calc(var(--pref-fs)*0.786)] text-foreground"
-      >
-        <option value="">片段…</option>
-        {SNIPPETS.map((s) => (
-          <option key={s} value={s}>{s}</option>
-        ))}
-      </select>
-      <input
-        value={cmd}
-        onChange={(e) => setCmd(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') send(cmd);
-        }}
-        placeholder="输入命令发送到当前终端，Enter 发送"
-        className="ipt min-w-0 flex-1 text-[length:calc(var(--pref-fs)*0.786)] text-foreground placeholder:text-muted-foreground"
-      />
-      <button onClick={() => send(cmd)} className="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-md bg-primary px-3 text-[13px] font-medium text-primary-foreground shadow-sm transition-colors hover:bg-primary/90">
-        发送
-      </button>
     </div>
   );
 }
@@ -752,7 +699,7 @@ function ViewGlyph() {
 }
 function SequenceGlyph() {
   // 序列：递增箭头列表（与树节点同形同色）
-  return <Icon name="list-2" className="h-3.5 w-3.5 shrink-0 text-warning" strokeWidth={1.7} />;
+  return <Icon name="list-2" className="h-3.5 w-3.5 shrink-0 text-primary" strokeWidth={1.7} />;
 }
 function FunctionGlyph() {
   // 函数：斜体 f（与树节点同形同色）
@@ -763,6 +710,42 @@ function ProcedureGlyph() {
   return (
     <Icon name="star-3" className="h-3.5 w-3.5 shrink-0 text-foreground" strokeWidth={1.7} />
   );
+}
+
+/**
+ * 环境标识：色点 + 徽标文字（标签上区分不同环境的同名库）。
+ * 配色对齐「编辑连接」对话框的环境按钮选中态：生产=红色，其余=主色蓝，
+ * 不再用开发绿/预发橙/堡垒机紫，保持全局语义一致。
+ */
+const ENV_BADGE: Record<EnvironmentTag, { label: string; isProd: boolean }> = {
+  prod: { label: '生产', isProd: true },
+  staging: { label: '预发', isProd: false },
+  dev: { label: '开发', isProd: false },
+  bastion: { label: '堡垒机', isProd: false },
+};
+
+/** 标签上的环境标识（色点 + 环境徽标）；连接名由 hover 提示承载，标签上不显示 */
+function TabEnvBadge({ conn }: { conn: ConnectionSummary | undefined }) {
+  if (!conn) return null;
+  const env = ENV_BADGE[conn.environment ?? 'dev'] ?? ENV_BADGE.dev;
+  return (
+    <span className="flex shrink-0 items-center gap-1">
+      <span className={`h-1.5 w-1.5 rounded-full ${env.isProd ? 'bg-destructive' : 'bg-primary'}`} />
+      <span className={`text-[9px] leading-[14px] ${env.isProd ? 'text-destructive' : 'text-primary'}`}>
+        {env.label}
+      </span>
+    </span>
+  );
+}
+
+/** 标签 hover 提示：连接名 · 环境 · 主机:端口 · 库名（不占标签空间） */
+function tabHoverTitle(t: DbTab, conn: ConnectionSummary | undefined): string {
+  const env = ENV_BADGE[conn?.environment ?? 'dev']?.label ?? '开发';
+  const head = conn ? `${conn.name} · ${env} · ${conn.host}:${conn.port}` : t.connId;
+  // DbTab 是联合类型，仅部分变体带库/模式字段；用 in 守卫安全读取
+  const o = t as Record<string, unknown>;
+  const db = [o.pgDb, o.db, o.schema].find((v) => typeof v === 'string' && v) as string | undefined;
+  return db ? `${head} · ${db}` : head;
 }
 
 /** 数据库标签页图标：按标签类型/对象类型匹配树节点语义（表/视图/序列/函数/存储过程各自专属，不再共用 SQL 图标） */
@@ -781,7 +764,8 @@ function dbTabGlyph(t: DbTab) {
     case 'users':
       return <UsersGlyph />;
     case 'nacos':
-      return <KindIcon kind="nacos" className="h-3.5 w-3.5 shrink-0" />;
+      // 与其他标签图标统一为单色线性风格（品牌彩色图标仅保留在类型选择场景）
+      return <Icon name="cluster" className="h-3.5 w-3.5 shrink-0 text-muted-foreground" strokeWidth={1.7} />;
     default:
       return <SqlGlyph />;
   }
@@ -811,15 +795,13 @@ const STATUS_BADGE: Record<ConnectionStatus, ConnStatusBadge> = {
 
 /**
  * SSH 终端工具条（FinalShell 风格单行工具条）。
- * 左：连接名 + 状态徽标 + 信息按钮；右：字号 A-/A+、跟随终端开关、清屏、重连、SFTP 面板、新标签、关闭。
+ * 左：连接名 + 状态徽标 + 信息按钮；右：字号 A-/A+、清屏、重连、SFTP 面板、新标签、关闭。
  */
 function TerminalToolbar({
   tab,
   hostLabel,
   connection,
   status,
-  follow,
-  onToggleFollow,
   onFontDelta,
   sftpOpen,
   onToggleSftp,
@@ -831,8 +813,6 @@ function TerminalToolbar({
   hostLabel?: string;
   connection?: ConnectionSummary;
   status?: ConnectionStatus;
-  follow: boolean;
-  onToggleFollow: () => void;
   onFontDelta: (d: number) => void;
   sftpOpen: boolean;
   onToggleSftp: () => void;
@@ -848,7 +828,7 @@ function TerminalToolbar({
     <button
       title={title}
       onClick={onClick}
-      className={`inline-flex h-7 items-center gap-1 rounded-md px-1.5 text-[12px] transition-colors ${
+      className={`inline-flex h-7 w-7 items-center justify-center rounded-md text-[12px] transition-colors ${
         active ? 'bg-secondary text-primary' : 'text-muted-foreground hover:bg-secondary hover:text-foreground'
       }`}
     >
@@ -881,20 +861,15 @@ function TerminalToolbar({
         <ToolBtn title="放大字号" onClick={() => onFontDelta(1)}>
           <span className="text-[13px] font-semibold">A+</span>
         </ToolBtn>
-        <ToolBtn title="字号跟随全局设置（关闭则本标签独立）" active={follow} onClick={onToggleFollow}>
-          跟随
-        </ToolBtn>
         <span className="mx-0.5 h-4 w-px bg-border" />
         <ToolBtn title="清屏（Ctrl+L）" onClick={clear}>
-          清屏
+          <Icon name="clear" className="h-3.5 w-3.5" />
         </ToolBtn>
         <ToolBtn title="断开并重新连接" onClick={onReconnect}>
           <Icon name="refresh" className="h-3.5 w-3.5" />
-          重连
         </ToolBtn>
         <ToolBtn title="切换 SFTP 文件面板" active={sftpOpen} onClick={onToggleSftp}>
           <Icon name="folder" className="h-3.5 w-3.5" />
-          SFTP
         </ToolBtn>
         <span className="mx-0.5 h-4 w-px bg-border" />
         <ToolBtn title="新终端标签（同一主机可开多个）" onClick={onNewTab}>

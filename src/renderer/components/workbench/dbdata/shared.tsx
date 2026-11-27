@@ -70,24 +70,38 @@ function fmtDateValue(d: Date, dataType?: string): string {
   return `${y}-${mo}-${da} ${hh}:${mm}:${ss}`;
 }
 
+/** Oracle 日期/时间字面量：必须用 TO_DATE / TO_TIMESTAMP 包裹，否则隐式转换报 ORA-01861 */
+function wrapOracleDateTime(s: string): string {
+  const safe = s.replace(/'/g, "''");
+  const hasTime = /\d{1,2}:\d{1,2}(:\d{1,2})?/.test(s);
+  return hasTime
+    ? `TO_TIMESTAMP('${safe}', 'YYYY-MM-DD HH24:MI:SS')`
+    : `TO_DATE('${safe}', 'YYYY-MM-DD')`;
+}
+
 /**
  * SQL 字面量生成（表数据页 / 查询结果页提交共用）：
  * - Date：先格式化为本地时区 YYYY-MM-DD HH:MM:SS，再按字符串字面量加引号，避免 Date.toString() 污染 SQL
  * - 空值 → NULL；数字类型原样输出（超长 bigint 不经 Number 转换，避免精度丢失）；其余加单引号并转义
+ * - Oracle 的 date/time 列：字面量必须用 TO_DATE / TO_TIMESTAMP 包裹（isOracle=true），否则隐式转换失败
  */
-export function sqlLiteral(dataType: string, raw: unknown): string {
+export function sqlLiteral(dataType: string, raw: unknown, isOracle = false): string {
+  const dt = (dataType ?? '').trim();
   if (raw instanceof Date) {
     const s = Number.isNaN(raw.getTime()) ? '' : fmtDateValue(raw, dataType);
-    return s ? `'${s.replace(/'/g, "''")}'` : 'NULL';
+    if (!s) return 'NULL';
+    return isOracle && /date|time/i.test(dt) ? wrapOracleDateTime(s) : `'${s.replace(/'/g, "''")}'`;
   }
   const v = raw == null ? '' : String(raw).trim();
   if (v === '') return 'NULL';
-  const numeric = /int|decimal|float|double|numeric|real|serial|money|smallint|tinyint|year/i.test(dataType);
+  const numeric = /int|decimal|float|double|numeric|real|serial|money|smallint|tinyint|year/i.test(dt);
   if (numeric) {
     if (/^[+-]?\d+$/.test(v)) return v.replace(/^[+]/, '');
     const n = Number(v);
     return Number.isFinite(n) ? String(n) : 'NULL';
   }
+  // Oracle 日期/时间文本字面量也必须用 TO_DATE / TO_TIMESTAMP 包裹
+  if (isOracle && /date|time/i.test(dt)) return wrapOracleDateTime(v);
   return `'${v.replace(/'/g, "''")}'`;
 }
 
@@ -101,8 +115,10 @@ export function buildChangeStatements(params: {
   edits: Record<string, string>;
   deleted: Set<number>;
   newRows: Record<string, string>[];
+  /** Oracle 下 date/time 字面量需 TO_DATE / TO_TIMESTAMP 包裹，由调用方按连接方言传入 */
+  isOracle?: boolean;
 }): string[] {
-  const { q, qTable, columns, pkCols, baseRows, edits, deleted, newRows } = params;
+  const { q, qTable, columns, pkCols, baseRows, edits, deleted, newRows, isOracle } = params;
   const colType = (c: string) => columns.find((x) => x.name === c)?.dataType ?? '';
   const stmts: string[] = [];
   // 编辑：按基础行分组（已删除的行不生成 UPDATE）
@@ -117,21 +133,21 @@ export function buildChangeStatements(params: {
   for (const [ri, cols] of byRow) {
     const row = baseRows[ri];
     if (!row) continue;
-    const sets = Object.entries(cols).map(([col, val]) => `${q(col)} = ${sqlLiteral(colType(col), val)}`).join(', ');
-    const wheres = pkCols.map((pk) => `${q(pk)} = ${sqlLiteral(colType(pk), row[pk])}`).join(' AND ');
+    const sets = Object.entries(cols).map(([col, val]) => `${q(col)} = ${sqlLiteral(colType(col), val, isOracle)}`).join(', ');
+    const wheres = pkCols.map((pk) => `${q(pk)} = ${sqlLiteral(colType(pk), row[pk], isOracle)}`).join(' AND ');
     stmts.push(`UPDATE ${qTable} SET ${sets} WHERE ${wheres}`);
   }
   for (const nr of newRows) {
     const keys = Object.keys(nr).filter((k) => (nr[k] ?? '').trim() !== '');
     if (keys.length === 0) continue;
     const cols = keys.map((k) => q(k)).join(', ');
-    const vals = keys.map((k) => sqlLiteral(colType(k), nr[k])).join(', ');
+    const vals = keys.map((k) => sqlLiteral(colType(k), nr[k], isOracle)).join(', ');
     stmts.push(`INSERT INTO ${qTable} (${cols}) VALUES (${vals})`);
   }
   for (const ri of deleted) {
     const row = baseRows[ri];
     if (!row) continue;
-    const wheres = pkCols.map((pk) => `${q(pk)} = ${sqlLiteral(colType(pk), row[pk])}`).join(' AND ');
+    const wheres = pkCols.map((pk) => `${q(pk)} = ${sqlLiteral(colType(pk), row[pk], isOracle)}`).join(' AND ');
     stmts.push(`DELETE FROM ${qTable} WHERE ${wheres}`);
   }
   return stmts;

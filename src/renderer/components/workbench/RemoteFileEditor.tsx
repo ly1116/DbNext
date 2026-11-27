@@ -9,7 +9,7 @@ import { languages } from '@codemirror/language-data';
 import { editorTheme } from '@renderer/theme/editor-themes';
 import { usePrefs } from '@renderer/store/prefsStore';
 import { api } from '@renderer/api';
-import { detectLanguage, languageLabel } from '@renderer/theme/file-types';
+import { detectLanguage, languageLabel } from '@renderer/utils/file-types';
 import { Button } from '@renderer/components/ui/button';
 
 /**

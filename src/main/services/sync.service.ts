@@ -148,7 +148,7 @@ export function setSyncConfig(
   const d = readDiskConfig();
   if (token && token.length) d.token = token;
   if (gistId && gistId.length) d.gistId = gistId.trim();
-  if (autoPush) d.autoPush = autoPush;
+  if (autoPush !== undefined) d.autoPush = autoPush;
   if (typeof pullOnStartup === 'boolean') d.pullOnStartup = pullOnStartup;
   writeDiskConfig(d);
   logger.info(`已保存云同步配置（autoPush=${d.autoPush}, pullOnStartup=${d.pullOnStartup}）`);

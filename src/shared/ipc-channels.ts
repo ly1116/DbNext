@@ -34,6 +34,8 @@ export const IPC = {
   TERMINAL_EXIT: 'terminal:exit',
   /** 主进程 -> 渲染端：终端增量输出 */
   TERMINAL_DATA: 'terminal:data',
+  /** 主进程 -> 渲染端：远端 shell 已退出（空闲超时 / TMOUT、主动 exit、服务端踢人等），供渲染端自动重连或提示 */
+  TERMINAL_CLOSED: 'terminal:closed',
 
   /** SFTP 文件树（真实 ssh2 sftp 子系统） */
   SFTP_LIST: 'sftp:list',
@@ -49,6 +51,8 @@ export const IPC = {
   SFTP_READ_TEXT: 'sftp:readText',
   /** 写回远端文本文件（内置编辑器，临时文件 + 原子 rename） */
   SFTP_WRITE_TEXT: 'sftp:writeText',
+  /** 远端解压：在 SSH 主机上就地解压 tar.gz/zip 等压缩包（走 exec） */
+  SFTP_EXTRACT: 'sftp:extract',
 
   /** 传输队列（真实 sftp 上传/下载，带进度推送） */
   TRANSFER_UPLOAD: 'transfer:upload',
@@ -57,6 +61,10 @@ export const IPC = {
   TRANSFER_UPLOAD_DIR: 'transfer:uploadDir',
   TRANSFER_DOWNLOAD_DIR: 'transfer:downloadDir',
   TRANSFER_LIST: 'transfer:list',
+  /** 取消进行中的传输任务（abort 该任务的 sftp 通道） */
+  TRANSFER_CANCEL: 'transfer:cancel',
+  /** 清除已完成/失败/取消的任务记录 */
+  TRANSFER_CLEAR: 'transfer:clear',
   /** 主进程 -> 渲染端：传输进度 */
   TRANSFER_PROGRESS: 'transfer:progress',
 
@@ -118,6 +126,13 @@ export const IPC = {
   NACOS_SERVICE_DETAIL: 'nacos:serviceDetail',
   /** 服务实例列表 */
   NACOS_INSTANCES: 'nacos:instances',
+  /** 服务写操作：删除 / 更新配置 */
+  NACOS_SERVICE_DELETE: 'nacos:serviceDelete',
+  NACOS_SERVICE_UPDATE: 'nacos:serviceUpdate',
+  /** 实例写操作：注册 / 更新 / 注销 */
+  NACOS_INSTANCE_REGISTER: 'nacos:instanceRegister',
+  NACOS_INSTANCE_UPDATE: 'nacos:instanceUpdate',
+  NACOS_INSTANCE_DELETE: 'nacos:instanceDelete',
   /** Nacos 官方控制台外链（尽力携带登录 token，系统默认浏览器打开） */
   NACOS_CONSOLE_URL: 'nacos:consoleUrl',
 
@@ -198,6 +213,8 @@ export const IPC = {
 
   /** 结构对比（真实库内省） */
   DIFF_RUN: 'diff:run',
+  /** 结构同步：按对比生成的 DDL 应用到目标库（须先经用户预览确认） */
+  DIFF_APPLY_SYNC: 'diff:applySync',
 
   /** 数据传输（跨库表传输：mysql/pg/oracle 任意组合，含结构映射与数据分批拷贝） */
   DATA_TRANSFER_RUN: 'dataTransfer:run',
@@ -231,6 +248,8 @@ export const IPC = {
 
   /** 本地文件系统（渲染端只读浏览，用于 SFTP 本地栏 / 传输选择本地路径） */
   FS_LOCAL_LIST: 'fs:localList',
+  /** 探测本地文件是否可真正读出字节（上传前拦截照片图库/云盘占位文件） */
+  FS_PROBE_LOCAL: 'fs:probeLocal',
   /** 读取本地文本文件（云同步导入） */
   FS_READ: 'fs:read',
   /** 写入本地文本文件（云同步导出） */
@@ -240,6 +259,11 @@ export const IPC = {
 
   /** 应用级 */
   APP_VERSION: 'app:version',
+  /**
+   * 渲染端 -> 主进程：React 首屏已挂载完成。
+   * 主窗口据此才 show，启动期间只显示透明启动页（避免露出黑底大窗 + 交通灯）。
+   */
+  APP_RENDERER_READY: 'app:renderer-ready',
   APP_TOGGLE_DEVTOOLS: 'app:toggle-devtools',
   /** 当前操作系统平台（渲染端据此决定原生/自绘窗口控制按钮） */
   APP_PLATFORM: 'app:platform',
@@ -271,6 +295,8 @@ export const IPC = {
   CLIPBOARD_READ: 'clipboard:read',
   /** 系统剪贴板：写入（终端 Ctrl+C / 右键复制用） */
   CLIPBOARD_WRITE: 'clipboard:write',
+  /** 系统剪贴板：读取「复制的文件/文件夹」对应的本地绝对路径（SFTP 粘贴上传用） */
+  CLIPBOARD_FILES: 'clipboard:files',
 
   /** SSH 二次验证（keyboard-interactive / TOTP）：主进程 -> 渲染端 推送输入请求 */
   SSH_INPUT_REQUEST: 'ssh:inputRequest',

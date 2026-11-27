@@ -9,7 +9,7 @@ import { loadGeneralPrefs } from './services/connection-store';
 import { buildMenu } from './menu';
 import { createLogger } from './logger';
 import { defaultWindowState, loadWindowState, saveWindowState } from './window-state';
-import { createSplash, dismissSplash } from './splash';
+import { createSplash, closeSplashNow } from './splash';
 import { IPC } from '@shared/ipc-channels';
 
 /**
@@ -40,6 +40,13 @@ let mainWindow: BrowserWindow | null = null;
 
 /** 启动页引用（仅首启展示一次；重建/激活场景为 null） */
 let splash: BrowserWindow | null = null;
+
+/**
+ * 「显示主窗口」的待执行回调。
+ * 启动时主窗口 show:false 隐藏，只显示透明启动页；渲染层首屏挂载后发出
+ * APP_RENDERER_READY，由全局 ipcMain 监听调用本回调放行显示。
+ */
+let revealMainWindow: (() => void) | null = null;
 
 /** 渲染进程最近一次崩溃原因（用于 window-all-closed 兜底：崩溃导致的关闭不退出应用） */
 let lastRenderCrash: { reason: string } | null = null;
@@ -162,8 +169,11 @@ function createWindow(splashArg?: BrowserWindow | null): void {
     },
   });
 
-  // 恢复最大化状态（要在 show 前调用，避免闪一下小窗）
-  if (state.isMaximized) mainWindow.maximize();
+  // ⚠️ 绝不能在 show 前调用 maximize()：Electron 的 maximize() 会**隐式显示窗口**，
+  // 即使构造时 show:false 也会立刻露出尚未挂载 React 的纯黑主窗口（带交通灯的大黑窗），
+  // 与透明启动页叠加成「黑底 + 中间 logo」——正是要消除的启动画面。
+  // 构造时已按存档 width/height 建窗（尺寸本就接近最大化），故无需提前 maximize；
+  // 真正的 maximize() 延后到 reveal() 中 show() 之后执行，视觉上无小窗闪动。
 
   // 拖动 / 缩放：防抖持久化窗口状态；最大化切换：即时推送渲染端同步按钮图标
   let saveTimer: NodeJS.Timeout | null = null;
@@ -188,10 +198,37 @@ function createWindow(splashArg?: BrowserWindow | null): void {
   mainWindow.on('close', (e) => handleMainWindowClose(e));
   mainWindow.on('close', persist);
 
-  // 主窗口首帧可绘制后再显示（避免白/黑闪）；同时平滑淡出启动页
-  mainWindow.once('ready-to-show', () => {
-    mainWindow?.show();
-    dismissSplash(splashArg ?? null);
+  // 启动期间主窗口保持隐藏：ready-to-show 只代表「首帧可绘制」，此时 React 往往还没挂载，
+  // 若此刻 show 会露出带交通灯的纯黑大窗，透明启动页浮在中间（正是要去掉的「外面那一圈」）。
+  // 改为等渲染层首屏挂载完成的 APP_RENDERER_READY 信号；并加兜底超时防止渲染异常时窗口永不出现。
+  let revealed = false;
+  const reveal = (source: 'renderer' | 'fallback' | 'ready-to-show' = 'renderer') => {
+    if (revealed || !mainWindow || mainWindow.isDestroyed()) return;
+    revealed = true;
+    revealMainWindow = null;
+    logger.info(`主窗口显示（触发=${source}）`);
+    // 原子切换：先销毁启动页，再显示主窗口，绝不让两个窗口同时可见
+    // （dismissSplash 的淡出会造成「黑底大窗 + logo 小窗」叠加约 1 秒）
+    closeSplashNow(splashArg ?? null);
+    mainWindow.show();
+    // 最大化必须在 show 之后调用（见上方 createWindow 注释）
+    if (state.isMaximized) mainWindow.maximize();
+    mainWindow.focus();
+  };
+  if (splashArg) {
+    // 首启：等渲染层首屏挂载信号，启动期间屏幕上只有透明启动页
+    revealMainWindow = reveal;
+  } else {
+    // 重建窗口（Dock 点击 / 崩溃恢复）：没有启动页，首帧可绘制即显示，避免点了没反应
+    mainWindow.once('ready-to-show', () => reveal('ready-to-show'));
+  }
+  // 兜底：渲染层脚本报错 / Vite 冷启动异常缓慢时强制显示。
+  // 注意 dev 模式 Vite 首次依赖预构建可能耗时数十秒，8 秒太短会在 React 挂载前
+  // 提前露出纯黑主窗口（正是要消除的现象），故放到 45 秒；正常启动由 renderer 信号提前放行。
+  const fallback = setTimeout(() => reveal('fallback'), 45000);
+  mainWindow.once('closed', () => {
+    clearTimeout(fallback);
+    if (revealMainWindow === reveal) revealMainWindow = null;
   });
 
   // 加载渲染内容
@@ -275,6 +312,12 @@ app.on('quit', (_event, exitCode) => {
 // 应用就绪后启动
 app.whenReady().then(() => {
   registerIpc();
+  // 渲染层首屏挂载完成 → 显示主窗口（启动期间只有透明启动页可见）
+  ipcMain.on(IPC.APP_RENDERER_READY, () => {
+    logger.info('收到渲染层就绪信号');
+    if (revealMainWindow) revealMainWindow();
+    else logger.info('就绪信号到达时主窗口已显示，忽略');
+  });
   initAutoUpdater();
   // 云同步自动任务：定时上传 / 改动即传 / 启动自动拉取（按 sync-config 配置生效）
   startAutoSync();

@@ -118,7 +118,34 @@ export function WorkbenchToolbar() {
   };
 
   const isDb = wbSidebar === 'db';
+  const isNacos = wbSidebar === 'nacos';
   const close = () => setOpen(null);
+
+  /** Nacos 模式下优先用选中的 Nacos 连接，否则取列表中第一个 Nacos 连接 */
+  const nacosConn =
+    (selected && selected.kind === 'nacos' ? selected : null) ??
+    connections.find((c) => c.kind === 'nacos') ??
+    null;
+
+  const openNacosConsole = () => {
+    const c = nacosConn;
+    if (!c) {
+      setInfo('请先在左侧「注册与配置」选择（或新建）一个 Nacos 连接，再打开控制台。');
+      return;
+    }
+    void api.openExternal(`http://${c.host}:${c.port}/nacos`);
+  };
+  const newNacosConfig = () => {
+    const c = nacosConn;
+    if (!c) {
+      setInfo('请先在左侧「注册与配置」选择（或新建）一个 Nacos 连接，再新建配置。');
+      return;
+    }
+    useAppStore.getState().openNacosTab(c.id, c.name);
+    window.dispatchEvent(new Event('dataroost:nacos-new-config'));
+  };
+  const refreshNacos = () => window.dispatchEvent(new Event('dataroost:nacos-refresh'));
+  const openNacosSync = () => window.dispatchEvent(new Event('dataroost:nacos-sync'));
   const toggle = (id: string) => setOpen((o) => (o === id ? null : id));
 
   return (
@@ -135,6 +162,11 @@ export function WorkbenchToolbar() {
               <>
                 <Item icon={<SqlGlyph />} label="新建查询" onClick={() => { newQuery(); close(); }} />
                 <Item icon={<PlusIcon />} label="新建连接" onClick={() => { newConnection('mysql'); close(); }} />
+              </>
+            ) : isNacos ? (
+              <>
+                <Item icon={<PlusIcon />} label="新建配置" onClick={() => { newNacosConfig(); close(); }} />
+                <Item icon={<GlobeGlyph />} label="打开控制台" onClick={() => { openNacosConsole(); close(); }} />
               </>
             ) : (
               <>
@@ -162,6 +194,11 @@ export function WorkbenchToolbar() {
                 <Item icon={<ImportGlyph />} label="导入" onClick={() => { setInfo('导入向导（CSV / SQL）后续版本提供。'); close(); }} />
                 <Item icon={<ExportGlyph />} label="导出" onClick={() => { setInfo('在查询结果区使用「导出 CSV」即可导出当前结果集。'); close(); }} />
               </>
+            ) : isNacos ? (
+              <>
+                <Item icon={<RefreshIcon />} label="刷新配置" onClick={() => { refreshNacos(); close(); }} />
+                <Item icon={<SyncGlyph />} label="配置同步" onClick={() => { openNacosSync(); close(); }} />
+              </>
             ) : (
               <Item icon={<RefreshIcon />} label="刷新连接树" onClick={() => { refreshTree(); close(); }} />
             )}
@@ -179,6 +216,7 @@ export function WorkbenchToolbar() {
           <Dropdown>
             <Item icon={<DbGlyph />} label="数据库侧栏" onClick={() => { setWbSidebar('db'); close(); }} />
             <Item icon={<SshGlyph />} label="SSH 侧栏" onClick={() => { setWbSidebar('ssh'); close(); }} />
+            <Item icon={<NacosGlyph />} label="注册与配置侧栏" active={isNacos} onClick={() => { setWbSidebar('nacos'); close(); }} />
             <Divider />
             <Item icon={<RefreshIcon />} label="刷新连接树" onClick={() => { refreshTree(); close(); }} />
             <Item icon={<SparkIcon />} label={aiSidebarOpen ? '关闭 AI 助手' : '打开 AI 助手'} onClick={() => { toggleAiSidebar(); close(); }} />
@@ -267,14 +305,17 @@ function Dropdown({ children }: { children: React.ReactNode }) {
     </div>
   );
 }
-function Item({ icon, label, kbd, onClick }: { icon?: React.ReactNode; label: string; kbd?: string; onClick: () => void }) {
+function Item({ icon, label, kbd, active, onClick }: { icon?: React.ReactNode; label: string; kbd?: string; active?: boolean; onClick: () => void }) {
   return (
     <button
       onClick={onClick}
-      className="flex w-full items-center gap-2 rounded px-2.5 py-1.5 text-left text-[12px] text-foreground transition-colors hover:bg-secondary"
+      className={`flex w-full items-center gap-2 rounded px-2.5 py-1.5 text-left text-[12px] transition-colors ${
+        active ? 'bg-secondary text-foreground' : 'text-foreground hover:bg-secondary'
+      }`}
     >
       {icon && <span className="text-primary">{icon}</span>}
       <span>{label}</span>
+      {active && <span className="ml-auto h-1.5 w-1.5 rounded-full bg-primary" />}
       {kbd && <span className="ml-auto rounded bg-secondary px-1.5 py-0.5 text-[10px] text-muted-foreground">{kbd}</span>}
     </button>
   );
@@ -343,6 +384,15 @@ function TermGlyph() {
 }
 function DbGlyph() {
   return <Icon name="database" className="h-4 w-4" strokeWidth={1.7} />;
+}
+function NacosGlyph() {
+  return <Icon name="settings" className="h-4 w-4" strokeWidth={1.7} />;
+}
+function GlobeGlyph() {
+  return <Icon name="globe" className="h-4 w-4" strokeWidth={1.7} />;
+}
+function SyncGlyph() {
+  return <Icon name="refresh-cw" className="h-4 w-4" strokeWidth={1.7} />;
 }
 function SshGlyph() {
   return <Icon name="terminal" className="h-4 w-4" strokeWidth={1.7} />;

@@ -88,6 +88,20 @@ export interface NacosServiceDetail {
   clusters: string[];
 }
 
+/** 实例写操作参数（注册 / 更新 / 注销共用） */
+export interface NacosInstanceSpec {
+  serviceName: string;
+  group: string;
+  ip: string;
+  port: number;
+  cluster?: string;
+  weight?: number;
+  enabled?: boolean;
+  healthy?: boolean;
+  ephemeral?: boolean;
+  metadata?: Record<string, string>;
+}
+
 /** Nacos 服务实例 */
 export interface NacosInstanceInfo {
   instanceId: string;

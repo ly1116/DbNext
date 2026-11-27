@@ -52,7 +52,7 @@ export type DbTab =
 
 /**
  * 远端文件编辑标签（SFTP 里可编辑文件「在新标签打开」创建，与终端/数据库标签并列）。
- * 语法高亮按文件名自动识别（见 theme/file-types.ts）。
+ * 语法高亮按文件名自动识别（见 utils/file-types.ts）。
  */
 export interface EditorTab {
   /** 稳定 id：`edit:${connId}:${path}` */
@@ -245,7 +245,7 @@ export const useAppStore = create<AppState>((set) => ({
   activeTerm: null,
   status: {
     recording: false,
-    sftpFollowing: true,
+    sftpFollowing: false,
     aiReady: false,
   },
 

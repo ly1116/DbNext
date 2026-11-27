@@ -26,7 +26,8 @@ export default defineConfig({
     outDir: 'dist',
     emptyOutDir: true,
     // 渲染进程作为 Electron 渲染层，不需要代码分割到独立文件
-    chunkSizeWarningLimit: 1500,
+    // Monaco（VSCode 同款编辑器）体积较大，放宽警告阈值避免构建噪音
+    chunkSizeWarningLimit: 4000,
   },
   server: {
     // 显式绑定 IPv4，避免 Windows 上 localhost 解析为 IPv6(::1) 导致主进程连接失败

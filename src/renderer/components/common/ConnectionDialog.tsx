@@ -433,9 +433,6 @@ export function ConnectionDialog({
                           <Input type="number" value={form.port ?? ''} onChange={(e) => set('port', Number(e.target.value))} className="h-8 min-w-0 text-[12px]" style={{ width: '20%' }} placeholder="22" />
                         </div>
                       </Field>
-                      <Field label="用户">
-                        <Input value={form.username ?? ''} onChange={(e) => set('username', e.target.value)} className="h-8 text-[12px]" placeholder={isNacos ? '用户名（未开启鉴权可留空）' : '用户名'} />
-                      </Field>
                       {isDb && form.kind === 'oracle' && (
                         <>
                           <Field label="服务名">
@@ -451,6 +448,9 @@ export function ConnectionDialog({
                           <Input value={form.database ?? ''} onChange={(e) => set('database', e.target.value)} className="h-8 text-[12px]" placeholder="（可选）默认库" />
                         </Field>
                       )}
+                      <Field label="用户">
+                        <Input value={form.username ?? ''} onChange={(e) => set('username', e.target.value)} className="h-8 text-[12px]" placeholder={isNacos ? '用户名（未开启鉴权可留空）' : '用户名'} />
+                      </Field>
                       {isNacos && (
                         <Field label="上下文">
                           <Input value={form.contextPath ?? ''} onChange={(e) => set('contextPath', e.target.value)} className="h-8 text-[12px]" placeholder="（默认 /nacos）" />

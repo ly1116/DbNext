@@ -1,19 +1,33 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Icon } from "@renderer/components/common/icons";
-import { ContextMenu } from "@renderer/components/common/ContextMenu";
-import { api } from "@renderer/api";
-import { useConnections } from "@renderer/store/connectionStore";
-import { useScriptStore } from "@renderer/store/scriptStore";
-import { usePrefs } from "@renderer/store/prefsStore";
-import { Markdown } from "@renderer/components/common/Markdown";
-import { SqlEditor } from "@renderer/components/workbench/SqlEditor";
-import { Button } from "@renderer/components/ui/button";
-import { Input } from "@renderer/components/ui/input";
-import { errMsg } from "@renderer/utils/errMsg";
-import { format as formatSqlText } from "sql-formatter";
-import type { QueryColumn, ScriptResult } from "@shared/types";
-import { sqlSourceTable, EMPTY_SET_NUM, EMPTY_SET_STR, downloadFile, buildChangeStatements } from "./shared";
-import { fmtNow, LIMITS, FilterInput, EditableGrid, cellCopyText } from "./tableTab";
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Icon } from '@renderer/components/common/icons';
+import { ContextMenu } from '@renderer/components/common/ContextMenu';
+import { api } from '@renderer/api';
+import { useConnections } from '@renderer/store/connectionStore';
+import { useScriptStore } from '@renderer/store/scriptStore';
+import { usePrefs } from '@renderer/store/prefsStore';
+import { Markdown } from '@renderer/components/common/Markdown';
+import { SqlEditor } from '@renderer/components/workbench/SqlEditor';
+import { Button } from '@renderer/components/ui/button';
+import { Input } from '@renderer/components/ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@renderer/components/ui/select";
+import { errMsg } from '@renderer/utils/errMsg';
+import { format as formatSqlText } from 'sql-formatter';
+import { confirmDialog } from '@renderer/components/common/PromptDialog';
+import type { QueryColumn, ScriptResult } from '@shared/types';
+import { sqlSourceTable, EMPTY_SET_NUM, EMPTY_SET_STR, downloadFile, buildChangeStatements } from './shared';
+import { fmtNow, LIMITS, cellCopyText } from './tableTab.utils';
+import { FilterInput } from './filterInput';
+import { EditableGrid } from './tableTab.grid';
+import { ResultChart } from './resultChart';
+
+/** 自动刷新间隔（毫秒），同时用于按钮提示文案 */
+const AUTO_REFRESH_MS = 5000;
 
 function QResTab({ label, badge, active, onClick }: { label: string; badge?: string; active: boolean; onClick: () => void }) {
   return (
@@ -114,12 +128,16 @@ export function QueryTab({ connId, tabId, initialSql, initialDb }: { connId: str
   const [isDml, setIsDml] = useState(false);
   /** 当前页码（0 起，真分页；run/筛选/行数限制变更时归零） */
   const [resPage, setResPage] = useState(0);
+  /** 当前查询结果总行数（用于「最后一页」精确跳转；null 表示未知） */
+  const resTotalRef = useRef<number | null>(null);
   /** 本次结果获取完成时间（状态栏展示，DBeaver 同款） */
   const [fetchedAt, setFetchedAt] = useState('');
   /** 结果集编辑态（单表 SELECT 可编辑，复用表数据页提交逻辑）：edits 以 `${ri}::${col}` 为键 */
   const [edits, setEdits] = useState<Record<string, string>>({});
   const [deleted, setDeleted] = useState<Set<number>>(new Set());
   const [newRows, setNewRows] = useState<Record<string, string>[]>([]);
+  /** 新增行锚点：每条新增行对应一个 anchor —— 插入到哪个已存在行（ri）之下；null = 末尾追加 */
+  const [newRowAnchors, setNewRowAnchors] = useState<(number | null)[]>([]);
   const [committing, setCommitting] = useState(false);
   const [commitMsg, setCommitMsg] = useState<string | null>(null);
   /** 结果集主键列（单表 SELECT 且查到主键时填充，决定结果网格可编辑；多表/JOIN 为空 → 只读） */
@@ -276,7 +294,7 @@ export function QueryTab({ connId, tabId, initialSql, initialDb }: { connId: str
   };
 
   /** 执行前安全检查（设置 → 数据库）：只读模式拦截 + 危险 SQL 确认；返回 null 表示放行，返回字符串表示被拦截/取消 */
-  const safetyGate = (text: string): string | null => {
+  const safetyGate = async (text: string): Promise<string | null> => {
     const prefs = usePrefs.getState().prefs;
     if (prefs.readOnlyMode && !/^\s*(select|with|show|desc|describe|explain|use|set)\b/i.test(text)) {
       return '只读模式已开启：禁止执行非查询语句（可在 设置 → 数据库 中关闭）。';
@@ -285,7 +303,12 @@ export function QueryTab({ connId, tabId, initialSql, initialDb }: { connId: str
       const noWhere = /^\s*(update|delete)\b/i.test(text) && !/\bwhere\b/i.test(text);
       const destructive = /^\s*(drop|truncate)\b/i.test(text);
       if (noWhere || destructive) {
-        if (!window.confirm('检测到高危 SQL（无 WHERE 的 UPDATE/DELETE 或 DROP/TRUNCATE），确定执行吗？')) {
+        if (!(await confirmDialog({
+          title: '检测到高危 SQL',
+          description: '无 WHERE 的 UPDATE/DELETE 或 DROP/TRUNCATE，确定执行吗？',
+          okText: '执行',
+          danger: true,
+        }))) {
           return '已取消执行。';
         }
       }
@@ -387,7 +410,7 @@ export function QueryTab({ connId, tabId, initialSql, initialDb }: { connId: str
       return;
     }
     // 只读模式 / 危险 SQL 确认（设置 → 数据库）
-    const blocked = safetyGate(text);
+    const blocked = await safetyGate(text);
     if (blocked) {
       setError(blocked);
       return;
@@ -424,6 +447,7 @@ export function QueryTab({ connId, tabId, initialSql, initialDb }: { connId: str
       setEdits({});
       setDeleted(new Set());
       setNewRows([]);
+      setNewRowAnchors([]);
       setCommitMsg(null);
       const srcTbl = sqlSourceTable(text);
       const isWrite = r.result.affectedRows !== undefined;
@@ -508,7 +532,7 @@ export function QueryTab({ connId, tabId, initialSql, initialDb }: { connId: str
       return;
     }
     // 脚本同样过只读/危险确认闸门（按全文判断）
-    const blocked = safetyGate(text);
+    const blocked = await safetyGate(text);
     if (blocked) {
       setError(blocked);
       return;
@@ -650,6 +674,7 @@ export function QueryTab({ connId, tabId, initialSql, initialDb }: { connId: str
       setHasMore(max > 0 && next.length >= max ? false : r.hasMore);
       setElapsedMs(r.result.elapsedMs);
       setIsDml(r.result.affectedRows !== undefined);
+      resTotalRef.current = r.total;
       setResPage(p);
       setSelCell(null);
       setFetchedAt(fmtNow());
@@ -665,7 +690,11 @@ export function QueryTab({ connId, tabId, initialSql, initialDb }: { connId: str
   const commitChanges = async () => {
     if (committing) return;
     const isPg = conn?.kind === 'postgres';
-    const q = (id: string) => (isPg ? `"${id.replace(/"/g, '""')}"` : `\`${id.replace(/`/g, '``')}\``);
+    const isOracle = conn?.kind === 'oracle';
+    const q = (id: string) =>
+      isPg || isOracle
+        ? `"${id.replace(/"/g, '""')}"`
+        : `\`${id.replace(/`/g, '``')}\``;
     const baseSql = lastSqlRef.current;
     if (!baseSql || pkCols.length === 0) {
       setCommitMsg('当前结果集不可编辑（非单表或无主键）');
@@ -683,6 +712,7 @@ export function QueryTab({ connId, tabId, initialSql, initialDb }: { connId: str
       edits,
       deleted,
       newRows,
+      isOracle,
     });
     if (stmts.length === 0) {
       setCommitMsg('没有待提交的改动');
@@ -692,11 +722,12 @@ export function QueryTab({ connId, tabId, initialSql, initialDb }: { connId: str
     setCommitMsg(null);
     try {
       for (const sql of stmts) {
-        await api.runSql(connId, sql, isPg ? activeDbRef.current ?? undefined : undefined);
+        await api.runSql(connId, sql, isOracle ? undefined : isPg ? activeDbRef.current ?? undefined : undefined);
       }
       setEdits({});
       setDeleted(new Set());
       setNewRows([]);
+      setNewRowAnchors([]);
       setCommitMsg(`已提交 ${stmts.length} 条语句`);
       await runText(baseSql, { noHistory: true });
     } catch (e) {
@@ -711,6 +742,7 @@ export function QueryTab({ connId, tabId, initialSql, initialDb }: { connId: str
     setEdits({});
     setDeleted(new Set());
     setNewRows([]);
+    setNewRowAnchors([]);
     setCommitMsg(null);
   };
 
@@ -745,7 +777,7 @@ export function QueryTab({ connId, tabId, initialSql, initialDb }: { connId: str
   useEffect(() => {
     if (!autoRefresh) return;
     if (!lastSqlRef.current) return;
-    const h = window.setInterval(() => { void gotoResPageRef.current(resPageRef.current); }, 5000);
+    const h = window.setInterval(() => { void gotoResPageRef.current(resPageRef.current); }, AUTO_REFRESH_MS);
     return () => window.clearInterval(h);
   }, [autoRefresh]);
 
@@ -776,13 +808,17 @@ export function QueryTab({ connId, tabId, initialSql, initialDb }: { connId: str
             <span className="flex items-center gap-1 rounded border border-border bg-secondary px-1.5 py-0.5 text-foreground">
               <Icon name="database" className="h-3.5 w-3.5" strokeWidth={1.8} />{conn.name}<span className="text-muted-foreground">∨</span>
             </span>
-            <button className="rounded px-1.5 py-0.5 text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground">设为默认</button>
             {dbOptions.length > 0 ? (
               <span className="flex items-center gap-1 rounded border border-border bg-secondary px-1.5 py-0.5 text-foreground">
                 <Icon name="database" className="h-3.5 w-3.5" strokeWidth={1.8} />
-                <select value={currentDb ?? ''} onChange={(e) => void switchDb(e.target.value)} className="cursor-pointer bg-transparent outline-none" title="切换当前库 / 模式（MySQL=库 / PG=库 / Oracle=模式）">
-                  {dbOptions.map((d) => (<option key={d} value={d}>{d}</option>))}
-                </select>
+                <Select value={currentDb ?? undefined} onValueChange={(v) => void switchDb(v)}>
+                  <SelectTrigger className="h-6 w-24 border-0 bg-transparent px-1 text-[length:calc(var(--pref-fs)*0.786)]" title="切换当前库 / 模式">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {dbOptions.map((d) => (<SelectItem key={d} value={d}>{d}</SelectItem>))}
+                  </SelectContent>
+                </Select>
                 <span className="text-muted-foreground">∨</span>
               </span>
             ) : (
@@ -837,9 +873,14 @@ export function QueryTab({ connId, tabId, initialSql, initialDb }: { connId: str
                   <QResTab label="结果" active={qresTab === 'summary'} onClick={() => setQresTab('summary')} />
                   <QResTab label="图表" active={qresTab === 'chart'} onClick={() => setQresTab('chart')} />
                   <QResTab label="消息" badge={error ? '!' : undefined} active={qresTab === 'message'} onClick={() => setQresTab('message')} />
-                  <select value={resLimit} onChange={(e) => { const lim = Number(e.target.value); setResLimit(lim); if (lastSqlRef.current) void runText(lastSqlRef.current, { lim }); }} className="h-7 cursor-pointer self-center rounded border border-transparent bg-transparent px-1 text-[length:calc(var(--pref-fs)*0.786)] text-muted-foreground outline-none hover:border-border" title="结果行数上限（修改后立即重新查询）">
-                    {LIMITS.map((l: number) => (<option key={l} value={l}>{l === 0 ? '全部行' : `${l} 行`}</option>))}
-                  </select>
+                  <Select value={String(resLimit)} onValueChange={(v) => { const lim = Number(v); setResLimit(lim); if (lastSqlRef.current) void runText(lastSqlRef.current, { lim }); }}>
+                    <SelectTrigger className="h-7 w-20 self-center border-transparent bg-transparent px-1 text-[length:calc(var(--pref-fs)*0.786)] text-muted-foreground hover:border-border">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {LIMITS.map((l: number) => (<SelectItem key={l} value={String(l)}>{l === 0 ? '全部行' : `${l} 行`}</SelectItem>))}
+                    </SelectContent>
+                  </Select>
                 </div>
                 <div className="relative ml-auto flex h-full items-center gap-1 border-l border-border pl-2 pr-2">
                   <Button size="sm" variant="ghost" className="h-6 px-2 text-[length:calc(var(--pref-fs)*0.786)]" onClick={() => void runExplain()} disabled={loading}>执行计划</Button>
@@ -852,8 +893,8 @@ export function QueryTab({ connId, tabId, initialSql, initialDb }: { connId: str
                     </div>
                   )}
                   <Button size="sm" variant="ghost" className="h-6 px-2 text-[length:calc(var(--pref-fs)*0.786)]" onClick={() => { if (lastSqlRef.current) void runText(lastSqlRef.current); }} disabled={loading} title="刷新（重跑当前查询）">刷新</Button>
-                  <Button size="sm" variant="ghost" className={`h-6 px-2 text-[length:calc(var(--pref-fs)*0.786)] ${autoRefresh ? 'text-primary' : ''}`} onClick={() => setAutoRefresh((v) => !v)} title="自动刷新（每 5 秒重跑当前页）">自动</Button>
-                  <Button size="sm" variant="ghost" className="h-6 gap-1 px-2 text-[length:calc(var(--pref-fs)*0.786)] text-success" onClick={() => setNewRows((a) => [...a, {}])} title="新增一行（提交时生成 INSERT）"><Icon name="plus" className="h-3 w-3" strokeWidth={2.4} />新建行</Button>
+                  <Button size="sm" variant="ghost" className={`h-6 px-2 text-[length:calc(var(--pref-fs)*0.786)] ${autoRefresh ? 'text-primary' : ''}`} onClick={() => setAutoRefresh((v) => !v)} title={`自动刷新（每 ${AUTO_REFRESH_MS / 1000} 秒重跑当前页）`}>自动</Button>
+                  <Button size="sm" variant="ghost" className="h-6 gap-1 px-2 text-[length:calc(var(--pref-fs)*0.786)] text-success" onClick={() => { setNewRows((a) => [...a, {}]); setNewRowAnchors((an) => [...an, selCell?.ri ?? null]); }} title="新增一行（提交时生成 INSERT，插入到选中行下方）"><Icon name="plus" className="h-3 w-3" strokeWidth={2.4} />新建行</Button>
                   <Button size="sm" variant="ghost" className="h-6 gap-1 px-2 text-[length:calc(var(--pref-fs)*0.786)] text-destructive" onClick={() => selCell && setDeleted((s) => { const n = new Set(s); n.add(selCell.ri); return n; })} disabled={!selCell} title="删除选中行（提交时生成 DELETE）"><Icon name="trash" className="h-3 w-3" strokeWidth={2} />删除行</Button>
                   <Button size="sm" variant="ghost" className="h-6 px-2 text-[length:calc(var(--pref-fs)*0.786)]" onClick={() => void commitChanges()} disabled={committing || pkCols.length === 0}>提交</Button>
                   <Button size="sm" variant="ghost" className="h-6 px-2 text-[length:calc(var(--pref-fs)*0.786)]" onClick={rollbackChanges} title="回滚：丢弃所有未提交改动">回滚</Button>
@@ -870,7 +911,11 @@ export function QueryTab({ connId, tabId, initialSql, initialDb }: { connId: str
                   </div>
                 )}
                 {qresTab === 'chart' ? (
-                  <div className="p-6 text-center text-[length:calc(var(--pref-fs)*0.857)] text-muted-foreground">图表视图（待实现：选择数值列后可生成柱状 / 折线图）</div>
+                  columns && rows.length > 0 ? (
+                    <ResultChart columns={columns.map((c) => c.name)} rows={rows} />
+                  ) : (
+                    <div className="p-6 text-center text-[length:calc(var(--pref-fs)*0.857)] text-muted-foreground">执行查询后在此生成图表</div>
+                  )
                 ) : qresTab === 'message' ? (
                   <div className="p-3 font-mono text-[length:calc(var(--pref-fs)*0.786)]">
                     {error ? <div className="whitespace-pre-wrap text-destructive">{error}</div> : <div className="text-muted-foreground">无消息{elapsedMs > 0 ? ` · 上次执行耗时 ${elapsedMs} ms${fetchedAt ? ` · ${fetchedAt}` : ''}` : ''}</div>}
@@ -911,6 +956,7 @@ export function QueryTab({ connId, tabId, initialSql, initialDb }: { connId: str
                     pkCols={pkCols}
                     displayRows={resDisplayRows}
                     newRows={newRows}
+                    newRowAnchors={newRowAnchors}
                     edits={edits}
                     deleted={deleted}
                     editing={null}
@@ -951,7 +997,7 @@ export function QueryTab({ connId, tabId, initialSql, initialDb }: { connId: str
                 <button className="px-1 disabled:opacity-40" onClick={() => void gotoResPage(resPage - 1)} disabled={loading || resPage === 0} title="上一页">‹</button>
                 <span className="min-w-[1.8rem] rounded border border-border bg-background px-1 text-center tabular-nums">{resPage + 1}</span>
                 <button className="px-1 disabled:opacity-40" onClick={() => void gotoResPage(resPage + 1)} disabled={loading || !hasMore} title="下一页">›</button>
-                <button className="px-1 disabled:opacity-40" onClick={() => void gotoResPage(999999)} disabled={loading || !hasMore} title="最后一页">»</button>
+                <button className="px-1 disabled:opacity-40" onClick={() => void gotoResPage(resTotalRef.current != null ? Math.max(0, Math.floor(resTotalRef.current / Math.max(1, resLimit))) : resPage + 1)} disabled={loading || !hasMore} title="最后一页">»</button>
                 <button className="px-1 transition-colors hover:text-foreground disabled:opacity-40" onClick={() => setExportOpen((o) => !o)} disabled={!columns || rows.length === 0}>导出 ⤓</button>
               </div>
             </div>

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useAiChat } from '@renderer/hooks/useAiChat';
+import { useAiChat, TASK_AI_SESSION } from '@renderer/hooks/useAiChat';
 import { useAiModels } from '@renderer/hooks/useAiModels';
 import { useConnections } from '@renderer/store/connectionStore';
 import { useAppStore } from '@renderer/store/appStore';
@@ -29,7 +29,7 @@ const TASKS: { id: TaskKind; label: string; desc: string; prompt: string }[] = [
 ];
 
 export function AiTaskScreen() {
-  const { messages, draft: streamingDraft, streaming, send } = useAiChat();
+  const { messages, draft: streamingDraft, streaming, send } = useAiChat(TASK_AI_SESSION);
   const [task, setTask] = useState<TaskKind>('review');
   const [input, setInput] = useState('');
   const { models, defaultId, enabled } = useAiModels();

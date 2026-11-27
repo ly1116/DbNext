@@ -8,6 +8,7 @@ import { registerConnectionIpc } from './ipc/connection';
 import { registerTerminalIpc } from './ipc/terminal';
 import { registerSftpIpc } from './ipc/sftp';
 import { registerTransferIpc } from './ipc/transfer';
+import { registerDataTransferIpc } from './ipc/data-transfer';
 import { registerRedisIpc } from './ipc/redis';
 import { registerNacosIpc } from './ipc/nacos';
 import { registerSqlIpc } from './ipc/sql';
@@ -45,6 +46,7 @@ export function registerIpc(): void {
   registerTerminalIpc();
   registerSftpIpc();
   registerTransferIpc();
+  registerDataTransferIpc();
   registerRedisIpc();
   registerNacosIpc();
   registerSqlIpc();

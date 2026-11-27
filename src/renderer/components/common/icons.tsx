@@ -29,6 +29,7 @@ import {
   ArrowLeft, Terminal, Database, Info, Table, Filter, List, Code, Shield, Lock, Link, Image,
   File, Cloud, ExternalLink, History, Save, CheckCircle, Play, Plug, Key, Check, RefreshCw,
   RefreshCcw, ArrowLeftRight, Zap, ArrowUpDown, FileCode, ListChecks, FolderOpen, Mic,
+  Upload, Download, Broom,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
@@ -47,6 +48,7 @@ const LUCIDE: Record<string, LucideIcon> = {
   externalLink: ExternalLink, history: History, save: Save, checkCircle: CheckCircle, play: Play,
   plug: Plug, key: Key, check: Check, refresh: RefreshCw, sync: RefreshCcw, transfer: ArrowLeftRight,
   bolt: Zap, sort: ArrowUpDown, script: FileCode, checklist: ListChecks, folderOpen: FolderOpen, mic: Mic,
+  upload: Upload, download: Download, clear: Broom,
 };
 
 const REG: Record<string, Def> = {
@@ -99,6 +101,7 @@ const REG: Record<string, Def> = {
   "cluster": { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", inner: "<path d=\"M20.5 7.3 12 3 3.5 7.3v9.4L12 21l8.5-4.3V7.3Z\" strokeLinejoin=\"round\" /><path d=\"M3.5 7.3 12 11.6l8.5-4.3M12 11.6V21\" />" },
   "database-4": { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", inner: "<ellipse cx=\"12\" cy=\"5\" rx=\"8\" ry=\"3\" /><path d=\"M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5\" /><path d=\"M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3\" />" },
   "database-5": { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", inner: "<ellipse cx=\"12\" cy=\"6\" rx=\"8\" ry=\"3\" /><path d=\"M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6\" />" },
+  "paste": { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", inner: "<rect x=\"6\" y=\"4\" width=\"12\" height=\"16\" rx=\"2\" /><path d=\"M9 4V3a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v1\" /><path d=\"M12 11v5M9.5 13.5 12 16l2.5-2.5\" strokeLinecap=\"round\" strokeLinejoin=\"round\" />" },
 };
 
 export function Icon({ name, className, strokeWidth, style, strokeLinecap, strokeLinejoin, title }: P & { name: string }) {

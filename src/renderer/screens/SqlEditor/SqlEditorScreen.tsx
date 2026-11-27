@@ -8,6 +8,7 @@ import { api } from '@renderer/api';
 import { useConnections } from '@renderer/store/connectionStore';
 import { format as formatSqlText } from 'sql-formatter';
 import type { QueryResult } from '@shared/types';
+import { confirmDialog, promptDialog } from '@renderer/components/common/PromptDialog';
 
 /**
  * ② SQL 编辑器屏幕（真实实现，CodeMirror 6）。
@@ -93,7 +94,12 @@ export function SqlEditorScreen() {
     const sqlText = (text ?? '').trim() || sqlRef.current.trim();
     if (!sqlText) return;
     if (!text && needsConfirm(sqlText) &&
-      !window.confirm(`即将执行写操作：\n${sqlText.slice(0, 240)}\n\n确认执行？`)) return;
+      !(await confirmDialog({
+        title: '即将执行写操作',
+        description: sqlText.slice(0, 240),
+        okText: '确认执行',
+        danger: true,
+      }))) return;
     setRunning(true); setError(null); setInfo(null);
     try {
       const res = await api.runSql(connId, sqlText);
@@ -138,7 +144,7 @@ export function SqlEditorScreen() {
 
   const saveSql = async () => {
     if (!connId) { setError('请先选择连接再保存脚本'); return; }
-    const name = window.prompt('脚本名称：', '未命名查询');
+    const name = await promptDialog({ title: '脚本名称：', value: '未命名查询' });
     if (!name) return;
     try {
       await api.saveScript(connId, name, sqlRef.current);

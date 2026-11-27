@@ -4,7 +4,8 @@ import { Loading, ErrorBox, Empty, InlineError } from '@renderer/components/comm
 import { Button } from '@renderer/components/ui/button';
 import { Icon } from '@renderer/components/common/icons';
 import { Splitter, useSplitter } from './nacosShared';
-import type { NacosInstanceInfo, NacosServiceDetail, NacosServiceItem, NacosServicePage } from '@shared/types';
+import { confirmDialog, promptDialog } from '@renderer/components/common/PromptDialog';
+import type { NacosInstanceInfo, NacosInstanceSpec, NacosServiceDetail, NacosServiceItem, NacosServicePage } from '@shared/types';
 
 /**
  * 服务发现浏览器（「服务」页签，一比一对齐参考实现）：
@@ -86,6 +87,211 @@ export function NacosServices({ connectionId, tenant, collapsed, showToast }: {
     } finally {
       setCreating(false);
     }
+  };
+
+  /** 通用编辑对话框目标：服务设置 / 实例编辑 / 注册实例 */
+  const [editTarget, setEditTarget] = useState<
+    | { kind: 'service'; mode: 'settings' | 'edit' }
+    | { kind: 'instance'; inst: NacosInstanceInfo }
+    | { kind: 'register' }
+    | null
+  >(null);
+  const [editing, setEditing] = useState(false);
+  /** 实例表单字段（编辑 / 注册共用） */
+  const [eIp, setEIip] = useState('');
+  const [ePort, setEPort] = useState('');
+  const [eCluster, setECluster] = useState('DEFAULT');
+  const [eWeight, setEWeight] = useState('1');
+  const [eMeta, setEMeta] = useState('');
+  const [eEnabled, setEEnabled] = useState(true);
+
+  /** 打开服务设置/编辑对话框：用当前详情预填 */
+  const openServiceEdit = (mode: 'settings' | 'edit') => {
+    if (!selected) return;
+    setCName(selected.name);
+    setCGroup(selected.group);
+    setCThreshold(String(detail?.protectThreshold ?? 0));
+    setCMeta('');
+    setEditTarget({ kind: 'service', mode });
+  };
+
+  /** 保存服务设置/编辑（同一 API：PUT /v1/ns/service） */
+  const saveService = async () => {
+    if (!selected) return;
+    const name = cName.trim();
+    if (!name) { showToast('服务名不能为空', false); return; }
+    const threshold = Number(cThreshold.trim() || '0');
+    if (!Number.isFinite(threshold) || threshold < 0 || threshold > 1) {
+      showToast('保护阈值须为 0 ~ 1 之间的数字', false);
+      return;
+    }
+    let metadata: Record<string, string> | undefined;
+    const metaRaw = cMeta.trim();
+    if (metaRaw) {
+      try {
+        const parsed: unknown = JSON.parse(metaRaw);
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('须为 JSON 对象');
+        metadata = Object.fromEntries(Object.entries(parsed as Record<string, unknown>).map(([k, v]) => [k, String(v)]));
+      } catch {
+        showToast('元数据须为合法的 JSON 对象', false);
+        return;
+      }
+    }
+    setEditing(true);
+    try {
+      await api.nacosUpdateService(connectionId, tenant, { name, group: cGroup.trim() || 'DEFAULT_GROUP', protectThreshold: threshold, metadata });
+      showToast(`服务 ${name} 已更新`);
+      setEditTarget(null);
+      await openService(selected);
+    } catch (e) {
+      showToast(`更新服务失败：${(e as Error).message}`, false);
+    } finally {
+      setEditing(false);
+    }
+  };
+
+  /** 删除服务（危险操作，二次确认） */
+  const deleteService = async () => {
+    if (!selected) return;
+    const ok = await confirmDialog({
+      title: `删除服务「${selected.name}」？`,
+      description: '该服务及其下所有实例将从 Nacos 移除，不可恢复。',
+      okText: '删除',
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await api.nacosDeleteService(connectionId, tenant, selected.name, selected.group);
+      showToast(`服务 ${selected.name} 已删除`);
+      setSelected(null);
+      setDetail(null);
+      setInstances([]);
+      await load(pageNo);
+    } catch (e) {
+      showToast(`删除服务失败：${(e as Error).message}`, false);
+    }
+  };
+
+  /** 由 NacosInstanceInfo 生成写操作参数 */
+  const instSpec = (inst: NacosInstanceInfo, patch: Partial<NacosInstanceSpec> = {}): NacosInstanceSpec => ({
+    serviceName: selected?.name ?? '',
+    group: selected?.group ?? 'DEFAULT_GROUP',
+    ip: inst.ip,
+    port: inst.port,
+    cluster: inst.clusterName,
+    weight: inst.weight,
+    enabled: inst.enabled,
+    ephemeral: inst.ephemeral,
+    metadata: inst.metadata,
+    ...patch,
+  });
+
+  /** 实例上下线 / 标记不健康 / 注销 */
+  const updateInstance = async (inst: NacosInstanceInfo, patch: Partial<NacosInstanceSpec>, successMsg: string) => {
+    if (!selected) return;
+    try {
+      await api.nacosUpdateInstance(connectionId, tenant, instSpec(inst, patch));
+      showToast(successMsg);
+      await openService(selected);
+    } catch (e) {
+      showToast(`操作失败：${(e as Error).message}`, false);
+    }
+  };
+
+  const deleteInstance = async (inst: NacosInstanceInfo) => {
+    if (!selected) return;
+    const ok = await confirmDialog({
+      title: `注销实例 ${inst.ip}:${inst.port}？`,
+      description: '该实例将从服务中移除。',
+      okText: '注销',
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await api.nacosDeleteInstance(connectionId, tenant, instSpec(inst));
+      showToast(`实例 ${inst.ip}:${inst.port} 已注销`);
+      await openService(selected);
+    } catch (e) {
+      showToast(`注销失败：${(e as Error).message}`, false);
+    }
+  };
+
+  /** 打开实例编辑对话框 */
+  const openInstanceEdit = (inst: NacosInstanceInfo) => {
+    setEIip(inst.ip);
+    setEPort(String(inst.port));
+    setECluster(inst.clusterName || 'DEFAULT');
+    setEWeight(String(inst.weight));
+    setEMeta(JSON.stringify(inst.metadata ?? {}));
+    setEEnabled(inst.enabled);
+    setEditTarget({ kind: 'instance', inst });
+  };
+
+  /** 打开注册实例对话框（预填当前命名空间常用值） */
+  const openRegister = () => {
+    setEIip('127.0.0.1');
+    setEPort('8080');
+    setECluster('DEFAULT');
+    setEWeight('1');
+    setEMeta('');
+    setEEnabled(true);
+    setEditTarget({ kind: 'register' });
+  };
+
+  /** 保存实例（编辑走 PUT，注册走 POST） */
+  const saveInstance = async () => {
+    if (!selected || !editTarget) return;
+    if (editTarget.kind !== 'instance' && editTarget.kind !== 'register') return;
+    const ip = eIp.trim();
+    const port = Number(ePort.trim());
+    const weight = Number(eWeight.trim() || '1');
+    if (!ip) { showToast('IP 不能为空', false); return; }
+    if (!Number.isInteger(port) || port < 1 || port > 65535) { showToast('端口须为 1 ~ 65535 的整数', false); return; }
+    if (!Number.isFinite(weight) || weight < 0) { showToast('权重须为非负数字', false); return; }
+    let metadata: Record<string, string> = {};
+    const metaRaw = eMeta.trim();
+    if (metaRaw) {
+      try {
+        const parsed: unknown = JSON.parse(metaRaw);
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('须为 JSON 对象');
+        metadata = Object.fromEntries(Object.entries(parsed as Record<string, unknown>).map(([k, v]) => [k, String(v)]));
+      } catch {
+        showToast('元数据须为合法的 JSON 对象', false);
+        return;
+      }
+    }
+    const base: NacosInstanceSpec = {
+      serviceName: selected.name,
+      group: selected.group,
+      ip,
+      port,
+      cluster: eCluster.trim() || 'DEFAULT',
+      weight,
+      enabled: eEnabled,
+      ephemeral: editTarget.kind === 'instance' ? editTarget.inst.ephemeral : true,
+      metadata,
+    };
+    setEditing(true);
+    try {
+      if (editTarget.kind === 'register') await api.nacosRegisterInstance(connectionId, tenant, base);
+      else await api.nacosUpdateInstance(connectionId, tenant, base);
+      showToast(editTarget.kind === 'register' ? `实例 ${ip}:${port} 注册成功` : `实例 ${ip}:${port} 已更新`);
+      setEditTarget(null);
+      await openService(selected);
+    } catch (e) {
+      showToast(`保存实例失败：${(e as Error).message}`, false);
+    } finally {
+      setEditing(false);
+    }
+  };
+
+  /** 权重快捷修改（promptDialog） */
+  const changeWeight = async (inst: NacosInstanceInfo) => {
+    const raw = await promptDialog({ title: `实例 ${inst.ip}:${inst.port} 的权重：`, value: String(inst.weight) });
+    if (raw == null) return;
+    const weight = Number(raw.trim());
+    if (!Number.isFinite(weight) || weight < 0) { showToast('权重须为非负数字', false); return; }
+    await updateInstance(inst, { weight }, `权重已更新为 ${weight}`);
   };
 
   const pagesAvailable = list ? Math.max(1, Math.ceil(list.totalCount / Math.max(1, list.pageSize || pageSize))) : 1;
@@ -307,15 +513,16 @@ export function NacosServices({ connectionId, tenant, collapsed, showToast }: {
                 筛选
               </button>
               <div className="ml-auto flex items-center gap-1.5">
-                <button onClick={() => showToast('服务设置功能开发中', false)} className={svcBtn}>
+                <button onClick={() => openServiceEdit('settings')} disabled={!selected} className={svcBtn}>
                   服务设置
                 </button>
-                <button onClick={() => showToast('编辑服务功能开发中', false)} className={svcBtn}>
+                <button onClick={() => openServiceEdit('edit')} disabled={!selected} className={svcBtn}>
                   编辑
                 </button>
                 <button
-                  onClick={() => showToast('删除服务功能开发中', false)}
-                  className="flex h-7 items-center rounded-md border border-prod/40 bg-background px-2.5 text-[11.5px] text-destructive transition-colors hover:bg-destructive/10"
+                  onClick={() => void deleteService()}
+                  disabled={!selected}
+                  className="flex h-7 items-center rounded-md border border-prod/40 bg-background px-2.5 text-[11.5px] text-destructive transition-colors hover:bg-destructive/10 disabled:opacity-50"
                 >
                   删除
                 </button>
@@ -324,7 +531,8 @@ export function NacosServices({ connectionId, tenant, collapsed, showToast }: {
                 <Button
                   size="sm"
                   className="h-7"
-                  onClick={() => showToast('注册实例功能开发中', false)}
+                  onClick={openRegister}
+                  disabled={!selected}
                 >
                   注册实例
                 </Button>
@@ -392,12 +600,13 @@ export function NacosServices({ connectionId, tenant, collapsed, showToast }: {
                           </div>
                           <div className="mt-2 flex items-center gap-2">
                             <span className="text-[11px] text-muted-foreground">权重</span>
-                            <input
-                              value={inst.weight}
-                              readOnly
-                              className="h-6 w-16 rounded-md border border-border bg-muted px-2 text-[11.5px] text-foreground outline-none"
-                              title="权重（修改功能开发中）"
-                            />
+                            <button
+                              onClick={() => void changeWeight(inst)}
+                              className="h-6 w-16 rounded-md border border-border bg-muted px-2 text-left text-[11.5px] tabular-nums text-foreground outline-none transition-colors hover:border-primary"
+                              title="点击修改权重"
+                            >
+                              {inst.weight}
+                            </button>
                           </div>
                           <div className="mt-2 flex items-center gap-2">
                             <button
@@ -438,19 +647,22 @@ export function NacosServices({ connectionId, tenant, collapsed, showToast }: {
                           )}
                           {metaExp && metaKeys.length === 0 && <div className="mt-2 text-[11px] text-muted-foreground">（无元数据）</div>}
                           <div className="mt-2.5 flex items-center gap-1.5">
-                            <button onClick={() => showToast('实例编辑功能开发中', false)} className={instBtn}>
+                            <button onClick={() => openInstanceEdit(inst)} className={instBtn}>
                               编辑
                             </button>
                             <button
-                              onClick={() => showToast('实例上/下线功能开发中', false)}
+                              onClick={() => void updateInstance(inst, { enabled: !inst.enabled }, inst.enabled ? '实例已下线' : '实例已上线')}
                               className={inst.enabled ? dangerInstBtn : instBtn}
                             >
                               {inst.enabled ? '下线' : '上线'}
                             </button>
-                            <button onClick={() => showToast('标记不健康功能开发中', false)} className={instBtn}>
+                            <button
+                              onClick={() => void updateInstance(inst, { healthy: false }, '已标记为不健康')}
+                              className={instBtn}
+                            >
                               标记不健康
                             </button>
-                            <button onClick={() => showToast('实例注销功能开发中', false)} className={dangerInstBtn}>
+                            <button onClick={() => void deleteInstance(inst)} className={dangerInstBtn}>
                               注销
                             </button>
                           </div>
@@ -510,7 +722,7 @@ export function NacosServices({ connectionId, tenant, collapsed, showToast }: {
                   value={cMeta}
                   onChange={(e) => setCMeta(e.target.value)}
                   rows={3}
-                  placeholder='可选，JSON 对象，如 {"version":"1.0"}'
+                  placeholder={'可选，JSON 对象，如 {"version":"1.0"}'}
                   className="min-h-0 flex-1 resize-y rounded-md border border-border bg-background px-2 py-1.5 font-mono text-[12px] leading-relaxed text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-primary"
                 />
               </label>
@@ -522,6 +734,72 @@ export function NacosServices({ connectionId, tenant, collapsed, showToast }: {
               <Button size="sm" disabled={creating} onClick={() => void createService()}>
                 创建
               </Button>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* 通用编辑对话框：服务设置 / 编辑服务 / 编辑实例 / 注册实例 */}
+      {editTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onMouseDown={() => !editing && setEditTarget(null)}>
+          <div className="w-[440px] rounded-lg border border-border bg-card p-4 shadow-xl" onMouseDown={(e) => e.stopPropagation()}>
+            <div className="mb-3 text-[13px] font-semibold text-foreground">
+              {editTarget.kind === 'service'
+                ? editTarget.mode === 'settings' ? '服务设置' : '编辑服务'
+                : editTarget.kind === 'register' ? '注册实例' : '编辑实例'}
+            </div>
+            {editTarget.kind === 'service' ? (
+              <div className="flex flex-col gap-2.5">
+                <label className="flex items-center gap-2">
+                  <span className="w-16 shrink-0 text-[12px] text-muted-foreground">服务名</span>
+                  <input value={cName} onChange={(e) => setCName(e.target.value)} className="h-7 flex-1 rounded-md border border-border bg-background px-2 font-mono text-[12px] text-foreground outline-none focus:border-primary" />
+                </label>
+                <label className="flex items-center gap-2">
+                  <span className="w-16 shrink-0 text-[12px] text-muted-foreground">分组</span>
+                  <input value={cGroup} onChange={(e) => setCGroup(e.target.value)} className="h-7 flex-1 rounded-md border border-border bg-background px-2 font-mono text-[12px] text-foreground outline-none focus:border-primary" />
+                </label>
+                <label className="flex items-center gap-2">
+                  <span className="w-16 shrink-0 text-[12px] text-muted-foreground">保护阈值</span>
+                  <input value={cThreshold} onChange={(e) => setCThreshold(e.target.value)} className="h-7 w-24 rounded-md border border-border bg-background px-2 text-[12px] tabular-nums text-foreground outline-none focus:border-primary" />
+                  <span className="text-[11px] text-muted-foreground">0 ~ 1</span>
+                </label>
+                {editTarget.mode === 'settings' && (
+                  <label className="flex items-start gap-2">
+                    <span className="w-16 shrink-0 pt-1.5 text-[12px] text-muted-foreground">元数据</span>
+                    <textarea value={cMeta} onChange={(e) => setCMeta(e.target.value)} rows={3} placeholder="可选，JSON 对象，如 {&quot;version&quot;:&quot;1.0&quot;}" className="min-h-0 flex-1 resize-y rounded-md border border-border bg-background px-2 py-1.5 font-mono text-[12px] text-foreground outline-none focus:border-primary" />
+                  </label>
+                )}
+              </div>
+            ) : (
+              <div className="flex flex-col gap-2.5">
+                <label className="flex items-center gap-2">
+                  <span className="w-16 shrink-0 text-[12px] text-muted-foreground">IP</span>
+                  <input value={eIp} onChange={(e) => setEIip(e.target.value)} className="h-7 flex-1 rounded-md border border-border bg-background px-2 font-mono text-[12px] text-foreground outline-none focus:border-primary" />
+                </label>
+                <label className="flex items-center gap-2">
+                  <span className="w-16 shrink-0 text-[12px] text-muted-foreground">端口</span>
+                  <input value={ePort} onChange={(e) => setEPort(e.target.value)} className="h-7 w-24 rounded-md border border-border bg-background px-2 font-mono text-[12px] tabular-nums text-foreground outline-none focus:border-primary" />
+                </label>
+                <label className="flex items-center gap-2">
+                  <span className="w-16 shrink-0 text-[12px] text-muted-foreground">集群</span>
+                  <input value={eCluster} onChange={(e) => setECluster(e.target.value)} className="h-7 flex-1 rounded-md border border-border bg-background px-2 font-mono text-[12px] text-foreground outline-none focus:border-primary" />
+                </label>
+                <label className="flex items-center gap-2">
+                  <span className="w-16 shrink-0 text-[12px] text-muted-foreground">权重</span>
+                  <input value={eWeight} onChange={(e) => setEWeight(e.target.value)} className="h-7 w-24 rounded-md border border-border bg-background px-2 text-[12px] tabular-nums text-foreground outline-none focus:border-primary" />
+                </label>
+                <label className="flex items-center gap-2">
+                  <span className="w-16 shrink-0 text-[12px] text-muted-foreground">上线</span>
+                  <input type="checkbox" checked={eEnabled} onChange={(e) => setEEnabled(e.target.checked)} className="h-4 w-4 accent-primary" />
+                </label>
+                <label className="flex items-start gap-2">
+                  <span className="w-16 shrink-0 pt-1.5 text-[12px] text-muted-foreground">元数据</span>
+                  <textarea value={eMeta} onChange={(e) => setEMeta(e.target.value)} rows={3} placeholder="可选，JSON 对象" className="min-h-0 flex-1 resize-y rounded-md border border-border bg-background px-2 py-1.5 font-mono text-[12px] text-foreground outline-none focus:border-primary" />
+                </label>
+              </div>
+            )}
+            <div className="mt-4 flex justify-end gap-2">
+              <Button variant="outline" size="sm" disabled={editing} onClick={() => setEditTarget(null)}>取消</Button>
+              <Button size="sm" disabled={editing} onClick={() => void (editTarget.kind === 'service' ? saveService() : saveInstance())}>保存</Button>
             </div>
           </div>
         </div>

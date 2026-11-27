@@ -3,6 +3,7 @@ import { api } from '@renderer/api';
 import { Icon } from '@renderer/components/common/icons';
 import { inferType } from './nacosShared';
 import type { NacosConfigItem, NacosHistoryDetail, NacosHistoryItem } from '@shared/types';
+import { confirmDialog } from '@renderer/components/common/PromptDialog';
 
 /**
  * 配置历史弹窗（对齐 Nacos 官方控制台「历史版本」）。
@@ -103,7 +104,12 @@ export function NacosHistoryDialog({ connectionId, tenant, item, showToast, onCl
 
   /** 回滚：用该版本内容覆盖当前配置 */
   const rollbackRow = async (row: NacosHistoryItem) => {
-    if (!window.confirm(`确认回滚到 ${row.createdTime ?? '该'} 的版本？\n\n当前配置内容将被该历史版本覆盖。`)) return;
+    if (!(await confirmDialog({
+      title: `确认回滚到 ${row.createdTime ?? '该'} 的版本？`,
+      description: '当前配置内容将被该历史版本覆盖。',
+      okText: '回滚',
+      danger: true,
+    }))) return;
     setRollbackId(row.id);
     try {
       const d = await api.nacosHistoryDetail(connectionId, tenant, item.dataId, item.group, row.id);

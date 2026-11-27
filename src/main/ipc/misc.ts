@@ -3,7 +3,8 @@ import { handle } from './_shared';
 import { IPC } from '@shared/ipc-channels';
 import type { SyncAutoPush } from '@shared/types';
 import { getSyncConfig, setSyncConfig, resetSyncConfig, pushSync, pullSync } from '../services/sync.service';
-import { listLocal, readText, writeText } from '../services/local-fs.service';
+import { listLocal, probeLocal, readText, writeText } from '../services/local-fs.service';
+import { readClipboardFilePaths } from '../services/clipboard-files';
 import { resolveSshInput } from '../services/ssh-input';
 import { checkForUpdates, downloadUpdate, installUpdate } from '../auto-update';
 import { loadGeneralPrefs, saveGeneralPrefs, loadFolders, saveFolders } from '../services/connection-store';
@@ -12,6 +13,7 @@ import { loadGeneralPrefs, saveGeneralPrefs, loadFolders, saveFolders } from '..
 export function registerMiscIpc(): void {
   // —— 本地文件系统 / 对话框 ——
   handle(IPC.FS_LOCAL_LIST, (_e, dir: string) => listLocal(dir));
+  handle(IPC.FS_PROBE_LOCAL, (_e, path: string) => probeLocal(path));
   handle(IPC.FS_READ, (_e, path: string) => readText(path));
   handle(IPC.FS_WRITE, (_e, path: string, content: string) => writeText(path, content));
   handle(IPC.DIALOG_OPEN, (e, opts: { kind: 'file' | 'folder' | 'save'; title?: string; defaultPath?: string }) => {
@@ -66,6 +68,8 @@ export function registerMiscIpc(): void {
   handle(IPC.CLIPBOARD_WRITE, (_e, text: string) => {
     clipboard.writeText(text);
   });
+  // 读取「复制的文件/文件夹」本地路径（SFTP 粘贴上传用）
+  handle(IPC.CLIPBOARD_FILES, () => readClipboardFilePaths());
 
   // —— SSH 二次验证（keyboard-interactive / TOTP）回传 ——
   handle(IPC.SSH_INPUT_RESPONSE, (_e, requestId: string, answers: string[] | null) => {

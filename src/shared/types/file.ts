@@ -27,22 +27,28 @@ export interface FileNode {
 export type TransferDirection = 'upload' | 'download';
 
 /** 传输任务状态 */
-export type TransferStatus = 'queued' | 'active' | 'done' | 'error' | 'paused';
+export type TransferStatus = 'queued' | 'active' | 'done' | 'error' | 'paused' | 'cancelled';
 
 /** 单个文件传输任务（渲染端展示用，不含本地流） */
 export interface TransferTask {
   id: string;
+  /** SSH 连接 id（重试时用同一连接重新发起） */
+  connId?: string;
   /** 远端路径 */
   remotePath: string;
   /** 本地路径 */
   localPath: string;
   /** 方向：上传/下载 */
   direction: TransferDirection;
+  /** 是否目录传输（重试时选择 dir 版 API） */
+  isDir?: boolean;
   total: number;
   transferred: number;
   status: TransferStatus;
   /** 错误信息（status=error 时） */
   error?: string;
+  /** 任务开始时间戳（队列按时间排序、估算剩余时间） */
+  startedAt?: number;
 }
 
 /** 传输进度事件（主进程 -> 渲染端，实时推送） */

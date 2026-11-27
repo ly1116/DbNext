@@ -5,11 +5,13 @@ import { useConnections } from '@renderer/store/connectionStore';
 import type { FileNode } from '@shared/types';
 import { Empty, ErrorBox } from '@renderer/components/common/States';
 import { ContextMenu, type MenuItem } from '@renderer/components/common/ContextMenu';
-import { chmodDialog, promptDialog } from '@renderer/components/common/PromptDialog';
+import { chmodDialog, confirmDialog, promptDialog } from '@renderer/components/common/PromptDialog';
 import { TransferMini } from '@renderer/components/common/TransferMini';
-import { canEdit, MAX_EDIT_BYTES } from '@renderer/theme/file-types';
-import { fileIconKind, iconColorClass } from '@renderer/theme/file-icons';
-import { Icon, IconBox } from '@renderer/components/common/icons';
+import { pasteClipboardInto, runUploadWithConflict, itemsFromLocalPaths } from '@renderer/components/workbench/pasteUpload';
+import { canEdit, MAX_EDIT_BYTES } from '@renderer/utils/file-types';
+import { isArchive, archiveStem } from '@shared/archive';
+import { Icon } from '@renderer/components/common/icons';
+import { FileIcon } from '@renderer/components/common/FileIcon';
 
 /**
  * SFTP 文件面板（真实实现 · 树形资源管理器）。
@@ -57,11 +59,6 @@ function parentOf(p: string): string {
   return idx <= 0 ? '/' : n.slice(0, idx);
 }
 
-/** 本地路径取文件名（兼容 / 与 \ 分隔） */
-function localBasename(p: string): string {
-  return p.split(/[\\/]/).filter(Boolean).pop() ?? p;
-}
-
 /** shell 单引号安全转义 */
 function shQuote(s: string): string {
   return `'${s.replace(/'/g, `'\\''`)}'`;
@@ -83,8 +80,20 @@ export function SftpTree({ connectionId, hostLabel }: { connectionId: string | n
   const [menu, setMenu] = useState<{ node: FileNode; x: number; y: number } | null>(null);
   /** 菜单关闭后的提示消息（操作结果） */
   const [toast, setToast] = useState<string | null>(null);
+  /**
+   * 上传结果提示：过滤「已上传 N 项」这类完成汇总——传输队列已完整展示每个任务，
+   * 再弹一条汇总提示既重复又遮挡文件树。开始/取消/失败等消息仍正常显示。
+   */
+  const uploadToast = (msg: string): void => {
+    if (/^已上传\s*\d+\s*项/.test(msg)) return;
+    setToast(msg);
+  };
   /** 拖拽悬停的目标目录（高亮提示可放置） */
   const [dropTarget, setDropTarget] = useState<string | null>(null);
+  /** 是否正处于拖拽悬停（用于显示居中虚线放置区） */
+  const [dragging, setDragging] = useState(false);
+  /** 粘贴上传目标目录（点击目录即跟随 pwd；Ctrl+V / 右键粘贴 / 工具栏按钮均用此目录） */
+  const [pasteDir, setPasteDir] = useState('/');
 
   const loadDir = useCallback(
     async (dir: string) => {
@@ -111,8 +120,14 @@ export function SftpTree({ connectionId, hostLabel }: { connectionId: string | n
     setPathDraft('/');
     setSelected(null);
     setError(null);
+    setPasteDir('/');
     if (connectionId) void loadDir('/');
   }, [connectionId, loadDir]);
+
+  /** 粘贴目标跟随地址栏（导航 / 点击目录展开后 pwd 变化，粘贴即落到当前所在目录） */
+  useEffect(() => {
+    setPasteDir(pwd);
+  }, [pwd]);
 
   /** 树跟随地址栏：展开整条层级链并确保每级已加载 */
   const revealPath = useCallback(
@@ -168,6 +183,21 @@ export function SftpTree({ connectionId, hostLabel }: { connectionId: string | n
     dirs.forEach((d) => void loadDir(d));
   }, [expanded, loadDir]);
 
+  /** 从系统剪贴板粘贴上传（Ctrl+V / 右键「粘贴」/ 工具栏按钮）：同名冲突逐条询问 */
+  const handlePaste = (dir: string) => {
+    if (!connectionId) { setError('请先选择并连上一台 SSH 主机'); return; }
+    void pasteClipboardInto(dir, {
+      connectionId,
+      getExistingNames: (d) => api.listDir(connectionId, d).then((l) => l.filter((n) => n.name !== '.' && n.name !== '..').map((n) => n.name)),
+      onToast: uploadToast,
+      onError: (msg) => setError(msg),
+      onDone: (d) => {
+        revealPath(d);
+        void loadDir(d);
+      },
+    });
+  };
+
   // 内置编辑器保存成功 / 全屏文件管理器上传完成后刷新（文件大小/修改时间已变）
   useEffect(() => {
     const onRefresh = (e: Event) => {
@@ -181,8 +211,22 @@ export function SftpTree({ connectionId, hostLabel }: { connectionId: string | n
   const doDelete = async (n: FileNode) => {
     if (!connectionId) return;
     const rec = n.type === 'dir';
-    if (!window.confirm(`确认删除 ${rec ? '目录（递归）' : '文件'} ${n.path}？`)) return;
-    await api.remove(connectionId, n.path, true).catch((e) => setError((e as Error).message));
+    const ok = await confirmDialog({
+      title: `确认删除${rec ? '目录（含其中全部内容）' : '文件'}？`,
+      description: n.path,
+      okText: '删除',
+      danger: true,
+    });
+    if (!ok) return;
+    console.info('[DataRoost][sftp] delete requested:', n.path);
+    setError(null);
+    try {
+      await api.remove(connectionId, n.path, true);
+      setToast(`已删除：${n.path}`);
+    } catch (e) {
+      setError(`删除失败：${(e as Error).message}`);
+      return;
+    }
     // 精准刷新：只重载父目录（整树原地不动）；删的是已展开目录时清掉其展开态与子级缓存
     void loadDir(parentOf(n.path));
     if (n.type === 'dir') {
@@ -238,23 +282,33 @@ export function SftpTree({ connectionId, hostLabel }: { connectionId: string | n
     void loadDir(parentOf(n.path));
   };
 
-  /** 上传本地文件到指定目录 */
+  /** 上传本地文件到指定目录（重名时弹冲突对话框） */
   const uploadFileTo = async (dir: string) => {
     if (!connectionId) return;
     const local = await api.openDialog({ kind: 'file', title: '选择要上传的文件' });
     if (!local) return;
-    await api.upload(connectionId, local, `${dir === '/' ? '' : dir}/${localBasename(local)}`).catch((e) => setError((e as Error).message));
-    revealPath(dir);
-    void loadDir(dir);
+    const items = await itemsFromLocalPaths([local]);
+    await runUploadWithConflict(items, dir, {
+      connectionId,
+      getExistingNames: (d) => api.listDir(connectionId, d).then((l) => l.filter((n) => n.name !== '.' && n.name !== '..').map((n) => n.name)),
+      onToast: uploadToast,
+      onError: (msg) => setError(msg),
+      onDone: (d) => { revealPath(d); void loadDir(d); },
+    });
   };
-  /** 递归上传本地目录 */
+  /** 递归上传本地目录（重名时弹冲突对话框） */
   const uploadDirTo = async (dir: string) => {
     if (!connectionId) return;
     const local = await api.openDialog({ kind: 'folder', title: '选择要上传的文件夹' });
     if (!local) return;
-    await api.uploadDir(connectionId, local, `${dir === '/' ? '' : dir}/${localBasename(local)}`).catch((e) => setError((e as Error).message));
-    revealPath(dir);
-    void loadDir(dir);
+    const items = await itemsFromLocalPaths([local]);
+    await runUploadWithConflict(items, dir, {
+      connectionId,
+      getExistingNames: (d) => api.listDir(connectionId, d).then((l) => l.filter((n) => n.name !== '.' && n.name !== '..').map((n) => n.name)),
+      onToast: uploadToast,
+      onError: (msg) => setError(msg),
+      onDone: (d) => { revealPath(d); void loadDir(d); },
+    });
   };
   /** 新建远端空文件夹 */
   const newFolderIn = async (dir: string) => {
@@ -267,26 +321,23 @@ export function SftpTree({ connectionId, hostLabel }: { connectionId: string | n
 
   // —— 拖拽（本机文件拖入上传 / 树内远端拖动移动）——
 
-  /** 拖入的多个本机文件/目录并发上传到目标远端目录（localList 成功 ⇒ 目录，走递归上传）。
-   *  池并发 3：多个任务同时走传输队列，底部迷你面板可同时展示多条进度 */
+  /** 拖入的多个本机文件/目录上传到目标远端目录（重名时弹冲突对话框，逐项处理） */
   const uploadDropped = async (files: File[], targetDir: string) => {
     if (!connectionId || !files.length) return;
-    setToast(`开始上传 ${files.length} 项到 ${targetDir} …`);
-    let next = 0;
-    const worker = async (): Promise<void> => {
-      while (next < files.length) {
-        const f = files[next++];
-        const local = api.pathForFile(f);
-        if (!local) continue;
-        const isDir = await api.localList(local).then(() => true).catch(() => false);
-        const remotePath = `${targetDir === '/' ? '' : targetDir}/${localBasename(local)}`;
-        const task = isDir ? api.uploadDir(connectionId, local, remotePath) : api.upload(connectionId, local, remotePath);
-        await task.catch((e) => setError(`上传失败：${(e as Error).message}`));
-      }
-    };
-    await Promise.all(Array.from({ length: Math.min(3, files.length) }, () => worker()));
-    revealPath(targetDir);
-    void loadDir(targetDir);
+    const paths = files.map((f) => api.pathForFile(f)).filter((p): p is string => typeof p === 'string' && p.length > 0);
+    if (!paths.length) {
+      setError('无法获取拖入文件的本地路径：请从访达（Finder）拖入文件，不要从照片 App / 云盘拖入。');
+      return;
+    }
+    const items = await itemsFromLocalPaths(paths, (name, reason) => setError(`${name}：${reason}`));
+    if (!items.length) return;
+    await runUploadWithConflict(items, targetDir, {
+      connectionId,
+      getExistingNames: (d) => api.listDir(connectionId, d).then((l) => l.filter((n) => n.name !== '.' && n.name !== '..').map((n) => n.name)),
+      onToast: uploadToast,
+      onError: (msg) => setError(msg),
+      onDone: (d) => { revealPath(d); void loadDir(d); },
+    });
   };
 
   /** 树内拖动：把远端节点移动到目标目录（rename 语义），并刷新两侧 */
@@ -365,6 +416,34 @@ export function SftpTree({ connectionId, hostLabel }: { connectionId: string | n
     void navigator.clipboard.writeText(n.path);
     setToast(`已复制：${n.path}`);
   };
+  /** 远端解压：解压到压缩包所在目录（默认行为） */
+  const extractHere = async (n: FileNode) => {
+    if (!connectionId) return;
+    setToast(`正在解压 ${n.name} …`);
+    try {
+      await api.extractArchive(connectionId, n.path);
+      setToast(`已解压：${n.name} → ${parentOf(n.path)}`);
+      void loadDir(parentOf(n.path));
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  };
+  /** 远端解压：解压到同名新文件夹（tar 包常自带顶层目录，此方式避免散落当前目录） */
+  const extractToNewFolder = async (n: FileNode) => {
+    if (!connectionId) return;
+    const defaultName = archiveStem(n.name) || n.name;
+    const name = await promptDialog({ title: `解压到新文件夹：${n.name}`, value: defaultName, okText: '解压' });
+    if (!name) return;
+    const dest = `${parentOf(n.path)}/${name}`;
+    setToast(`正在解压 ${n.name} → ${dest} …`);
+    try {
+      await api.extractArchive(connectionId, n.path, dest);
+      setToast(`已解压：${n.name} → ${dest}`);
+      void loadDir(parentOf(n.path));
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  };
   /** 切到工作台终端并 cd 到目标目录 */
   const openTerminalAt = (dir: string) => {
     if (!connectionId) return;
@@ -391,6 +470,7 @@ export function SftpTree({ connectionId, hostLabel }: { connectionId: string | n
     const dir = n.type === 'dir' ? n.path : parentOf(n.path);
     return [
       { label: '刷新', onClick: refresh },
+      { label: '粘贴', onClick: () => void handlePaste(dir) },
       {
         label: '上传',
         children: [
@@ -407,6 +487,15 @@ export function SftpTree({ connectionId, hostLabel }: { connectionId: string | n
       },
       // 文件 / 非伪节点才可下载（当前目录伪节点不提供整目录下载，避免误下整盘）
       { label: '下载', onClick: () => void downloadNode(n), disabled: isPseudo },
+      // 压缩包（tar.gz/zip 等）→ 右键解压：解压到当前目录 / 解压到同名新文件夹
+      {
+        label: '解压',
+        children: [
+          { label: '解压到当前目录', onClick: () => void extractHere(n) },
+          { label: '解压到新文件夹…', onClick: () => void extractToNewFolder(n) },
+        ],
+        disabled: isPseudo || n.type !== 'file' || !isArchive(n.name),
+      },
       // 可编辑文本文件 → 固定为常驻编辑器标签（双击文件 = 预览打开，不堆积标签）
       {
         label: '在编辑器打开',
@@ -451,7 +540,7 @@ export function SftpTree({ connectionId, hostLabel }: { connectionId: string | n
   return (
     <div className="flex h-full w-full shrink-0 flex-col bg-background">
       <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border px-4">
-        <Icon name="folder" className="h-3.5 w-3.5 text-success" strokeWidth={1.8} />
+        <Icon name="folder" className="h-3.5 w-3.5 text-primary" strokeWidth={1.8} />
         <span className="text-[12px] font-medium">SFTP</span>
         <span className="h-1.5 w-1.5 rounded-full bg-success" />
         <span className="text-[10px] text-muted-foreground">{hostLabel ?? connectionId}</span>
@@ -467,6 +556,9 @@ export function SftpTree({ connectionId, hostLabel }: { connectionId: string | n
           </IconBtn>
           <IconBtn title="刷新" onClick={refresh}>
             <Icon name="refresh-2" className="h-3.5 w-3.5" strokeWidth={1.8} />
+          </IconBtn>
+          <IconBtn title={`粘贴（从剪贴板上传到 ${pasteDir}）`} onClick={() => void handlePaste(pasteDir)}>
+            <Icon name="paste" className="h-3.5 w-3.5" strokeWidth={1.8} />
           </IconBtn>
           <IconBtn title="新建文件夹" onClick={newFolder}>
             <Icon name="plus" className="h-3.5 w-3.5"  />
@@ -508,28 +600,44 @@ export function SftpTree({ connectionId, hostLabel }: { connectionId: string | n
       {error && <ErrorBox message={error} onRetry={refresh} />}
       {toast && (
         <div
-          className="shrink-0 cursor-pointer border-b border-border bg-primary/10 px-3 py-1 text-[11px] text-primary"
+          className="flex shrink-0 cursor-pointer items-center gap-2 border-b border-border px-3 py-1.5 text-[11px] text-foreground"
           onClick={() => setToast(null)}
           title="点击关闭"
         >
-          {toast}
+          <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />
+          <span className="flex-1 truncate">{toast}</span>
+          <Icon name="close" className="h-3 w-3 shrink-0 text-muted-foreground hover:text-foreground" />
         </div>
       )}
 
       <div
         ref={treeContainerRef}
-        className={`flex-1 select-none overflow-y-auto px-1 py-1 ${dropTarget ? 'ring-1 ring-inset ring-primary/50' : ''}`}
+        tabIndex={0}
+        className="relative flex-1 select-none overflow-y-auto px-1 py-1 outline-none"
         onContextMenu={onBlankContextMenu}
+        onKeyDown={(e) => {
+          // 本地 Ctrl+C 复制文件后，在 SFTP 面板 Ctrl+V（macOS Cmd+V）粘贴上传到当前目录
+          if ((e.target as HTMLElement).tagName === 'INPUT') return;
+          if ((e.key === 'v' || e.key === 'V') && (e.ctrlKey || e.metaKey)) {
+            e.preventDefault();
+            void handlePaste(pasteDir);
+          }
+        }}
         onDragOver={(e) => {
           e.preventDefault();
+          setDragging(true);
           setDropTarget(dropDirOf(e));
         }}
         onDragLeave={(e) => {
-          if (!e.currentTarget.contains(e.relatedTarget as Node)) setDropTarget(null);
+          if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+            setDragging(false);
+            setDropTarget(null);
+          }
         }}
         onDrop={(e) => {
           e.preventDefault();
           const dir = dropDirOf(e);
+          setDragging(false);
           setDropTarget(null);
           void handleDrop(e, dir);
         }}
@@ -548,6 +656,13 @@ export function SftpTree({ connectionId, hostLabel }: { connectionId: string | n
           onContext={(n, x, y) => setMenu({ node: n, x, y })}
           onOpenInEditor={openInEditor}
         />
+        {/* 拖拽放置提示：非遮挡式小条（右下角），明确目标目录且不挡住文件列表 */}
+        {dragging && (
+          <div className="pointer-events-none absolute bottom-3 right-3 z-20 flex items-center gap-1.5 rounded-full border border-border bg-background/95 px-3 py-1.5 text-[11px] text-foreground shadow-sm backdrop-blur-sm">
+            <Icon name="upload" className="h-3 w-3 text-primary" strokeWidth={1.8} />
+            <span className="mono">松手以上传到 {dropTarget ?? pwd}</span>
+          </div>
+        )}
       </div>
 
       {/* 右键菜单：刷新 / 上传 / 新建 / 下载 / 复制路径 / 终端 / 其他 / 删除 */}
@@ -673,7 +788,7 @@ function TreeRows({
                 onContext(n, e.clientX, e.clientY);
               }}
               title={isDir ? '点击展开/折叠 · 拖到其他目录可移动 · 右键操作菜单' : `${n.path}（双击在编辑器打开 · 可拖到其他目录移动 · 右键操作菜单）`}
-              className={`group tree-row flex w-full items-center gap-1.5 py-[3px] pr-2 text-left ${selectedPath === n.path ? 'active' : ''} ${isDropTarget ? 'bg-primary/20 ring-1 ring-inset ring-primary/60' : ''}`}
+              className={`group tree-row flex w-full items-center gap-1.5 py-[3px] pr-2 text-left ${selectedPath === n.path ? 'active' : ''} ${isDropTarget ? 'bg-primary/10 ring-1 ring-inset ring-primary/40' : ''}`}
               style={{ paddingLeft: 6 + depth * 13 }}
             >
               {/* 展开箭头（目录才有，占位保持对齐）；hover 时才显形，减少视觉噪音 */}
@@ -682,7 +797,7 @@ function TreeRows({
               ) : (
                 <span className="w-3 shrink-0" />
               )}
-              <FileIcon node={n} open={isOpen} />
+              <FileIcon name={n.name} isDir={isDir} open={isOpen} />
               {/* 文件名：默认 UI 字体（等宽字体渲染文件名反而不易读），超长中间省略 */}
               <span
                 className={`min-w-0 flex-1 truncate text-[length:calc(var(--pref-fs)*0.857)] ${isDir ? 'font-medium' : ''} ${isHidden ? 'text-muted-foreground' : ''}`}
@@ -728,130 +843,6 @@ function formatSize(n: number): string {
   if (n < 1024) return `${n}B`;
   if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)}K`;
   return `${(n / 1024 / 1024).toFixed(1)}M`;
-}
-/**
- * 文件图标（按类型区分形态与配色，见 theme/file-icons.ts）。
- * 之前所有文件共用一个绿色文档图标，扫一眼完全分不出类型。
- */
-function FileIcon({ node, open }: { node: FileNode; open?: boolean }) {
-  const kind = fileIconKind(node.name, node.type === 'dir', open);
-  const cls = `h-3.5 w-3.5 shrink-0 ${iconColorClass(kind)}`;
-  const S = ({ children }: { children: React.ReactNode }) => (
-    <IconBox className={cls} viewBox="0 0 24 24" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round">{children}</IconBox>
-  );
-  switch (kind) {
-    // 目录：闭合 = 实心文件夹，展开 = 打开的文件夹
-    case 'dir':
-      return (
-        <Icon name="folderFilled" className={cls}  />
-      );
-    case 'dir-open':
-      return (
-        <Icon name="folderOpen" className={cls}  />
-      );
-    // 代码：尖括号
-    case 'code':
-      return (
-        <S>
-          <path d="m9 8-5 4 5 4M15 8l5 4-5 4" />
-        </S>
-      );
-    // 脚本：终端符 + 光标
-    case 'script':
-      return (
-        <S>
-          <path d="m5 7 4 4-4 4M12 16h7" />
-        </S>
-      );
-    // 配置：滑杆
-    case 'config':
-      return (
-        <S>
-          <path d="M4 7h9M17 7h3M4 17h3M11 17h9" />
-          <circle cx="15" cy="7" r="2" />
-          <circle cx="9" cy="17" r="2" />
-        </S>
-      );
-    // 数据：表格
-    case 'data':
-      return (
-        <S>
-          <rect x="3" y="5" width="18" height="14" rx="2" />
-          <path d="M3 10h18M9 10v9" />
-        </S>
-      );
-    // 查询：数据库
-    case 'query':
-      return (
-        <S>
-          <ellipse cx="12" cy="6" rx="7" ry="3" />
-          <path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3" />
-        </S>
-      );
-    // 标记：尖括号 + 斜杠
-    case 'markup':
-      return (
-        <S>
-          <path d="m8.5 8-4 4 4 4M15.5 8l4 4-4 4M13.5 5l-3 14" />
-        </S>
-      );
-    // 压缩包：拉链
-    case 'archive':
-      return (
-        <S>
-          <rect x="4" y="4" width="16" height="16" rx="2" />
-          <path d="M12 4v3M12 10v2M12 15v2" />
-        </S>
-      );
-    // 日志：横线文本
-    case 'log':
-      return (
-        <S>
-          <path d="M5 6h14M5 10h14M5 14h9M5 18h6" />
-        </S>
-      );
-    // 图片：山峦
-    case 'image':
-      return (
-        <S>
-          <rect x="3" y="5" width="18" height="14" rx="2" />
-          <circle cx="9" cy="10" r="1.6" />
-          <path d="m4 18 5-5 4 4 3-2 4 3" />
-        </S>
-      );
-    // 证书：绶带
-    case 'cert':
-      return (
-        <S>
-          <circle cx="12" cy="10" r="5" />
-          <path d="m8.5 14-1.5 7 5-2.5 5 2.5-1.5-7" />
-        </S>
-      );
-    // 锁/密钥
-    case 'lock':
-      return (
-        <S>
-          <rect x="5" y="11" width="14" height="9" rx="2" />
-          <path d="M8 11V8a4 4 0 0 1 8 0v3" />
-        </S>
-      );
-    // 二进制：方块
-    case 'binary':
-      return (
-        <S>
-          <rect x="4" y="4" width="16" height="16" rx="2" />
-          <path d="M9 9h2v2H9zM13 9h2v2h-2zM9 13h2v2H9zM13 13h2v2h-2z" fill="currentColor" />
-        </S>
-      );
-    default:
-      // 普通文件：文档
-      return (
-        <S>
-          <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
-          <path d="M14 3v5h5" />
-        </S>
-      );
-  }
 }
 function IconBtn({ title, children, onClick }: { title: string; children: React.ReactNode; onClick: () => void }) {
   return (

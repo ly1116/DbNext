@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer, webFrame, webUtils } from 'electron';
 import { IPC } from '@shared/ipc-channels';
-import type { DataroostApi } from '../renderer/vite-env';
+import type { DataroostApi } from '@shared/api';
 import type { SshInputRequest } from '@shared/types';
 
 /**
@@ -17,6 +17,8 @@ import type { SshInputRequest } from '@shared/types';
 const api: DataroostApi = {
   getVersion: () => ipcRenderer.invoke(IPC.APP_VERSION),
   getPlatform: () => ipcRenderer.invoke(IPC.APP_PLATFORM),
+  // 单向通知：React 首屏挂载完成 → 主进程显示主窗口并收起启动页
+  notifyRendererReady: () => ipcRenderer.send(IPC.APP_RENDERER_READY),
   windowControl: (action) => ipcRenderer.invoke(IPC.WINDOW_CONTROL, action),
   openSshWindow: (connectionId) => ipcRenderer.invoke(IPC.OPEN_SSH_WINDOW, connectionId),
   openExternal: (url) => ipcRenderer.invoke(IPC.OPEN_EXTERNAL, url),
@@ -39,6 +41,11 @@ const api: DataroostApi = {
     ipcRenderer.on(IPC.TERMINAL_DATA, l);
     return () => ipcRenderer.removeListener(IPC.TERMINAL_DATA, l);
   },
+  onTerminalClosed: (cb) => {
+    const l = (_e: unknown, p: { connectionId: string; sessionKey?: string }) => cb(p.connectionId, p.sessionKey ?? '0');
+    ipcRenderer.on(IPC.TERMINAL_CLOSED, l);
+    return () => ipcRenderer.removeListener(IPC.TERMINAL_CLOSED, l);
+  },
 
   listDir: (connectionId, path) => ipcRenderer.invoke(IPC.SFTP_LIST, connectionId, path),
   stat: (connectionId, path) => ipcRenderer.invoke(IPC.SFTP_STAT, connectionId, path),
@@ -49,12 +56,15 @@ const api: DataroostApi = {
   touch: (connectionId, path) => ipcRenderer.invoke(IPC.SFTP_TOUCH, connectionId, path),
   readTextFile: (connectionId, path) => ipcRenderer.invoke(IPC.SFTP_READ_TEXT, connectionId, path),
   writeTextFile: (connectionId, path, content) => ipcRenderer.invoke(IPC.SFTP_WRITE_TEXT, connectionId, path, content),
+  extractArchive: (connectionId, remotePath, targetDir) => ipcRenderer.invoke(IPC.SFTP_EXTRACT, connectionId, remotePath, targetDir),
 
   upload: (connectionId, localPath, remotePath) => ipcRenderer.invoke(IPC.TRANSFER_UPLOAD, connectionId, localPath, remotePath),
   download: (connectionId, remotePath, localPath) => ipcRenderer.invoke(IPC.TRANSFER_DOWNLOAD, connectionId, remotePath, localPath),
   uploadDir: (connectionId, localPath, remotePath) => ipcRenderer.invoke(IPC.TRANSFER_UPLOAD_DIR, connectionId, localPath, remotePath),
   downloadDir: (connectionId, remotePath, localPath) => ipcRenderer.invoke(IPC.TRANSFER_DOWNLOAD_DIR, connectionId, remotePath, localPath),
   listTransfers: () => ipcRenderer.invoke(IPC.TRANSFER_LIST),
+  cancelTransfer: (id) => ipcRenderer.invoke(IPC.TRANSFER_CANCEL, id),
+  clearTransfers: () => ipcRenderer.invoke(IPC.TRANSFER_CLEAR),
   onTransferProgress: (cb) => {
     const l = (_e: unknown, p: Parameters<typeof cb>[0]) => cb(p);
     ipcRenderer.on(IPC.TRANSFER_PROGRESS, l);
@@ -91,6 +101,11 @@ const api: DataroostApi = {
   nacosCreateService: (connectionId, tenant, spec) => ipcRenderer.invoke(IPC.NACOS_SERVICE_CREATE, connectionId, tenant, spec),
   nacosServiceDetail: (connectionId, tenant, serviceName, group) => ipcRenderer.invoke(IPC.NACOS_SERVICE_DETAIL, connectionId, tenant, serviceName, group),
   nacosInstanceList: (connectionId, tenant, serviceName, group) => ipcRenderer.invoke(IPC.NACOS_INSTANCES, connectionId, tenant, serviceName, group),
+  nacosDeleteService: (connectionId, tenant, serviceName, group) => ipcRenderer.invoke(IPC.NACOS_SERVICE_DELETE, connectionId, tenant, serviceName, group),
+  nacosUpdateService: (connectionId, tenant, spec) => ipcRenderer.invoke(IPC.NACOS_SERVICE_UPDATE, connectionId, tenant, spec),
+  nacosRegisterInstance: (connectionId, tenant, spec) => ipcRenderer.invoke(IPC.NACOS_INSTANCE_REGISTER, connectionId, tenant, spec),
+  nacosUpdateInstance: (connectionId, tenant, spec) => ipcRenderer.invoke(IPC.NACOS_INSTANCE_UPDATE, connectionId, tenant, spec),
+  nacosDeleteInstance: (connectionId, tenant, spec) => ipcRenderer.invoke(IPC.NACOS_INSTANCE_DELETE, connectionId, tenant, spec),
 
   runSql: (connectionId, sql, db) => ipcRenderer.invoke(IPC.SQL_RUN, connectionId, sql, db),
   runSqlPaged: (connectionId, sql, offset, limit, db) => ipcRenderer.invoke(IPC.SQL_RUN_PAGED, connectionId, sql, offset, limit, db),
@@ -138,6 +153,7 @@ const api: DataroostApi = {
   openScriptsFolder: (connId) => ipcRenderer.invoke(IPC.SCRIPT_OPEN_FOLDER, connId),
 
   runDiff: (leftId, rightId, leftOpts, rightOpts) => ipcRenderer.invoke(IPC.DIFF_RUN, leftId, rightId, leftOpts, rightOpts),
+  applySchemaSync: (connectionId, statements, database) => ipcRenderer.invoke(IPC.DIFF_APPLY_SYNC, connectionId, statements, database),
 
   dataTransferRun: (spec, taskId) => ipcRenderer.invoke(IPC.DATA_TRANSFER_RUN, spec, taskId),
   dataTransferCancel: (taskId) => ipcRenderer.invoke(IPC.DATA_TRANSFER_CANCEL, taskId),
@@ -155,7 +171,8 @@ const api: DataroostApi = {
   getFolders: () => ipcRenderer.invoke(IPC.FOLDERS_GET),
   setFolders: (f) => ipcRenderer.invoke(IPC.FOLDERS_SET, f),
   getSyncConfig: () => ipcRenderer.invoke(IPC.SYNC_GET_CONFIG),
-  setSyncConfig: (token, gistId) => ipcRenderer.invoke(IPC.SYNC_SET_CONFIG, token, gistId),
+  setSyncConfig: (token, gistId, autoPush, pullOnStartup) =>
+    ipcRenderer.invoke(IPC.SYNC_SET_CONFIG, token, gistId, autoPush, pullOnStartup),
   resetSyncConfig: () => ipcRenderer.invoke(IPC.SYNC_RESET),
   setZoomFactor: (factor: number) => {
     webFrame.setZoomFactor(Math.min(1.5, Math.max(0.5, factor)));
@@ -193,12 +210,15 @@ const api: DataroostApi = {
   },
 
   localList: (dir) => ipcRenderer.invoke(IPC.FS_LOCAL_LIST, dir),
+  probeLocalFile: (path) => ipcRenderer.invoke(IPC.FS_PROBE_LOCAL, path),
   readFile: (path) => ipcRenderer.invoke(IPC.FS_READ, path),
   writeFile: (path, content) => ipcRenderer.invoke(IPC.FS_WRITE, path, content),
   openDialog: (opts) => ipcRenderer.invoke(IPC.DIALOG_OPEN, opts),
 
   clipboardRead: () => ipcRenderer.invoke(IPC.CLIPBOARD_READ),
   clipboardWrite: (text) => ipcRenderer.invoke(IPC.CLIPBOARD_WRITE, text),
+  // 读取剪贴板里「复制的文件/文件夹」本地路径（SFTP 粘贴上传用）
+  clipboardFiles: () => ipcRenderer.invoke(IPC.CLIPBOARD_FILES),
   // 拖拽上传：解析拖入 File 的本地绝对路径（同步，走 Electron webUtils）
   pathForFile: (file) => webUtils.getPathForFile(file),
   // 原生窗口背景色跟随主题（frameless 窗口在 HTML 加载前的底色）

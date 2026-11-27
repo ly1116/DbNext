@@ -16,7 +16,8 @@ import { CreateTableDialog } from './components/common/CreateTableDialog';
 import { TransferScreen } from './screens/Transfer/TransferScreen';
 import { SftpFullscreenScreen } from './screens/SftpFullscreen/SftpFullscreenScreen';
 import { AiTaskScreen } from './screens/AiTask/AiTaskScreen';
-import { ChmodDialogHost, PromptDialogHost } from './components/common/PromptDialog';
+import { ChmodDialogHost, ConfirmDialogHost, PromptDialogHost } from './components/common/PromptDialog';
+import { PasteConflictHost } from './components/common/ConfirmPaste';
 import { SshInputHost } from './components/common/SshInputDialog';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 
@@ -213,10 +214,14 @@ export default function App() {
       </div>
       {/* 全局输入弹窗宿主（替代 Electron 不支持的 window.prompt） */}
       <PromptDialogHost />
+      {/* 全局确认弹窗宿主（替代 Electron 渲染层不可靠的 window.confirm） */}
+      <ConfirmDialogHost />
       {/* 权限九宫格弹窗宿主（SFTP chmod） */}
       <ChmodDialogHost />
       {/* SSH 二次验证弹窗宿主（keyboard-interactive / TOTP 动态码） */}
       <SshInputHost />
+      {/* SFTP 粘贴上传：同名冲突对话框宿主 */}
+      <PasteConflictHost />
     </div>
   );
 }

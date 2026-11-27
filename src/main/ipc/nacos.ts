@@ -7,6 +7,7 @@ import type {
   NacosHistoryDetail,
   NacosHistoryPage,
   NacosInstanceInfo,
+  NacosInstanceSpec,
   NacosNamespace,
   NacosPermissionPage,
   NacosRolePage,
@@ -22,6 +23,11 @@ import {
   nacosHistoryDetail,
   nacosHistoryList,
   nacosInstanceList,
+  nacosDeleteInstance,
+  nacosDeleteService,
+  nacosRegisterInstance,
+  nacosUpdateInstance,
+  nacosUpdateService,
   nacosListConfigs,
   nacosNamespaces,
   nacosPermissionCreate,
@@ -76,5 +82,15 @@ export function registerNacosIpc(): void {
     nacosServiceDetail(connectionId, tenant, serviceName, group));
   handle(IPC.NACOS_INSTANCES, (_e, connectionId: string, tenant: string, serviceName: string, group: string): Promise<NacosInstanceInfo[]> =>
     nacosInstanceList(connectionId, tenant, serviceName, group));
+  handle(IPC.NACOS_SERVICE_DELETE, (_e, connectionId: string, tenant: string, serviceName: string, group: string): Promise<void> =>
+    nacosDeleteService(connectionId, tenant, serviceName, group));
+  handle(IPC.NACOS_SERVICE_UPDATE, (_e, connectionId: string, tenant: string, spec: { name: string; group: string; protectThreshold?: number; metadata?: Record<string, string> }): Promise<void> =>
+    nacosUpdateService(connectionId, tenant, spec));
+  handle(IPC.NACOS_INSTANCE_REGISTER, (_e, connectionId: string, tenant: string, spec: NacosInstanceSpec): Promise<void> =>
+    nacosRegisterInstance(connectionId, tenant, spec));
+  handle(IPC.NACOS_INSTANCE_UPDATE, (_e, connectionId: string, tenant: string, spec: NacosInstanceSpec): Promise<void> =>
+    nacosUpdateInstance(connectionId, tenant, spec));
+  handle(IPC.NACOS_INSTANCE_DELETE, (_e, connectionId: string, tenant: string, spec: NacosInstanceSpec): Promise<void> =>
+    nacosDeleteInstance(connectionId, tenant, spec));
   handle(IPC.NACOS_CONSOLE_URL, (_e, connectionId: string): Promise<string> => nacosConsoleUrl(connectionId));
 }

@@ -1,3 +1,4 @@
+import { BrowserWindow } from 'electron';
 import { handle } from './_shared';
 import { IPC } from '@shared/ipc-channels';
 import { createTerminalSession, type TerminalSession } from '../services/ssh.service';
@@ -26,6 +27,8 @@ export interface TermEntry {
   fanned: boolean;
   /** 无订阅者后的延迟回收定时器 */
   closingTimer?: ReturnType<typeof setTimeout>;
+  /** 是否由客户端主动销毁（TERMINAL_EXIT / 连接断开清理）；此标志置位后 shell 关闭不再广播，避免自愈误触发 */
+  clientClosed?: boolean;
 }
 /** 键 = `${connectionId}::${sessionKey}` */
 const terminals = new Map<string, TermEntry>();
@@ -38,6 +41,7 @@ export function disposeTerminal(connectionId: string) {
     if (entry.connectionId !== connectionId) continue;
     if (entry.closingTimer) clearTimeout(entry.closingTimer);
     entry.subscribers.clear();
+    entry.clientClosed = true;
     entry.promise.then((s) => s.dispose()).catch(() => {});
     terminals.delete(key);
   }
@@ -72,6 +76,19 @@ export function registerTerminalIpc(): void {
         if (!t) return;
         for (const sub of t.subscribers.values()) sub.send(chunk);
       });
+      // shell 通道关闭（TMOUT 超时 / 主动 exit / 服务端踢人）时通知渲染端，
+      // 由其自动重连或给出提示；客户端主动销毁的会话不广播（见 clientClosed 标志）。
+      sess.onClose(() => {
+        const t = terminals.get(key);
+        if (!t || t.clientClosed) return;
+        t.clientClosed = true;
+        for (const w of BrowserWindow.getAllWindows()) {
+          w.webContents.send(IPC.TERMINAL_CLOSED, { connectionId, sessionKey });
+        }
+        // 远端 shell 已死，本条目无保留价值：直接回收，避免主进程/远端主机泄漏孤儿会话
+        t.promise.then((s) => s.dispose()).catch(() => {});
+        terminals.delete(key);
+      });
     }
     // 注册本订阅者，并回放首屏缓冲（哪怕订阅晚于首屏到达也补齐）
     const sub: TermSubscriber = {
@@ -101,6 +118,8 @@ export function registerTerminalIpc(): void {
       entry.closingTimer = setTimeout(() => {
         const t = terminals.get(key);
         if (!t || t.subscribers.size > 0) return;
+        // 置位标志：稍后 dispose 触发的 shell close 不再广播给渲染端（属主动销毁）
+        t.clientClosed = true;
         t.promise.then((s) => s.dispose()).catch(() => {});
         terminals.delete(key);
       }, 400);

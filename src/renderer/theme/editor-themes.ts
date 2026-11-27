@@ -58,7 +58,7 @@ export function editorTheme(name: ThemeName): Extension[] {
         '.cm-panels': { backgroundColor: p.panel2, color: p.fg },
         '.cm-searchMatch': { backgroundColor: `${p.warn}40` },
         '.cm-searchMatch.cm-searchMatch-selected': { backgroundColor: `${p.warn}80` },
-        // 「@ai 提及」记号高亮（见 theme/ai-mention.ts）：小圆角徽标，明确去掉链接式下划线
+        // 「@ai 提及」记号高亮（见 editor/ai-mention.ts）：小圆角徽标，明确去掉链接式下划线
         '.cm-mention-ai': {
           color: p.purple,
           fontWeight: '600',

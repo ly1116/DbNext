@@ -61,14 +61,17 @@ export interface RoutineDebugState {
 export interface DbSequenceInfo {
   /** 序列名 */
   name: string;
-  /** 当前值（PG last_value / Oracle last_number；从未调用可能为 null） */
-  currentValue: number | null;
+  /**
+   * 当前值（PG last_value / Oracle last_number；从未调用可能为 null）。
+   * 用 number | string 兼顾：bigint 范围极广，跨方言传输时需以字符串保真，避免 Number() 浮点精度丢失（如 9223372036854775807 进位成 9223372036854775808）。
+   */
+  currentValue: number | string | null;
   /** 最小值 */
-  minValue: number | null;
+  minValue: number | string | null;
   /** 最大值 */
-  maxValue: number | null;
+  maxValue: number | string | null;
   /** 步长 */
-  increment: number | null;
+  increment: number | string | null;
   /** 是否循环 */
   cycle: boolean;
 }

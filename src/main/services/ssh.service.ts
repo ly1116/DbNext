@@ -24,6 +24,8 @@ export interface TerminalSession {
   write: (data: string) => void;
   resize: (cols: number, rows: number) => void;
   onData: (cb: (chunk: string) => void) => void;
+  /** shell 通道关闭（空闲超时 / TMOUT、主动 exit、服务端踢人）回调，供主进程通知渲染端自愈 */
+  onClose: (cb: () => void) => void;
   /** 回放自 shell 打开以来缓冲的全部远端输出（仅触发一次，供渲染端重订阅时补齐首屏） */
   replay: (cb: (chunk: string) => void) => void;
   dispose: () => void;
@@ -49,6 +51,7 @@ export async function createTerminalSession(connectionId: string, opts: Terminal
     }
   }
   const listeners = new Set<(chunk: string) => void>();
+  const closeListeners = new Set<() => void>();
   // 自 shell 打开以来缓冲的全部远端输出：渲染端（StrictMode 双挂载 / 重连 / HMR 重挂载）
   // 在正式订阅前可能漏掉首屏（Last login / MOTD / 提示符），回放此缓冲即可补齐，绝不留白屏。
   // 上限 64KB，超出只保留尾部，避免长会话无限增长内存。
@@ -109,7 +112,10 @@ export async function createTerminalSession(connectionId: string, opts: Terminal
         listeners.forEach((cb) => cb(text));
         detectOtpPrompt(text);
       });
-      ch.on('close', () => logger.debug(`shell close: ${connectionId}`));
+      ch.on('close', () => {
+        logger.debug(`shell close: ${connectionId}`);
+        closeListeners.forEach((cb) => cb());
+      });
       resolve();
     });
   });
@@ -132,6 +138,7 @@ export async function createTerminalSession(connectionId: string, opts: Terminal
       if (ready && stream) stream.setWindow?.(rows, cols, 0, 0);
     },
     onData: (cb) => listeners.add(cb),
+    onClose: (cb) => closeListeners.add(cb),
     replay: (cb) => {
       if (backlog) cb(backlog);
     },

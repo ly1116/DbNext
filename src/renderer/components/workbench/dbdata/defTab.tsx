@@ -1,15 +1,15 @@
-import { useEffect, useRef, useState } from "react";
-import { Icon } from "@renderer/components/common/icons";
-import { api } from "@renderer/api";
-import { PageHeaderCard } from "@renderer/components/common/PageHeaderCard";
-import { Button } from "@renderer/components/ui/button";
-import { Input } from "@renderer/components/ui/input";
-import { useConnections } from "@renderer/store/connectionStore";
-import { ErrorBox } from "@renderer/components/common/States";
-import { promptDialog } from "@renderer/components/common/PromptDialog";
-import { RoutineStudio } from "@renderer/components/workbench/RoutineStudio";
-import { errMsg } from "@renderer/utils/errMsg";
-import type { DbSequenceInfo } from "@shared/types";
+import { useEffect, useRef, useState } from 'react';
+import { Icon } from '@renderer/components/common/icons';
+import { api } from '@renderer/api';
+import { PageHeaderCard } from '@renderer/components/common/PageHeaderCard';
+import { Button } from '@renderer/components/ui/button';
+import { Input } from '@renderer/components/ui/input';
+import { useConnections } from '@renderer/store/connectionStore';
+import { ErrorBox } from '@renderer/components/common/States';
+import { confirmDialog, promptDialog } from '@renderer/components/common/PromptDialog';
+import { RoutineStudio } from '@renderer/components/workbench/RoutineStudio';
+import { errMsg } from '@renderer/utils/errMsg';
+import type { DbSequenceInfo } from '@shared/types';
 
 export function DefTab({ connId, kind, pgDb, schema, name }: { connId: string; kind: 'view' | 'mview' | 'function' | 'procedure'; pgDb?: string; schema: string; name: string }) {
   // 单击树上「函数/存储过程」分类打开的浏览器（name 为空 = 清单模式：左清单 + 右选中定义）
@@ -311,8 +311,8 @@ export function SequenceTab({ connId, pgDb, schema, name }: { connId: string; pg
   /** 预测的下一个值（当前值 + 步长；从未调用则用最小值兜底） */
   const predictNext = (): string => {
     if (!info) return '—';
-    const base = info.currentValue ?? info.minValue ?? 0;
-    const step = info.increment ?? 1;
+    const base = Number(info.currentValue ?? info.minValue ?? 0);
+    const step = Number(info.increment ?? 1);
     return String(base + step);
   };
 
@@ -386,7 +386,12 @@ export function SequenceTab({ connId, pgDb, schema, name }: { connId: string; pg
 
   const drop = async () => {
     if (!info || busy) return;
-    if (!window.confirm(`确认删除序列 ${schema ? schema + '.' : ''}${sel}？此操作不可撤销。`)) return;
+    if (!(await confirmDialog({
+      title: `确认删除序列 ${schema ? schema + '.' : ''}${sel}？`,
+      description: '此操作不可撤销。',
+      okText: '删除',
+      danger: true,
+    }))) return;
     setBusy(true);
     try {
       await api.dropObject(connId, 'sequence', schema, sel, pgDb);

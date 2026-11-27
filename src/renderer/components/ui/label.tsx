@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { Label as LabelPrimitive } from 'radix-ui';
-import { cn } from '@renderer/lib/utils';
+import { cn } from '@renderer/utils/cn';
 
 const Label = React.forwardRef<
   React.ElementRef<typeof LabelPrimitive.Root>,

@@ -3,7 +3,7 @@ import { api } from '@renderer/api';
 import { usePrefs } from '@renderer/store/prefsStore';
 import type { AiModelConfig, AiSettings, GeneralPrefs, ThemeName, UpdateStatus } from '@shared/types';
 import { CloudSyncPane } from './CloudSyncPane';
-import { cn } from '@renderer/lib/utils';
+import { cn } from '@renderer/utils/cn';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@renderer/components/ui/dialog';
 import { Button } from '@renderer/components/ui/button';
 import { Input } from '@renderer/components/ui/input';
@@ -216,6 +216,9 @@ function GeneralPane() {
       </Row>
       <Row label="光标闪烁">
         <Tog checked={prefs.cursorBlink} onChange={(v) => patch({ cursorBlink: v })} />
+      </Row>
+      <Row label="智能高亮">
+        <Tog checked={prefs.terminalSmartHighlight} onChange={(v) => patch({ terminalSmartHighlight: v })} hint="自动给 IP / 数值 / 标签 / 路径着色，不影响远端已有的颜色" />
       </Row>
       <Row label="选中即复制">
         <Tog checked={prefs.copyOnSelect} onChange={(v) => patch({ copyOnSelect: v })} hint="松开鼠标自动写入剪贴板" />

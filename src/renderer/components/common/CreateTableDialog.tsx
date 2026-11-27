@@ -285,13 +285,14 @@ export function CreateTableDialog({ connectionId, preset, onClose, onCreated }: 
             <table className="w-full border-collapse text-[length:calc(var(--pref-fs)*0.786)]" style={{ tableLayout: 'fixed' }}>
               <colgroup>
                 <col style={{ width: '36px' }} />
-                <col />
-                <col style={{ width: '156px' }} />
-                <col style={{ width: '72px' }} />
+                <col style={{ width: '170px' }} />
+                <col style={{ width: '150px' }} />
                 <col style={{ width: '140px' }} />
-                <col style={{ width: '56px' }} />
+                <col style={{ width: '68px' }} />
+                <col style={{ width: '132px' }} />
                 <col style={{ width: '48px' }} />
-                <col style={{ width: '48px' }} />
+                <col style={{ width: '44px' }} />
+                <col style={{ width: '44px' }} />
                 <col style={{ width: '40px' }} />
               </colgroup>
               {/* 表头：数据网格同款（muted + 2px 下边线） */}
@@ -299,6 +300,7 @@ export function CreateTableDialog({ connectionId, preset, onClose, onCreated }: 
                 <tr className="bg-muted text-muted-foreground">
                   <th className="border-b-2 border-border px-1 py-1.5 text-right font-normal">#</th>
                   <th className="border-b-2 border-border px-2 py-1.5 text-left font-medium text-foreground">字段名</th>
+                  <th className="border-b-2 border-border px-2 py-1.5 text-left font-medium text-foreground">注释</th>
                   <th className="border-b-2 border-border px-2 py-1.5 text-left font-medium text-foreground">类型</th>
                   <th className="border-b-2 border-border px-2 py-1.5 text-left font-medium text-foreground">长度</th>
                   <th className="border-b-2 border-border px-2 py-1.5 text-left font-medium text-foreground">默认值</th>
@@ -323,6 +325,14 @@ export function CreateTableDialog({ connectionId, preset, onClose, onCreated }: 
                           onChange={(e) => updateColumn(i, 'name', e.target.value)}
                           className={cellInputCls}
                           placeholder="字段名"
+                        />
+                      </td>
+                      <td className="border-b border-border px-2 py-1">
+                        <Input
+                          value={col.comment ?? ''}
+                          onChange={(e) => updateColumn(i, 'comment', e.target.value)}
+                          className={cellInputCls}
+                          placeholder="字段注释"
                         />
                       </td>
                       <td className="border-b border-border px-2 py-1">

@@ -643,7 +643,7 @@ export async function listColumns(connectionId: string, schema: string, table: s
     // col_description 取列注释；information_schema 无注释信息，需走 pg_description
     const s = schema?.trim();
     const colSelect = `SELECT c.ordinal_position, c.column_name, c.data_type, c.is_nullable,
-                    c.character_maximum_length, c.numeric_precision, c.column_default,
+                    c.character_maximum_length, c.numeric_precision, c.numeric_scale, c.column_default,
                     c.collation_name, c.is_identity,
                     col_description(format('%I.%I', c.table_schema, c.table_name)::regclass, c.ordinal_position) AS col_comment`;
     const cols = (
@@ -676,9 +676,23 @@ export async function listColumns(connectionId: string, schema: string, table: s
         ).rows.map((r: Record<string, unknown>) => r.col as string)
       : [];
     return cols.map((r) => {
+      const data_type = r.data_type as string;
       const maxLen = r.character_maximum_length as number | null;
       const numPrec = r.numeric_precision as number | null;
-      const fullType = maxLen ? `${r.data_type}(${maxLen})` : numPrec ? `${r.data_type}(${numPrec})` : (r.data_type as string);
+      const numScale = r.numeric_scale as number | null;
+      // ⚠️ information_schema 对 real/double precision 会给出误导性的 numeric_precision（real=24 / double=53），
+      // 但这些类型不接受长度/精度参数；numeric_scale 同理仅 numeric/decimal 适用。若直接拼成 real(24) / double precision(53)，
+      // 建表会报 "syntax error at or near ("。故按类型分别取值，避免生成非法类型声明。
+      let fullType: string;
+      if (data_type === 'numeric' || data_type === 'decimal') {
+        if (numPrec != null && numScale != null) fullType = `${data_type}(${numPrec},${numScale})`;
+        else if (numPrec != null) fullType = `${data_type}(${numPrec})`;
+        else fullType = data_type;
+      } else if (/^(character varying|varchar|character|char|bpchar)$/i.test(data_type)) {
+        fullType = maxLen != null ? `${data_type}(${maxLen})` : data_type;
+      } else {
+        fullType = data_type;
+      }
       const def = r.column_default as string | null;
       // nextval(...) 序列默认值即 PG 的 auto_increment 等价物；GENERATED AS IDENTITY 标识列单独标记
       const isIdentity = (r.is_identity as string) === 'YES';
@@ -781,24 +795,30 @@ export async function listObjectsMeta(connectionId: string, kind: DbMetaKind, sc
     const metas = rows.map((r) => ({
       name: r.name as string,
       comment: (r.comment as string) || undefined,
-      rows: r.row_count == null ? undefined : Number(r.row_count),
+      // 不再用 information_schema.TABLES.table_rows：InnoDB 是估算值，删空数据后长期不更新（显示旧行数）。
+      // 下方统一用真实 COUNT(*) 覆盖。
+      rows: undefined as number | undefined,
       sizeBytes: r.size_bytes == null ? undefined : Number(r.size_bytes),
       engine: (r.engine as string) || undefined,
       collation: (r.collation as string) || undefined,
       createdAt: fmtDt(r.created_at),
       updatedAt: fmtDt(r.updated_at),
     }));
-    // InnoDB 从未被统计的表 TABLE_ROWS 为 NULL（MySQL 8 information_schema_stats_expiry 下常见）：
-    // 退化为真实 COUNT(*)——一次 UNION 批量查，上限 100 张，失败不阻塞清单
-    const missing = metas.filter((m) => m.rows == null && /^[\w$]+$/.test(m.name)).slice(0, 100);
-    if (missing.length) {
-      const union = missing.map((m) => `SELECT ? AS t, COUNT(*) AS c FROM \`${m.name.replace(/`/g, '``')}\``).join(' UNION ALL ');
-      try {
-        const [crs] = (await mysqlPool.query(union, missing.map((m) => m.name))) as [Record<string, unknown>[], unknown[]];
-        const cnt = new Map(crs.map((r) => [String(r.t), Number(r.c)]));
-        for (const m of metas) if (m.rows == null) m.rows = cnt.get(m.name);
-      } catch {
-        /* 统计兜底失败时保持行数留空 */
+    // 真实行数：一次 UNION ALL 批量 COUNT(*)（单往返），分批 100 张防单条 SQL 过长。
+    // 只统计实体表（BASE TABLE），视图/物化视图无 COUNT 语义。失败不阻塞清单（行数留空）。
+    if (type === 'BASE TABLE') {
+      const targets = metas.filter((m) => /^[\w$]+$/.test(m.name));
+      for (let i = 0; i < targets.length; i += 100) {
+        const batch = targets.slice(i, i + 100);
+        if (!batch.length) continue;
+        const union = batch.map((m) => `SELECT ? AS t, COUNT(*) AS c FROM \`${m.name.replace(/`/g, '``')}\``).join(' UNION ALL ');
+        try {
+          const [crs] = (await mysqlPool.query(union, batch.map((m) => m.name))) as [Record<string, unknown>[], unknown[]];
+          const cnt = new Map(crs.map((r) => [String(r.t), Number(r.c)]));
+          for (const m of batch) m.rows = cnt.get(m.name) ?? 0;
+        } catch {
+          /* 单批失败不影响其他批 */
+        }
       }
     }
     return metas;
@@ -830,8 +850,9 @@ export async function listObjectsMeta(connectionId: string, kind: DbMetaKind, sc
     const metas: DbObjectMeta[] = res.rows.map((r: Record<string, unknown>) => ({
       name: r.name as string,
       comment: (r.comment as string) || undefined,
-      // reltuples 为 0（新建未 analyze）或 -1（PG13+ 未统计）都不准，置 undefined 走下方 COUNT(*) 实测兜底；仅正数估算才直接用
-      rows: kind !== 'view' && r.row_estimate != null && Number(r.row_estimate) > 0 ? Number(r.row_estimate) : undefined,
+      // 不用 reltuples 估算：openGauss/PG 的统计值在大量 DELETE 后长期不更新（表已空仍显示旧行数）。
+      // 下方统一用真实 COUNT(*) 覆盖。
+      rows: undefined as number | undefined,
       sizeBytes: r.size_bytes == null ? undefined : Number(r.size_bytes),
       updatedAt: fmtDt(r.updated_at),
     }));
@@ -875,20 +896,23 @@ export async function listObjectsMeta(connectionId: string, kind: DbMetaKind, sc
         }
       }
     }
-    // 行数估算不可信（reltuples = 0 未 analyze / -1 未统计）时，退化为真实 COUNT(*)（批量 UNION，上限 100 张）
+    // 真实行数：所有实体表统一 COUNT(*)（批量 UNION，分批 100 张防单条 SQL 过长），
+    // 不再用 reltuples 估算（删空后统计值滞后会显示旧行数）。失败不阻塞清单（行数留空）。
     if (kind !== 'view') {
-      const missing = metas.filter((m) => m.rows == null && /^[\w]+$/.test(m.name)).slice(0, 100);
-      if (missing.length) {
-        const qid = (s: string) => `"${s.replace(/"/g, '""')}"`;
-        const union = missing
+      const targets = metas.filter((m) => /^[\w]+$/.test(m.name));
+      const qid = (s: string) => `"${s.replace(/"/g, '""')}"`;
+      for (let i = 0; i < targets.length; i += 100) {
+        const batch = targets.slice(i, i + 100);
+        if (!batch.length) continue;
+        const union = batch
           .map((m) => `SELECT '${m.name.replace(/'/g, "''")}' AS t, COUNT(*)::bigint AS c FROM ${qid(schema)}.${qid(m.name)}`)
           .join(' UNION ALL ');
         try {
           const cr = await pgPool.query(union);
           const cnt = new Map(cr.rows.map((r: Record<string, unknown>) => [String(r.t), Number(r.c)]));
-          for (const m of metas) if (m.rows == null) m.rows = cnt.get(m.name);
+          for (const m of batch) m.rows = cnt.get(m.name) ?? 0;
         } catch {
-          /* 统计兜底失败时保持行数留空 */
+          /* 单批失败不影响其他批 */
         }
       }
     }
@@ -1602,20 +1626,20 @@ export async function getSequenceInfo(connectionId: string, schema: string, name
       }
       return {
         name,
-        currentValue: lastValue == null ? null : Number(lastValue),
-        minValue: r.minimum_value == null ? null : Number(r.minimum_value),
-        maxValue: r.maximum_value == null ? null : Number(r.maximum_value),
-        increment: r.increment == null ? null : Number(r.increment),
+        currentValue: lastValue == null ? null : String(lastValue),
+        minValue: r.minimum_value == null ? null : String(r.minimum_value),
+        maxValue: r.maximum_value == null ? null : String(r.maximum_value),
+        increment: r.increment == null ? null : String(r.increment),
         cycle: String(r.cycle_option ?? '').toUpperCase() === 'YES',
       };
     }
     if (!r) throw new Error(`序列不存在：${schema}.${name}`);
     return {
       name,
-      currentValue: r.last_value == null ? null : Number(r.last_value),
-      minValue: r.min_value == null ? null : Number(r.min_value),
-      maxValue: r.max_value == null ? null : Number(r.max_value),
-      increment: r.increment_by == null ? null : Number(r.increment_by),
+      currentValue: r.last_value == null ? null : String(r.last_value),
+      minValue: r.min_value == null ? null : String(r.min_value),
+      maxValue: r.max_value == null ? null : String(r.max_value),
+      increment: r.increment_by == null ? null : String(r.increment_by),
       cycle: (r.cycle as boolean) === true,
     };
   }

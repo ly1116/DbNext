@@ -8,6 +8,7 @@ import { useConnections } from '@renderer/store/connectionStore';
 import type { RedisEntry } from '@shared/types';
 import { Icon, IconBox } from '@renderer/components/common/icons';
 import { Button } from '@renderer/components/ui/button';
+import { confirmDialog, promptDialog } from '@renderer/components/common/PromptDialog';
 
 /**
  * ④ Redis 屏幕（真实实现）。
@@ -109,7 +110,12 @@ export function RedisScreen({ connId: connIdProp, dbIndex: dbIndexProp }: { conn
   /** 保存编辑后的值（按类型写回） */
   const saveValue = async () => {
     if (!connId || !selected) return;
-    if (valFormat === 'java' && !window.confirm('该 key 是 Java 序列化数据。\n保存将以当前文本内容整体覆盖原值（不再进行序列化），确定继续？')) return;
+    if (valFormat === 'java' && !(await confirmDialog({
+      title: '该 key 是 Java 序列化数据',
+      description: '保存将以当前文本内容整体覆盖原值（不再进行序列化），确定继续？',
+      okText: '继续保存',
+      danger: true,
+    }))) return;
     setSaving(true); setMsg(null);
     try {
       await api.redisSet(connId, selected.key, selected.type, value);
@@ -132,7 +138,7 @@ export function RedisScreen({ connId: connIdProp, dbIndex: dbIndexProp }: { conn
 
   const doRename = async () => {
     if (!connId || !selected) return;
-    const nk = window.prompt('重命名 key 为：', selected.key);
+    const nk = await promptDialog({ title: '重命名 key 为：', value: selected.key });
     if (!nk || nk === selected.key) return;
     try {
       await api.redisRename(connId, selected.key, nk);
@@ -154,7 +160,7 @@ export function RedisScreen({ connId: connIdProp, dbIndex: dbIndexProp }: { conn
 
   const doExpire = async () => {
     if (!connId || !selected) return;
-    const input = window.prompt('设置 TTL（秒；-1 表示永久）：', String(selected.ttl ?? -1));
+    const input = await promptDialog({ title: '设置 TTL（秒；-1 表示永久）：', value: String(selected.ttl ?? -1) });
     if (input === null) return;
     const ttl = Number(input);
     if (!Number.isFinite(ttl)) { setMsg('TTL 须为数字'); return; }
@@ -169,7 +175,7 @@ export function RedisScreen({ connId: connIdProp, dbIndex: dbIndexProp }: { conn
 
   const doDelete = async () => {
     if (!connId || !selected) return;
-    if (!window.confirm(`确认删除 key：${selected.key}？`)) return;
+    if (!(await confirmDialog({ title: `确认删除 key：${selected.key}？`, okText: '删除', danger: true }))) return;
     try {
       await api.redisDel(connId, selected.key);
       setMsg('已删除');

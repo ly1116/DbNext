@@ -123,6 +123,13 @@ export function SchemaDiffScreen() {
   const [result, setResult] = useState<SchemaDiffResult | null>(null);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** 同步 SQL 预览：方向 + 每条 DDL 的勾选状态（DROP 默认不勾选） */
+  const [syncPreview, setSyncPreview] = useState<{
+    direction: 'right' | 'left';
+    statements: { sql: string; item: string; checked: boolean; destructive: boolean }[];
+  } | null>(null);
+  const [syncing, setSyncing] = useState(false);
+  const [syncMsg, setSyncMsg] = useState<string | null>(null);
 
   const run = async () => {
     if (!leftId || !rightId) { setError('请选择源与目标两个连接'); return; }
@@ -137,6 +144,49 @@ export function SchemaDiffScreen() {
     } catch (e) {
       setError((e as Error).message); setResult(null);
     } finally { setRunning(false); }
+  };
+
+  /** 生成同步 SQL 预览（不执行）：把差异项的 DDL 展开为可勾选列表 */
+  const openSyncPreview = (direction: 'right' | 'left') => {
+    if (!result) return;
+    setSyncMsg(null);
+    const statements: { sql: string; item: string; checked: boolean; destructive: boolean }[] = [];
+    for (const item of result.items) {
+      const ddl = direction === 'right' ? item.ddlToRight : item.ddlToLeft;
+      for (const sql of ddl ?? []) {
+        const destructive = /DROP\s+(TABLE|COLUMN)/i.test(sql);
+        statements.push({ sql, item: item.name, checked: !destructive, destructive });
+      }
+    }
+    if (statements.length === 0) { setError('没有需要同步的结构差异'); return; }
+    setSyncPreview({ direction, statements });
+  };
+
+  /** 执行勾选的同步 DDL */
+  const applySync = async () => {
+    if (!syncPreview) return;
+    const chosen = syncPreview.statements.filter((s) => s.checked).map((s) => s.sql);
+    if (!chosen.length) { setSyncMsg('请至少勾选一条语句'); return; }
+    const targetId = syncPreview.direction === 'right' ? rightId : leftId;
+    const targetDb = syncPreview.direction === 'right' ? rightDb : leftDb;
+    if (!targetId) { setSyncMsg('目标连接无效'); return; }
+    setSyncing(true);
+    setSyncMsg(null);
+    try {
+      const r = await api.applySchemaSync(targetId, chosen, targetDb || undefined);
+      if (r.error) {
+        setSyncMsg(`已执行 ${r.executed}/${r.total} 条；${r.error}`);
+      } else {
+        setSyncMsg(`结构同步完成：${r.executed} 条 DDL 已执行`);
+        setSyncPreview(null);
+        // 重新对比，刷新差异状态
+        void run();
+      }
+    } catch (e) {
+      setSyncMsg(`同步失败：${(e as Error).message}`);
+    } finally {
+      setSyncing(false);
+    }
   };
 
   const rows = result ? result.items.filter((i) => filter === 'all' || (filter === 'added' && !i.inLeft) || (filter === 'removed' && !i.inRight) || (filter === 'modified' && i.changes.length > 0 && i.inLeft && i.inRight)) : [];
@@ -226,21 +276,34 @@ export function SchemaDiffScreen() {
                     : `${rows.length} / ${result.items.length} 个对象`}
                 </span>
               )}
-              <div className="ml-auto flex shrink-0 gap-1 rounded-lg border border-border bg-background p-0.5">
-                {FILTERS.map((t) => (
-                  <button
-                    key={t.id}
-                    onClick={() => setFilter(t.id)}
-                    className={`flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-2 py-1 text-[11px] transition-colors ${
-                      filter === t.id ? 'bg-primary font-medium text-primary-foreground' : 'text-muted-foreground hover:bg-secondary hover:text-foreground'
-                    }`}
-                  >
-                    {t.label}
-                    {t.n !== null && (
-                      <span className={`tabular-nums ${filter === t.id ? 'text-primary-foreground/75' : 'text-muted-foreground'}`}>{t.n}</span>
-                    )}
-                  </button>
-                ))}
+              <div className="ml-auto flex shrink-0 items-center gap-1.5">
+                <div className="flex gap-1 rounded-lg border border-border bg-background p-0.5">
+                  {FILTERS.map((t) => (
+                    <button
+                      key={t.id}
+                      onClick={() => setFilter(t.id)}
+                      className={`flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-2 py-1 text-[11px] transition-colors ${
+                        filter === t.id ? 'bg-primary font-medium text-primary-foreground' : 'text-muted-foreground hover:bg-secondary hover:text-foreground'
+                      }`}
+                    >
+                      {t.label}
+                      {t.n !== null && (
+                        <span className={`tabular-nums ${filter === t.id ? 'text-primary-foreground/75' : 'text-muted-foreground'}`}>{t.n}</span>
+                      )}
+                    </button>
+                  ))}
+                </div>
+                {stat && stat.diff > 0 && (
+                  <>
+                    <span className="h-4 w-px bg-border" />
+                    <Button size="sm" variant="outline" className="h-6 px-2 text-[11px]" onClick={() => openSyncPreview('right')} title="生成把左库结构同步到右库的 SQL（预览确认后执行）">
+                      同步 → 右库
+                    </Button>
+                    <Button size="sm" variant="outline" className="h-6 px-2 text-[11px]" onClick={() => openSyncPreview('left')} title="生成把右库结构同步到左库的 SQL（预览确认后执行）">
+                      ← 同步到左库
+                    </Button>
+                  </>
+                )}
               </div>
             </header>
 
@@ -282,6 +345,52 @@ export function SchemaDiffScreen() {
           </section>
         </div>
       </div>
+
+      {/* 同步 SQL 预览对话框：逐条勾选，确认后真实执行 */}
+      {syncPreview && (
+        <div className="fixed inset-0 z-[130] flex items-center justify-center bg-black/50" onMouseDown={() => !syncing && setSyncPreview(null)}>
+          <div className="flex max-h-[80vh] w-[720px] flex-col rounded-lg border border-border bg-card shadow-xl" onMouseDown={(e) => e.stopPropagation()}>
+            <header className="flex shrink-0 items-center justify-between border-b border-border px-4 py-3">
+              <div>
+                <div className="text-[13px] font-medium text-foreground">结构同步 SQL 预览</div>
+                <div className="text-[11px] text-muted-foreground">
+                  方向：左库 → {syncPreview.direction === 'right' ? '右库' : '左库'} · 共 {syncPreview.statements.length} 条语句（删除类默认不勾选）
+                </div>
+              </div>
+              <button className="text-muted-foreground hover:text-foreground" onClick={() => setSyncPreview(null)} title="关闭">✕</button>
+            </header>
+            <div className="min-h-0 flex-1 space-y-2 overflow-y-auto px-4 py-3">
+              {syncPreview.statements.map((s, i) => (
+                <label key={`${s.item}-${i}`} className={`block rounded-md border p-2.5 ${s.destructive ? 'border-destructive/40 bg-destructive/5' : 'border-border'}`}>
+                  <div className="mb-1 flex items-center gap-2 text-[11px]">
+                    <input
+                      type="checkbox"
+                      checked={s.checked}
+                      onChange={(e) => setSyncPreview((p) => p ? {
+                        ...p,
+                        statements: p.statements.map((x, j) => j === i ? { ...x, checked: e.target.checked } : x),
+                      } : p)}
+                      className="h-3.5 w-3.5 accent-primary"
+                    />
+                    <span className="font-mono text-foreground">{s.item}</span>
+                    {s.destructive && <span className="rounded bg-destructive/15 px-1.5 text-[10px] text-destructive">破坏性操作</span>}
+                  </div>
+                  <pre className={`whitespace-pre-wrap break-all font-mono text-[11px] leading-relaxed ${s.destructive ? 'text-destructive' : 'text-foreground/90'}`}>{s.sql}</pre>
+                </label>
+              ))}
+            </div>
+            <footer className="flex shrink-0 items-center justify-between gap-2 border-t border-border px-4 py-3">
+              <span className={`text-[11px] ${syncMsg?.startsWith('同步失败') || syncMsg?.includes('失败') ? 'text-destructive' : 'text-success'}`}>{syncMsg ?? ''}</span>
+              <div className="flex gap-2">
+                <Button variant="outline" size="sm" disabled={syncing} onClick={() => setSyncPreview(null)}>取消</Button>
+                <Button size="sm" disabled={syncing || !syncPreview.statements.some((s) => s.checked)} onClick={() => void applySync()}>
+                  {syncing ? '执行中…' : `确认执行（${syncPreview.statements.filter((s) => s.checked).length} 条）`}
+                </Button>
+              </div>
+            </footer>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

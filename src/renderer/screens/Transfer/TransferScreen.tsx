@@ -31,11 +31,13 @@ const CASE_MODES = [
 ] as const;
 type CaseMode = (typeof CASE_MODES)[number]['id'];
 
-/** 传输对象分组（表 / 视图 / 物化视图 / 存储过程；传输引擎当前仅搬运表） */
+/** 传输对象分组（表 / 视图 / 物化视图 / 序列 / 函数 / 存储过程；表跨方言，序列限 PG/Oracle，视图/函数/存储过程限同方言） */
 const OBJ_KINDS = [
   { kind: 'table', label: '表' },
   { kind: 'view', label: '视图' },
   { kind: 'mview', label: '物化视图' },
+  { kind: 'sequence', label: '序列' },
+  { kind: 'function', label: '函数' },
   { kind: 'procedure', label: '存储过程' },
 ] as const;
 type ObjKind = (typeof OBJ_KINDS)[number]['kind'];
@@ -87,6 +89,14 @@ interface SideLoc {
 
 const EMPTY_LOC: SideLoc = { kind: null, db: '', schema: '', dbs: [], schemas: [] };
 
+/** 计算「库标识」：用于判断源与目标是否指向同一个库/模式（同源异库允许传输） */
+function sideDbKey(loc: SideLoc): string {
+  if (loc.kind === 'mysql') return `mysql:${loc.db ?? ''}`;
+  if (loc.kind === 'postgres') return `pg:${loc.db ?? ''}:${loc.schema ?? ''}`;
+  if (loc.kind === 'oracle') return `oracle:${loc.schema || loc.db || ''}`;
+  return '';
+}
+
 /** 通配匹配（支持 * 与 % 作为任意串，其余按字面、忽略大小写） */
 function wildRegex(pattern: string): RegExp {
   const body = pattern
@@ -101,7 +111,7 @@ function wildRegex(pattern: string): RegExp {
  *
  * 布局：左栏「传输任务」（保存 / 搜索 / 载入 / 删除），右侧为配置区：
  * 源 / 目标双列（连接 / 数据库 / Schema，中间可互换方向）→ 传输对象（按
- * 表 / 视图 / 物化视图 / 存储过程 分组勾选，支持搜索与批量导入）→
+ * 表 / 视图 / 物化视图 / 序列 / 函数 / 存储过程 分组勾选，支持搜索与批量导入）→
  * 传输内容（仅结构 / 仅数据 / 结构和数据）→ 目标表处理方式 / 目标表名大小写。
  * 底部操作条：取消 / 保存为任务 / 开始传输；运行时展示进度条与实时日志。
  *
@@ -124,7 +134,7 @@ export function TransferScreen({ initialConnectionId, onClose }: { initialConnec
   const [tgtConnId, setTgtConnId] = useState<string | null>(null);
   const [srcLoc, setSrcLoc] = useState<SideLoc>(EMPTY_LOC);
   const [tgtLoc, setTgtLoc] = useState<SideLoc>(EMPTY_LOC);
-  const [objs, setObjs] = useState<Record<ObjKind, string[]>>({ table: [], view: [], mview: [], procedure: [] });
+  const [objs, setObjs] = useState<Record<ObjKind, string[]>>({ table: [], view: [], mview: [], sequence: [], function: [], procedure: [] });
   /** 勾选集合（键 `${kind}:${name}`） */
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [objFilter, setObjFilter] = useState('');
@@ -164,7 +174,7 @@ export function TransferScreen({ initialConnectionId, onClose }: { initialConnec
   const loadLocs = useCallback(async (connId: string, isSrc: boolean) => {
     const conn = connections.find((x) => x.id === connId);
     const base: SideLoc = { ...EMPTY_LOC, kind: conn?.kind ?? null };
-    if (isSrc) { setSrcLoc(base); setObjs({ table: [], view: [], mview: [], procedure: [] }); setPicked(new Set()); } else { setTgtLoc(base); }
+    if (isSrc) { setSrcLoc(base); setObjs({ table: [], view: [], mview: [], sequence: [], function: [], procedure: [] }); setPicked(new Set()); } else { setTgtLoc(base); }
     if (!conn) return;
     setCfgError(null);
     try {
@@ -225,7 +235,7 @@ export function TransferScreen({ initialConnectionId, onClose }: { initialConnec
     if (!srcConnId) return;
     setLoadingObjs(true);
     setCfgError(null);
-    const empty: Record<ObjKind, string[]> = { table: [], view: [], mview: [], procedure: [] };
+    const empty: Record<ObjKind, string[]> = { table: [], view: [], mview: [], sequence: [], function: [], procedure: [] };
     try {
       // 表走 listTables（方言参数语义与主进程一致），其余类型走 listObjects（逐类容错，某类不可用不影响其他类）
       empty.table = (await api.listTables(srcConnId, arg.schema || undefined, arg.pgDb || undefined)).filter(Boolean);
@@ -233,10 +243,10 @@ export function TransferScreen({ initialConnectionId, onClose }: { initialConnec
       setCfgError(`读取表清单失败：${(e as Error).message}`);
     }
     await Promise.all(
-      (['view', 'mview', 'procedure'] as const).map(async (kind) => {
+      (['view', 'mview', 'function', 'procedure', 'sequence'] as const).map(async (kind) => {
         try {
           empty[kind] = (await api.listObjects(srcConnId, kind, arg.schema || '', arg.pgDb || undefined)).filter(Boolean);
-        } catch { /* 该方言/库不支持此类（如 MySQL 无物化视图）：留空 */ }
+        } catch { /* 该方言/库不支持此类（如 MySQL 无序列/物化视图）：留空 */ }
       }),
     );
     setObjs(empty);
@@ -252,15 +262,28 @@ export function TransferScreen({ initialConnectionId, onClose }: { initialConnec
 
   const start = async () => {
     const tableNames = [...picked].filter((k) => k.startsWith('table:')).map((k) => k.slice(6));
-    const nonTable = picked.size - tableNames.length;
+    // 抽取各非表类型勾选项（视图/物化视图/序列/函数/存储过程）
+    const groups: Record<'view' | 'mview' | 'sequence' | 'function' | 'procedure', string[]> = { view: [], mview: [], sequence: [], function: [], procedure: [] };
+    for (const key of picked) {
+      const ci = key.indexOf(':');
+      if (ci < 0) continue;
+      const k = key.slice(0, ci);
+      const n = key.slice(ci + 1);
+      if (k in groups) groups[k as keyof typeof groups].push(n);
+    }
     if (!srcConnId || !tgtConnId) { setCfgError('请选择源连接与目标连接'); return; }
-    if (!tableNames.length) { setCfgError('请至少勾选一张要传输的表（当前传输引擎仅支持表对象）'); return; }
-    if (srcConnId === tgtConnId) { setCfgError('目标连接不能与源连接相同'); return; }
-    // 目标表名大小写：落库前在渲染端转换
+    if (!picked.size) { setCfgError('请至少勾选一个要传输的对象（表 / 视图 / 物化视图 / 序列 / 函数 / 存储过程）'); return; }
+    // 同源连接仅当指向「同一个库/模式」才无意义；同源异库（不同 db/schema）允许传输
+    if (srcConnId === tgtConnId) {
+      const sk = sideDbKey(srcLoc);
+      const tk = sideDbKey(tgtLoc);
+      if (sk && sk === tk) { setCfgError('源与目标为同一连接下的同一个库，无法传输：请选择不同的库或连接'); return; }
+    }
+    // 目标表名大小写：落库前在渲染端转换（非表对象名的大小写由主进程按 caseMode 处理）
     const cased = tableNames.map((t) => (caseMode === 'lower' ? t.toLowerCase() : caseMode === 'upper' ? t.toUpperCase() : t));
     setCfgError(null);
     setFinalError(null);
-    setLog(nonTable > 0 ? [`※ 已勾选的 ${nonTable} 个非表对象暂不支持传输，已跳过`] : []);
+    setLog([]);
     setRun({ status: 'running', phase: 'prepare', currentTable: null, tablesTotal: cased.length, tablesDone: 0, rowsDone: 0, rowsTotal: 0, currentRows: 0, currentRowsTotal: null });
     const specOf = (loc: SideLoc): { db?: string; schema?: string } => {
       if (loc.kind === 'mysql') return { db: loc.db || undefined };
@@ -277,10 +300,16 @@ export function TransferScreen({ initialConnectionId, onClose }: { initialConnec
         targetDb: specOf(tgtLoc).db,
         targetSchema: specOf(tgtLoc).schema,
         tables: cased,
+        views: groups.view,
+        mviews: groups.mview,
+        sequences: groups.sequence,
+        functions: groups.function,
+        procedures: groups.procedure,
         mode,
         dropIfExists: targetHandle === 'recreate',
+        caseMode,
       }, taskIdRef.current);
-      setLog((l) => [...l, `✔ 完成：${r.tables} 张表、共 ${r.rows} 行${r.errors.length ? `，失败 ${r.errors.length} 张` : ''}`]);
+      setLog((l) => [...l, `✔ 完成：${r.tables} 张表、共 ${r.rows} 行${r.errors.length ? `，失败 ${r.errors.length} 项` : ''}`]);
     } catch (e) {
       const msg = (e as Error).message;
       if (/取消/.test(msg)) setLog((l) => [...l, '■ 已取消']);
@@ -314,7 +343,7 @@ export function TransferScreen({ initialConnectionId, onClose }: { initialConnec
         currentRows: p.currentRows ?? r0.currentRows,
         currentRowsTotal: p.currentRowsTotal !== undefined ? p.currentRowsTotal : r0.currentRowsTotal,
       } : r0));
-      if (p.message) setLog((l) => [...l.slice(-499), p.message]);
+      if (p.message) setLog((l) => [...l.slice(-1999), p.message]);
       if (p.status === 'error' && p.error) setFinalError(p.error);
     });
     return off;
@@ -382,14 +411,13 @@ export function TransferScreen({ initialConnectionId, onClose }: { initialConnec
   // —— 派生：过滤后的分组 / 三态勾选 / 进度 ——
   const shownObjs = useMemo(() => {
     const k = objFilter.trim().toLowerCase();
-    const map: Record<ObjKind, string[]> = { table: [], view: [], mview: [], procedure: [] };
+    const map: Record<ObjKind, string[]> = { table: [], view: [], mview: [], sequence: [], function: [], procedure: [] };
     for (const { kind } of OBJ_KINDS) {
       map[kind] = k ? objs[kind].filter((t) => t.toLowerCase().includes(k)) : objs[kind];
     }
     return map;
   }, [objs, objFilter]);
 
-  const pickedTables = useMemo(() => [...picked].filter((k) => k.startsWith('table:')).length, [picked]);
   const pct = run && run.rowsTotal > 0 ? Math.min(100, Math.round((run.rowsDone / run.rowsTotal) * 100)) : run ? (run.tablesTotal ? Math.round((run.tablesDone / run.tablesTotal) * 100) : 0) : 0;
 
   const statusCls = !run ? '' : run.status === 'running'
@@ -417,7 +445,7 @@ export function TransferScreen({ initialConnectionId, onClose }: { initialConnec
       {/* —— 标题栏 —— */}
       <FullScreenHeader
         title="数据传输"
-        subtitle={`${nameOf(srcConnId) ?? '未选源'} → ${nameOf(tgtConnId) ?? '未选目标'}${pickedTables ? ` · ${pickedTables} 张表` : ''}`}
+        subtitle={`${nameOf(srcConnId) ?? '未选源'} → ${nameOf(tgtConnId) ?? '未选目标'}${picked.size ? ` · 已选 ${picked.size} 个对象` : ''}`}
       />
 
       {/* —— 主体：左传输任务 / 右配置 —— */}
@@ -640,7 +668,7 @@ export function TransferScreen({ initialConnectionId, onClose }: { initialConnec
                                 <label
                                   key={name}
                                   className="flex cursor-pointer items-center gap-2 px-3 py-1 hover:bg-secondary/60"
-                                  title={kind !== 'table' ? '非表对象当前仅支持勾选展示，传输引擎暂只搬运表' : name}
+                                  title={kind === 'table' ? name : `${name}（${kind === 'sequence' ? 'PG/Oracle 序列迁移' : '同方言 DDL 迁移，跨方言将被跳过'}）`}
                                 >
                                   <input
                                     type="checkbox"
@@ -774,8 +802,8 @@ export function TransferScreen({ initialConnectionId, onClose }: { initialConnec
           <Button
             size="sm"
             onClick={() => void start()}
-            disabled={!srcConnId || !tgtConnId || !pickedTables}
-            title="按当前配置开始传输"
+            disabled={!srcConnId || !tgtConnId || !picked.size}
+            title="按当前配置开始传输（表 / 视图 / 物化视图 / 序列 / 函数 / 存储过程均可）"
           >
             <Icon name="transfer" className="h-3.5 w-3.5"  />开始传输
           </Button>

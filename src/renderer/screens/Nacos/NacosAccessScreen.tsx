@@ -4,6 +4,14 @@ import { Icon } from '@renderer/components/common/icons';
 import { useConnections } from '@renderer/store/connectionStore';
 import { errMsg } from '@renderer/utils/errMsg';
 import type { NacosPermissionItem, NacosRoleItem } from '@shared/types';
+import { confirmDialog, promptDialog } from '@renderer/components/common/PromptDialog';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@renderer/components/ui/select';
 
 /**
  * Nacos 访问控制（用户和角色，对齐官方控制台「权限控制」）。
@@ -136,24 +144,29 @@ export function NacosAccessScreen({ connectionId }: { connectionId: string }) {
     }
   };
 
-  const createUser = () => {
-    const username = window.prompt('新用户名：')?.trim();
+  const createUser = async () => {
+    const username = (await promptDialog({ title: '新用户名：' }))?.trim();
     if (!username) return;
-    const password = window.prompt(`为 ${username} 设置密码：`);
+    const password = await promptDialog({ title: `为 ${username} 设置密码：` });
     if (password == null || !password.trim()) return;
     void guard(() => api.nacosUserCreate(connectionId, username, password.trim()), `已创建用户 ${username}`);
   };
 
-  const deleteUser = (username: string) => {
-    if (!window.confirm(`确认删除用户「${username}」？其角色绑定将一并移除。`)) return;
+  const deleteUser = async (username: string) => {
+    if (!(await confirmDialog({
+      title: `确认删除用户「${username}」？`,
+      description: '其角色绑定将一并移除。',
+      okText: '删除',
+      danger: true,
+    }))) return;
     void guard(async () => {
       await api.nacosUserDelete(connectionId, username);
       if (selectedUser === username) setSelectedUser(null);
     }, `已删除用户 ${username}`);
   };
 
-  const resetPassword = (username: string) => {
-    const pwd = window.prompt(`为「${username}」设置新密码：`);
+  const resetPassword = async (username: string) => {
+    const pwd = await promptDialog({ title: `为「${username}」设置新密码：` });
     if (!pwd?.trim()) return;
     void guard(() => api.nacosUserResetPassword(connectionId, username, pwd.trim()), `已重置 ${username} 的密码`);
   };
@@ -167,9 +180,14 @@ export function NacosAccessScreen({ connectionId }: { connectionId: string }) {
     }, `已为 ${username} 绑定角色 ${r}`);
   };
 
-  const unbindRole = (role: string, username?: string) => {
-    const label = username ? `确认解除用户「${username}」与角色「${role}」的绑定？` : `确认删除角色「${role}」？其所有用户绑定将一并移除。`;
-    if (!window.confirm(label)) return;
+  const unbindRole = async (role: string, username?: string) => {
+    const label = username ? `确认解除用户「${username}」与角色「${role}」的绑定？` : `确认删除角色「${role}」？`;
+    if (!(await confirmDialog({
+      title: label,
+      description: username ? undefined : '其所有用户绑定将一并移除。',
+      okText: username ? '解绑' : '删除',
+      danger: true,
+    }))) return;
     void guard(() => api.nacosRoleDelete(connectionId, role, username), '已解绑');
   };
 
@@ -185,8 +203,12 @@ export function NacosAccessScreen({ connectionId }: { connectionId: string }) {
     }, `已为角色 ${role} 添加权限`);
   };
 
-  const deletePermission = (p: NacosPermissionItem) => {
-    if (!window.confirm(`确认删除角色「${p.role}」对「${p.resource}」的${actionLabel(p.action)}权限？`)) return;
+  const deletePermission = async (p: NacosPermissionItem) => {
+    if (!(await confirmDialog({
+      title: `确认删除角色「${p.role}」对「${p.resource}」的${actionLabel(p.action)}权限？`,
+      okText: '删除',
+      danger: true,
+    }))) return;
     void guard(() => api.nacosPermissionDelete(connectionId, p.role, p.resource, p.action), '已删除权限');
   };
 
@@ -531,17 +553,14 @@ export function NacosAccessScreen({ connectionId }: { connectionId: string }) {
                       disabled={busy}
                       className="h-7 min-w-0 flex-1 rounded-md border border-border bg-background px-2 font-mono text-[12px] text-foreground outline-none focus:border-primary"
                     />
-                    <select
-                      value={permAction}
-                      onChange={(e) => setPermAction(e.target.value)}
-                      disabled={busy}
-                      className="h-7 shrink-0 rounded-md border border-border bg-background px-1.5 text-[12px] text-foreground outline-none focus:border-primary"
-                      title="动作"
-                    >
-                      <option value="rw">读写</option>
-                      <option value="r">只读</option>
-                      <option value="w">写</option>
-                    </select>
+                    <Select value={permAction} onValueChange={setPermAction} disabled={busy}>
+                      <SelectTrigger className="h-7 w-20 shrink-0 text-[12px]"><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="rw">读写</SelectItem>
+                        <SelectItem value="r">只读</SelectItem>
+                        <SelectItem value="w">写</SelectItem>
+                      </SelectContent>
+                    </Select>
                     <button className={`${opBtn} shrink-0`} disabled={busy} onClick={() => addPermission(selectedRole)}>
                       <Icon name="plus" className="h-3.5 w-3.5" />
                       添加权限

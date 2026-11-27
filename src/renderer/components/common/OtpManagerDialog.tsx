@@ -7,6 +7,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { Button } from '@renderer/components/ui/button';
 import { Input } from '@renderer/components/ui/input';
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@renderer/components/ui/select';
+import { confirmDialog } from '@renderer/components/common/PromptDialog';
 
 /**
  * OTP 动态码条目管理对话框（TOTP 因子库）。
@@ -133,7 +134,12 @@ export function OtpManagerDialog({ onClose, onChanged }: { onClose: () => void; 
   };
 
   const remove = async (v: OtpEntryView) => {
-    if (!window.confirm(`删除 OTP 条目「${v.label}」？引用它的连接将回落为手动输入动态码。`)) return;
+    if (!(await confirmDialog({
+      title: `删除 OTP 条目「${v.label}」？`,
+      description: '引用它的连接将回落为手动输入动态码。',
+      okText: '删除',
+      danger: true,
+    }))) return;
     try {
       await api.otpDelete(v.id);
       if (previewId === v.id) setPreviewId(null);

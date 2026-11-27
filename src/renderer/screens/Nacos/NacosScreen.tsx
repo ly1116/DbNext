@@ -10,6 +10,14 @@ import { NacosServices } from './NacosServices';
 import { NacosSyncDialog } from './NacosSyncDialog';
 import { downloadText, PAGE_SIZE_OPTIONS, Splitter, fmtToneClass, inferType, useSplitter } from './nacosShared';
 import type { NacosConfigItem, NacosConfigPage, NacosNamespace } from '@shared/types';
+import { confirmDialog, promptDialog } from '@renderer/components/common/PromptDialog';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@renderer/components/ui/select';
 
 /**
  * Nacos 配置中心浏览器（嵌在工作台主区域标签页内，**非弹窗**）。
@@ -53,6 +61,12 @@ export function NacosBrowser({ connectionId, initialNamespace }: { connectionId:
   const [dataIdFilter, setDataIdFilter] = useState('');
   const [groupFilter, setGroupFilter] = useState('');
   const [appFilter, setAppFilter] = useState('');
+  /** 搜索范围：current=仅当前命名空间；all=跨全部命名空间（合并结果并标注来源） */
+  const [searchScope, setSearchScope] = useState<'current' | 'all'>('current');
+  /** 当前空间无匹配、但在其它命名空间找到的提示（点击切换命名空间查看） */
+  const [crossHints, setCrossHints] = useState<{ ns: string; nsName: string; count: number }[]>([]);
+  /** 跨空间搜索部分失败时的可见警告（不能只 console.warn 静默丢弃） */
+  const [searchWarnings, setSearchWarnings] = useState<string[]>([]);
 
   const [selected, setSelected] = useState<NacosConfigItem | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
@@ -87,20 +101,18 @@ export function NacosBrowser({ connectionId, initialNamespace }: { connectionId:
 
   const pagesAvailable = configs ? Math.max(1, Math.ceil(configs.totalCount / Math.max(1, configs.pageSize || pageSize))) : 1;
 
-  /** 客户端模糊过滤：dataId / 分组 / 应用 输入即筛（包含匹配，不区分大小写），不走服务端查询 */
-  const shownConfigs = useMemo(() => {
-    if (!configs) return [];
-    const kw = dataIdFilter.trim().toLowerCase();
-    const gw = groupFilter.trim().toLowerCase();
-    const aw = appFilter.trim().toLowerCase();
-    if (!kw && !gw && !aw) return configs.items;
-    return configs.items.filter(
-      (i) =>
-        (!kw || i.dataId.toLowerCase().includes(kw)) &&
-        (!gw || i.group.toLowerCase().includes(gw)) &&
-        (!aw || (i.appName ?? '').toLowerCase().includes(aw)),
-    );
-  }, [configs, dataIdFilter, groupFilter, appFilter]);
+  /** 服务端模糊搜索条件（dataId / 分组 / 应用 全部下推到 Nacos 接口，search=blur） */
+  const cfgFilters = useMemo(
+    () => ({
+      dataId: dataIdFilter.trim() || undefined,
+      group: groupFilter.trim() || undefined,
+      appName: appFilter.trim() || undefined,
+    }),
+    [dataIdFilter, groupFilter, appFilter],
+  );
+  const hasCfgFilter = !!(cfgFilters.dataId || cfgFilters.group || cfgFilters.appName);
+  /** 当前页展示行（已是服务端按筛选条件返回的完整结果，不再做前端二次过滤） */
+  const shownConfigs = configs?.items ?? [];
 
   /** 配置同步弹窗开关（弹窗关闭即卸载，内部状态自然重置） */
   const [syncOpen, setSyncOpen] = useState(false);
@@ -128,24 +140,108 @@ export function NacosBrowser({ connectionId, initialNamespace }: { connectionId:
     }
   }, [connectionId, initialNamespace]);
 
+  /** 全部待搜索的命名空间 ID（含隐式的 public/空 tenant，Nacos 列表 API 不返回 public 但配置可能落在其中） */
+  const allTenants = useMemo(() => {
+    const s = new Set<string>(namespaces.map((ns) => ns.namespaceId ?? ''));
+    s.add('');
+    return [...s];
+  }, [namespaces]);
+
   useEffect(() => {
     void loadNamespaces();
   }, [loadNamespaces]);
 
-  /** 加载某命名空间下的配置列表（含搜索条件 + 翻页） */
+  /** 加载配置列表（dataId/分组/应用 作为服务端模糊搜索条件 + 翻页）。
+   *  searchScope='all'：跨全部命名空间并发搜索并合并结果（每条标注所属 tenant）；
+   *  'current' 且带筛选条件但当前空间无匹配：自动探测其它命名空间并给出跳转提示。 */
   const loadConfigs = useCallback(
-    async (tenant: string, page: number, size: number) => {
+    async (
+      tenant: string,
+      page: number,
+      size: number,
+      filters?: { dataId?: string; group?: string; appName?: string },
+    ) => {
       setCfgLoading(true);
       setCfgError(null);
       setCheckedKeys(new Set());
+      setCrossHints([]);
+      setSearchWarnings([]);
+      const skippedReasons: string[] = [];
+      const f = filters ?? {};
+      const hasFilter = !!(f.dataId || f.group || f.appName);
       try {
-        // dataId/分组/应用 改为客户端模糊过滤（输入即筛），服务端始终拉全量当前页
+        if (searchScope === 'all') {
+          // 跨命名空间：每个可见空间（含 public/空 tenant）并发下推服务端模糊搜索，合并并按命名空间标注。
+          // 用 allSettled：个别空间无权限(403)/超时不应拖垮整次搜索，仅跳过该空间（对齐官方控制台：无权限空间不展示）。
+          const settled = await Promise.allSettled(
+            allTenants.map(async (tid) => {
+              const p = await api.nacosListConfigs(connectionId, tid, {
+                pageNo: 1,
+                pageSize: 100,
+                dataId: f.dataId,
+                group: f.group,
+                appName: f.appName,
+              });
+              return { tid, items: p.items.map((it) => ({ ...it, tenant: tid })) };
+            }),
+          );
+          const items: NacosConfigItem[] = [];
+          let denied = 0;
+          for (const s of settled) {
+            if (s.status === 'fulfilled') {
+              items.push(...s.value.items);
+            } else {
+              const msg = s.reason instanceof Error ? s.reason.message : String(s.reason);
+              if (/403|Forbidden|无权限|authorization/i.test(msg)) denied += 1;
+              else skippedReasons.push(msg);
+            }
+          }
+          // 部分命名空间失败要在 UI 上明确告知，不能只 console.warn 静默丢弃
+          if (denied > 0 || skippedReasons.length > 0) {
+            const parts: string[] = [];
+            if (denied > 0) parts.push(`${denied} 个命名空间无读取权限`);
+            if (skippedReasons.length > 0) parts.push(`${skippedReasons.length} 个命名空间读取失败（${skippedReasons[0].slice(0, 60)}）`);
+            setSearchWarnings([`跨空间搜索部分失败：${parts.join('；')}，结果可能不完整`]);
+          }
+          setConfigs({ totalCount: items.length, pageNo: 1, pageSize: items.length || 1, items });
+          setPageNo(1);
+          return;
+        }
         const page2 = await api.nacosListConfigs(connectionId, tenant, {
           pageNo: page,
           pageSize: size,
+          dataId: f.dataId,
+          group: f.group,
+          appName: f.appName,
         });
         setConfigs(page2);
         setPageNo(page);
+        // 当前空间无匹配但带了筛选条件 → 探测其它命名空间（含 public/空 tenant）是否有匹配（帮助用户定位）
+        if (page2.items.length === 0 && hasFilter) {
+          const hints: { ns: string; nsName: string; count: number }[] = [];
+          await Promise.all(
+            allTenants
+              .filter((tid) => tid !== tenant)
+              .map(async (tid) => {
+                try {
+                  const p = await api.nacosListConfigs(connectionId, tid, {
+                    pageNo: 1,
+                    pageSize: 5,
+                    dataId: f.dataId,
+                    group: f.group,
+                    appName: f.appName,
+                  });
+                  if (p.totalCount > 0) {
+                    const name = tid === '' ? 'public' : namespaces.find((x) => (x.namespaceId ?? '') === tid)?.namespaceShowName || tid;
+                    hints.push({ ns: tid, nsName: name, count: p.totalCount });
+                  }
+                } catch {
+                  /* 无权限/失败的空间忽略 */
+                }
+              }),
+          );
+          setCrossHints(hints);
+        }
       } catch (e) {
         setCfgError((e as Error).message);
         setConfigs(null);
@@ -153,15 +249,41 @@ export function NacosBrowser({ connectionId, initialNamespace }: { connectionId:
         setCfgLoading(false);
       }
     },
-    [connectionId],
+    [connectionId, namespaces, allTenants, searchScope],
   );
 
-  // 命名空间切换 / 初次加载完成 → 拉取列表（权限过滤后无任何可见空间时不发必败请求）
+  // 命名空间切换 / 初次加载完成 / 搜索条件变化 / 搜索范围变化 → 防抖 350ms 后重新拉取
   const nsReady = !nsLoading && !nsError;
   useEffect(() => {
-    if (nsReady && (namespaces.length > 0 || activeNs !== '')) void loadConfigs(activeNs, 1, pageSize);
+    if (!(nsReady && (namespaces.length > 0 || activeNs !== ''))) return;
+    const t = setTimeout(() => void loadConfigs(activeNs, 1, pageSize, cfgFilters), 350);
+    return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeNs, nsReady]);
+  }, [activeNs, nsReady, dataIdFilter, groupFilter, appFilter, searchScope]);
+
+  /** 顶部工具栏（WorkbenchToolbar）下发的 Nacos 动作：新建配置 / 刷新 / 配置同步 */
+  useEffect(() => {
+    const onNew = () => {
+      setSelected(null);
+      setMode('new');
+      setEdDataId('');
+      setEdGroup('DEFAULT_GROUP');
+      setEdType('text');
+      setEdContent('');
+      setEdDirty(false);
+      setDetailError(null);
+    };
+    const onRefresh = () => void loadConfigs(activeNs, pageNo, pageSize, cfgFilters);
+    const onSync = () => setSyncOpen(true);
+    window.addEventListener('dataroost:nacos-new-config', onNew);
+    window.addEventListener('dataroost:nacos-refresh', onRefresh);
+    window.addEventListener('dataroost:nacos-sync', onSync);
+    return () => {
+      window.removeEventListener('dataroost:nacos-new-config', onNew);
+      window.removeEventListener('dataroost:nacos-refresh', onRefresh);
+      window.removeEventListener('dataroost:nacos-sync', onSync);
+    };
+  }, [loadConfigs, activeNs, pageNo, pageSize, cfgFilters, setSyncOpen]);
 
   /** 单击某行 → 右侧详情（主从布局，非弹窗） */
   const openConfig = useCallback(
@@ -171,7 +293,7 @@ export function NacosBrowser({ connectionId, initialNamespace }: { connectionId:
       setDetailError(null);
       setDetailLoading(true);
       try {
-        const d = await api.nacosGetConfig(connectionId, activeNs, item.dataId, item.group);
+        const d = await api.nacosGetConfig(connectionId, item.tenant ?? activeNs, item.dataId, item.group);
         setEdDataId(d.dataId);
         setEdGroup(d.group);
         setEdType(d.type || item.type || inferType(d.dataId));
@@ -220,7 +342,7 @@ export function NacosBrowser({ connectionId, initialNamespace }: { connectionId:
       });
       setEdDirty(false);
       showToast(mode === 'new' ? '配置已发布' : '已保存并发布');
-      await loadConfigs(activeNs, pageNo, pageSize);
+      await loadConfigs(activeNs, pageNo, pageSize, cfgFilters);
       // 新建后自动选中刚发布的条目（列表里能找到 → 进 edit 态）
       if (mode === 'new') {
         setMode('edit');
@@ -234,13 +356,13 @@ export function NacosBrowser({ connectionId, initialNamespace }: { connectionId:
   };
 
   /** 删除当前配置 */
-  /** 删除指定 dataId/group 的配置（删除当前选中行之外的行也适用，弹窗确认） */
-  const deleteConfig = async (dataId: string, group: string) => {
-    if (!window.confirm(`确认删除配置 ${group}::${dataId} ？`)) return;
+  /** 删除指定 dataId/group/tenant 的配置（删除当前选中行之外的行也适用，弹窗确认） */
+  const deleteConfig = async (dataId: string, group: string, tenant?: string) => {
+    if (!(await confirmDialog({ title: `确认删除配置 ${group}::${dataId} ？`, okText: '删除', danger: true }))) return;
     setSaving(true);
     setDetailError(null);
     try {
-      await api.nacosDeleteConfig(connectionId, activeNs, dataId, group);
+      await api.nacosDeleteConfig(connectionId, tenant ?? activeNs, dataId, group);
       showToast('配置已删除');
       // 若被删的正是当前打开的详情，则清空右侧
       if (selected && selected.dataId === dataId && selected.group === group) {
@@ -249,7 +371,7 @@ export function NacosBrowser({ connectionId, initialNamespace }: { connectionId:
         setEdDataId('');
         setEdContent('');
       }
-      await loadConfigs(activeNs, pageNo, pageSize);
+      await loadConfigs(activeNs, pageNo, pageSize, cfgFilters);
     } catch (e) {
       setDetailError((e as Error).message);
     } finally {
@@ -260,7 +382,7 @@ export function NacosBrowser({ connectionId, initialNamespace }: { connectionId:
   /** 删除当前选中的配置（详情区删除按钮调用） */
   const removeConfig = () => {
     if (!selected) return;
-    void deleteConfig(selected.dataId, selected.group);
+    void deleteConfig(selected.dataId, selected.group, selected.tenant);
   };
 
   /** 批量删除：删除勾选的配置（未勾选则提示先勾选）；一次确认后逐个删除 */
@@ -272,14 +394,14 @@ export function NacosBrowser({ connectionId, initialNamespace }: { connectionId:
       return;
     }
     const label = targets.length === 1 ? targets[0].dataId : `${targets.length} 个配置`;
-    if (!window.confirm(`确认删除 ${label}？`)) return;
+    if (!(await confirmDialog({ title: `确认删除 ${label}？`, okText: '删除', danger: true }))) return;
     setSaving(true);
     setDetailError(null);
     try {
       let ok = 0;
       for (const t of targets) {
         try {
-          await api.nacosDeleteConfig(connectionId, activeNs, t.dataId, t.group);
+          await api.nacosDeleteConfig(connectionId, t.tenant ?? activeNs, t.dataId, t.group);
           ok += 1;
         } catch {
           /* 单个失败继续删除其余 */
@@ -294,7 +416,7 @@ export function NacosBrowser({ connectionId, initialNamespace }: { connectionId:
         setEdContent('');
       }
       setCheckedKeys(new Set());
-      await loadConfigs(activeNs, pageNo, pageSize);
+      await loadConfigs(activeNs, pageNo, pageSize, cfgFilters);
     } catch (e) {
       setDetailError((e as Error).message);
     } finally {
@@ -342,7 +464,7 @@ export function NacosBrowser({ connectionId, initialNamespace }: { connectionId:
       const t = targets[i];
       showToast(`批量导出中 ${i + 1}/${targets.length}：${t.dataId}`);
       try {
-        const d = await api.nacosGetConfig(connectionId, activeNs, t.dataId, t.group);
+        const d = await api.nacosGetConfig(connectionId, t.tenant ?? activeNs, t.dataId, t.group);
         downloadText(t.dataId, d.content);
         await new Promise((r) => setTimeout(r, 200)); // 下载队列错峰
       } catch (e) {
@@ -351,6 +473,132 @@ export function NacosBrowser({ connectionId, initialNamespace }: { connectionId:
       }
     }
     showToast(`已导出 ${targets.length} 个配置文件`);
+  };
+
+  /**
+   * 全文搜索：遍历当前命名空间全部配置的正文，按关键词模糊匹配。
+   * 服务端 Open API 只支持按 dataId/group 过滤，正文检索必须逐条读取；故限制在当前空间并给出进度提示。
+   */
+  const fullTextSearch = async () => {
+    if (searchScope === 'all') {
+      showToast('全文搜索仅支持当前命名空间，请先把搜索范围切回「当前空间」', false);
+      return;
+    }
+    const kw = (await promptDialog({ title: '全文搜索关键词（在当前命名空间所有配置的正文中查找）：', placeholder: '如 timeout' }))?.trim();
+    if (!kw) return;
+    // 先拿当前空间全部配置（分页拉取，上限 500 条避免卡死）
+    const all = await api.nacosListConfigs(connectionId, activeNs, { pageNo: 1, pageSize: 500 }).catch(() => null);
+    if (!all || all.items.length === 0) { showToast('当前命名空间没有可搜索的配置', false); return; }
+    const needle = kw.toLowerCase();
+    const hits: { dataId: string; group: string; count: number }[] = [];
+    for (let i = 0; i < all.items.length; i++) {
+      const item = all.items[i];
+      showToast(`全文搜索中 ${i + 1}/${all.items.length}：${item.dataId}`);
+      try {
+        const d = await api.nacosGetConfig(connectionId, activeNs, item.dataId, item.group);
+        const count = d.content.toLowerCase().split(needle).length - 1;
+        if (count > 0) hits.push({ dataId: item.dataId, group: item.group, count });
+      } catch {
+        // 单条读取失败不中断整体搜索
+      }
+    }
+    if (hits.length === 0) { showToast(`未在正文找到「${kw}」`); return; }
+    showToast(`找到 ${hits.length} 个配置含「${kw}」：${hits.slice(0, 3).map((h) => h.dataId).join('、')}${hits.length > 3 ? '…' : ''}`);
+    // 直接打开第一个命中配置的详情
+    const first = hits[0];
+    const target = all.items.find((i) => i.dataId === first.dataId && i.group === first.group);
+    if (target) void openConfig(target);
+  };
+
+  /** 全局替换：遍历当前命名空间配置正文，确认后逐条发布 */
+  const globalReplace = async () => {
+    if (searchScope === 'all') {
+      showToast('全局替换仅支持当前命名空间，请先把搜索范围切回「当前空间」', false);
+      return;
+    }
+    const from = (await promptDialog({ title: '要查找的文本：' }))?.trim();
+    if (!from) return;
+    const to = (await promptDialog({ title: `替换为：（把「${from.slice(0, 20)}」替换为）`, allowEmpty: true })) ?? '';
+    const all = await api.nacosListConfigs(connectionId, activeNs, { pageNo: 1, pageSize: 500 }).catch(() => null);
+    if (!all || all.items.length === 0) { showToast('当前命名空间没有可处理的配置', false); return; }
+    const matches: { dataId: string; group: string; type: string; content: string; count: number }[] = [];
+    for (const item of all.items) {
+      try {
+        const d = await api.nacosGetConfig(connectionId, activeNs, item.dataId, item.group);
+        const count = d.content.split(from).length - 1;
+        if (count > 0) matches.push({ dataId: item.dataId, group: item.group, type: d.type ?? 'text', content: d.content, count });
+      } catch { /* 单条失败跳过 */ }
+    }
+    if (matches.length === 0) { showToast(`没有配置包含「${from}」`); return; }
+    const total = matches.reduce((s, m) => s + m.count, 0);
+    const ok = await confirmDialog({
+      title: `全局替换：${matches.length} 个配置共 ${total} 处`,
+      description: `把「${from.slice(0, 40)}」替换为「${to.slice(0, 40)}」。将直接发布，请确认。`,
+      okText: '确认替换',
+      danger: true,
+    });
+    if (!ok) return;
+    let done = 0;
+    for (const m of matches) {
+      try {
+        const next = m.content.split(from).join(to);
+        await api.nacosPublishConfig(connectionId, { dataId: m.dataId, group: m.group, tenant: activeNs, type: m.type, content: next });
+        done += 1;
+      } catch (e) {
+        showToast(`替换 ${m.dataId} 失败：${(e as Error).message}`, false);
+      }
+    }
+    showToast(`全局替换完成：${done}/${matches.length} 个配置已发布`);
+    void loadConfigs(activeNs, pageNo, pageSize);
+  };
+
+  /** 批量导入：从本地 JSON 清单文件读取配置数组并逐个发布（格式与配置同步导出一致） */
+  const batchImport = async () => {
+    const path = await api.openDialog({ kind: 'file', title: '选择配置清单 JSON 文件', defaultPath: undefined });
+    if (!path) return;
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(await api.readFile(path));
+    } catch (e) {
+      showToast(`读取清单失败：${(e as Error).message}`, false);
+      return;
+    }
+    // 兼容两种格式：[{dataId,group,type,content,...}] 或 { configs: [...] }
+    const arr = Array.isArray(parsed) ? parsed : (parsed && typeof parsed === 'object' ? (parsed as { configs?: unknown }).configs : null);
+    if (!Array.isArray(arr) || arr.length === 0) {
+      showToast('清单格式不正确：应为配置数组或 { configs: [...] }', false);
+      return;
+    }
+    const specs = arr.filter((x): x is { dataId: string; group: string; type?: string; content: string; tenant?: string } => {
+      if (!x || typeof x !== 'object') return false;
+      const o = x as Record<string, unknown>;
+      return typeof o.dataId === 'string' && typeof o.content === 'string';
+    });
+    if (specs.length === 0) { showToast('清单里没有合法配置项（需含 dataId 与 content）', false); return; }
+    const ok = await confirmDialog({
+      title: `批量导入 ${specs.length} 个配置到「${activeNs === '' ? 'public' : activeNs}」？`,
+      description: '同名配置将被覆盖发布。',
+      okText: '导入',
+      danger: true,
+    });
+    if (!ok) return;
+    let done = 0;
+    for (const s of specs) {
+      try {
+        await api.nacosPublishConfig(connectionId, {
+          dataId: s.dataId,
+          group: s.group || 'DEFAULT_GROUP',
+          tenant: s.tenant ?? activeNs,
+          type: s.type || inferType(s.content),
+          content: s.content,
+        });
+        done += 1;
+      } catch (e) {
+        showToast(`导入 ${s.dataId} 失败：${(e as Error).message}`, false);
+      }
+    }
+    showToast(`批量导入完成：${done}/${specs.length}`);
+    void loadConfigs(activeNs, pageNo, pageSize);
   };
 
   /** 语法校验（json 深校验；yaml 查 Tab 缩进；xml 标签配对粗校验；其余查空） */
@@ -376,16 +624,22 @@ export function NacosBrowser({ connectionId, initialNamespace }: { connectionId:
     }
   };
 
-  /** 切换每页条数（回到第 1 页） */
+  /** 切换每页条数（回到第 1 页，保留当前搜索条件） */
   const changePageSize = (size: number) => {
     setPageSize(size);
-    void loadConfigs(activeNs, 1, size);
+    void loadConfigs(activeNs, 1, size, cfgFilters);
   };
 
   const nsLabel = useMemo(() => {
     if (activeNs === '') return 'public';
     return namespaces.find((x) => x.namespaceId === activeNs)?.namespaceShowName || activeNs;
   }, [activeNs, namespaces]);
+  /** 命名空间 ID → 展示名 映射（跨空间搜索结果展示用） */
+  const nsNameById = useMemo(() => {
+    const m: Record<string, string> = {};
+    for (const n of namespaces) m[n.namespaceId ?? ''] = n.namespaceShowName;
+    return m;
+  }, [namespaces]);
 
   const allChecked = shownConfigs.length > 0 && shownConfigs.every((i) => checkedKeys.has(`${i.group}::${i.dataId}`));
   const toggleCheck = (key: string) => {
@@ -443,11 +697,11 @@ export function NacosBrowser({ connectionId, initialNamespace }: { connectionId:
             <Icon name="moveH" className="h-3.5 w-3.5" />
             {leftCollapsed ? '展开工作台' : '收起工作台'}
           </button>
-          <button className={toolbarBtn} title="跨配置全文搜索（开发中）" onClick={() => showToast('全文搜索功能开发中', false)}>
+          <button className={toolbarBtn} title="在当前命名空间所有配置的正文中搜索关键词" onClick={() => void fullTextSearch()}>
             <Icon name="search-2" className="h-3.5 w-3.5" />
             全文搜索
           </button>
-          <button className={toolbarBtn} title="跨配置全局替换（开发中）" onClick={() => showToast('全局替换功能开发中', false)}>
+          <button className={toolbarBtn} title="在当前命名空间所有配置的正文中批量替换文本" onClick={() => void globalReplace()}>
             <Icon name="redirect" className="h-3.5 w-3.5" />
             全局替换
           </button>
@@ -455,7 +709,7 @@ export function NacosBrowser({ connectionId, initialNamespace }: { connectionId:
             <Icon name="arrowDown" className="h-3.5 w-3.5" />
             批量导出
           </button>
-          <button className={toolbarBtn} title="从本地文件批量导入配置（开发中）" onClick={() => showToast('批量导入功能开发中', false)}>
+          <button className={toolbarBtn} title="从本地 JSON 清单文件批量导入配置" onClick={() => void batchImport()}>
             <Icon name="arrowUp" className="h-3.5 w-3.5" />
             批量导入
           </button>
@@ -507,36 +761,50 @@ export function NacosBrowser({ connectionId, initialNamespace }: { connectionId:
                 </button>
               </div>
 
-              {/* 搜索行：dataId / 分组 / 应用（客户端模糊过滤，输入即筛）+ 刷新 + 新建 */}
+              {/* 搜索行：范围切换 + dataId / 分组 / 应用（服务端模糊搜索，输入即防抖查询）+ 刷新 + 新建 */}
               <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border px-4">
+                <button
+                  onClick={() => setSearchScope((s) => (s === 'all' ? 'current' : 'all'))}
+                  title="切换搜索范围：当前命名空间 / 全部命名空间"
+                  className={`h-7 shrink-0 rounded-md border px-2 text-[12px] transition-colors ${
+                    searchScope === 'all'
+                      ? 'border-primary bg-primary/10 text-primary'
+                      : 'border-border bg-background text-muted-foreground hover:bg-secondary hover:text-foreground'
+                  }`}
+                >
+                  {searchScope === 'all' ? '全部空间' : '当前空间'}
+                </button>
                 <input
                   value={dataIdFilter}
                   onChange={(e) => setDataIdFilter(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Enter' && void loadConfigs(activeNs, 1, pageSize, cfgFilters)}
                   placeholder="dataId"
-                  title="输入即模糊过滤（包含匹配，不区分大小写）"
+                  title="按 dataId 服务端模糊搜索（输入即查询；回车立即查询）"
                   className="h-7 min-w-[100px] flex-1 rounded-md border border-border bg-background px-2 text-[12px] text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-primary"
                 />
                 <input
                   value={groupFilter}
                   onChange={(e) => setGroupFilter(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Enter' && void loadConfigs(activeNs, 1, pageSize, cfgFilters)}
                   placeholder="分组"
-                  title="输入即模糊过滤（包含匹配，不区分大小写）"
+                  title="按分组服务端模糊搜索（输入即查询；回车立即查询）"
                   className="h-7 w-24 shrink-0 rounded-md border border-border bg-background px-2 text-[12px] text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-primary"
                 />
                 <input
                   value={appFilter}
                   onChange={(e) => setAppFilter(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Enter' && void loadConfigs(activeNs, 1, pageSize, cfgFilters)}
                   placeholder="应用"
-                  title="输入即模糊过滤（包含匹配，不区分大小写）"
+                  title="按应用服务端模糊搜索（输入即查询；回车立即查询）"
                   className="h-7 w-20 shrink-0 rounded-md border border-border bg-background px-2 text-[12px] text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-primary"
                 />
                 <button
                   onClick={() => {
                     void loadNamespaces();
-                    void loadConfigs(activeNs, pageNo, pageSize);
+                    void loadConfigs(activeNs, pageNo, pageSize, cfgFilters);
                   }}
                   className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
-                  title="刷新"
+                  title="刷新（按当前搜索条件重新查询）"
                 >
                   <Icon name="refresh" className="h-3.5 w-3.5" />
                 </button>
@@ -550,16 +818,72 @@ export function NacosBrowser({ connectionId, initialNamespace }: { connectionId:
                 </Button>
               </div>
 
+              {/* 已生效的筛选条件：dataId / 分组 / 应用 为 AND 关系，残留条件会静默收窄结果——显式展示并支持一键清空 */}
+              {hasCfgFilter && (
+                <div className="flex flex-wrap items-center gap-1.5 px-3 py-1.5 text-[12px]">
+                  <span className="text-muted-foreground">已叠加筛选（AND）：</span>
+                  {dataIdFilter.trim() && (
+                    <span className="inline-flex items-center gap-1 rounded bg-secondary px-1.5 py-0.5 text-foreground">
+                      dataId=<b className="font-medium">{dataIdFilter.trim()}</b>
+                      <button onClick={() => setDataIdFilter('')} className="text-muted-foreground hover:text-foreground" title="清除 dataId 筛选">×</button>
+                    </span>
+                  )}
+                  {groupFilter.trim() && (
+                    <span className="inline-flex items-center gap-1 rounded bg-secondary px-1.5 py-0.5 text-foreground">
+                      分组=<b className="font-medium">{groupFilter.trim()}</b>
+                      <button onClick={() => setGroupFilter('')} className="text-muted-foreground hover:text-foreground" title="清除分组筛选">×</button>
+                    </span>
+                  )}
+                  {appFilter.trim() && (
+                    <span className="inline-flex items-center gap-1 rounded bg-secondary px-1.5 py-0.5 text-foreground">
+                      应用=<b className="font-medium">{appFilter.trim()}</b>
+                      <button onClick={() => setAppFilter('')} className="text-muted-foreground hover:text-foreground" title="清除应用筛选">×</button>
+                    </span>
+                  )}
+                  <button
+                    onClick={() => { setDataIdFilter(''); setGroupFilter(''); setAppFilter(''); }}
+                    className="ml-1 rounded border border-border px-2 py-0.5 text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+                    title="清空全部筛选条件"
+                  >
+                    清空筛选
+                  </button>
+                </div>
+              )}
+
+              {/* 当前空间无匹配时，提示在其它命名空间找到的结果（点击切换查看） */}
+              {crossHints.length > 0 && (
+                <div className="mx-3 mt-2 flex flex-wrap items-center gap-2 rounded-md border border-primary/30 bg-primary/5 px-3 py-2 text-[12px]">
+                  <span className="text-muted-foreground">当前命名空间无匹配，但在以下空间找到（点击切换查看）：</span>
+                  {crossHints.map((h) => (
+                    <button
+                      key={h.ns}
+                      onClick={() => setActiveNs(h.ns)}
+                      className="inline-flex items-center rounded bg-primary/10 px-2 py-0.5 font-medium text-primary transition-colors hover:bg-primary/20"
+                    >
+                      {h.nsName || h.ns || 'public'}（{h.count}）
+                    </button>
+                  ))}
+                </div>
+              )}
+              {searchWarnings.length > 0 && (
+                <div className="mx-3 mt-2 rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-[12px] text-warning">
+                  {searchWarnings.map((w) => (<div key={w}>{w}</div>))}
+                </div>
+              )}
+
               {/* 列表 */}
               <div className="min-h-0 flex-1 overflow-y-auto">
                 {nsError && <ErrorBox message={nsError} onRetry={() => void loadNamespaces()} />}
                 {cfgLoading && <Loading text="加载配置列表…" />}
                 {cfgError && !nsError && <ErrorBox message={cfgError} onRetry={() => void loadConfigs(activeNs, pageNo, pageSize)} />}
                 {!nsLoading && !nsError && !cfgLoading && !cfgError && configs && configs.items.length === 0 && (
-                  <Empty text="该命名空间暂无配置。点右上角「+」新建第一条。" />
-                )}
-                {!nsLoading && !nsError && !cfgLoading && !cfgError && configs && configs.items.length > 0 && shownConfigs.length === 0 && (
-                  <Empty text="无匹配的配置，请调整筛选关键字。" />
+                  <Empty
+                    text={
+                      hasCfgFilter
+                        ? '无匹配的配置——上方筛选项（分组/应用）可能过窄，点「清空筛选」或切到「全部空间」再试。'
+                        : '该命名空间暂无配置。点右上角「+」新建第一条。'
+                    }
+                  />
                 )}
                 {!nsLoading && !nsError && configs && shownConfigs.length > 0 && (
                   <table className="w-full border-collapse text-[12.5px]">
@@ -578,6 +902,7 @@ export function NacosBrowser({ connectionId, initialNamespace }: { connectionId:
                           />
                         </th>
                         <th className="px-2 py-2 text-left font-medium">DATAID</th>
+                        {searchScope === 'all' && <th className="w-24 px-2 py-2 text-left font-medium">命名空间</th>}
                         <th className="w-28 px-2 py-2 text-left font-medium">GROUP</th>
                         <th className="w-16 px-2 py-2 text-left font-medium">应用</th>
                         <th className="w-16 px-2 pr-3 py-2 text-left font-medium">格式</th>
@@ -618,6 +943,11 @@ export function NacosBrowser({ connectionId, initialNamespace }: { connectionId:
                                 <span className={`truncate font-mono ${isSel ? 'font-medium text-foreground' : 'text-foreground/90'}`}>{item.dataId}</span>
                               </div>
                             </td>
+                            {searchScope === 'all' && (
+                              <td className="truncate px-2 py-[7px] text-muted-foreground" title={item.tenant || ''}>
+                                {nsNameById[item.tenant ?? ''] ?? item.tenant ?? 'public'}
+                              </td>
+                            )}
                             <td className="truncate px-2 py-[7px] text-muted-foreground" title={item.group}>
                               {item.group}
                             </td>
@@ -638,23 +968,26 @@ export function NacosBrowser({ connectionId, initialNamespace }: { connectionId:
               {/* 底栏：共 N 条 · 每页条数 · 翻页（统一 statusbar 规范） */}
               <div className="statusbar">
                 <span>{configs ? `共 ${configs.totalCount} 条` : '—'}</span>
+                {searchScope === 'all' ? (
+                  <span className="ml-auto text-muted-foreground">跨命名空间结果（非分页）</span>
+                ) : (
                 <div className="ml-auto flex items-center gap-2.5">
                   <span>每页条数</span>
-                  <select
-                    value={pageSize}
-                    onChange={(e) => changePageSize(Number(e.target.value))}
-                    className="h-6 rounded-md border border-border bg-background px-1 text-[11px] text-foreground outline-none focus:border-primary"
+                  <Select
+                    value={String(pageSize)}
+                    onValueChange={(v) => changePageSize(Number(v))}
                   >
-                    {PAGE_SIZE_OPTIONS.map((n) => (
-                      <option key={n} value={n}>
-                        {n}
-                      </option>
-                    ))}
-                  </select>
+                    <SelectTrigger className="h-6 w-14 text-[11px]"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      {PAGE_SIZE_OPTIONS.map((n) => (
+                        <SelectItem key={n} value={String(n)}>{n}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                   <div className="flex items-center gap-1">
                     <button
                       disabled={pageNo <= 1}
-                      onClick={() => void loadConfigs(activeNs, pageNo - 1, pageSize)}
+                      onClick={() => void loadConfigs(activeNs, pageNo - 1, pageSize, cfgFilters)}
                       className="flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground disabled:opacity-30"
                       title="上一页"
                     >
@@ -665,7 +998,7 @@ export function NacosBrowser({ connectionId, initialNamespace }: { connectionId:
                     </span>
                     <button
                       disabled={pageNo >= pagesAvailable}
-                      onClick={() => void loadConfigs(activeNs, pageNo + 1, pageSize)}
+                      onClick={() => void loadConfigs(activeNs, pageNo + 1, pageSize, cfgFilters)}
                       className="flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground disabled:opacity-30"
                       title="下一页"
                     >
@@ -673,6 +1006,7 @@ export function NacosBrowser({ connectionId, initialNamespace }: { connectionId:
                     </button>
                   </div>
                 </div>
+                )}
               </div>
             </div>
           )}

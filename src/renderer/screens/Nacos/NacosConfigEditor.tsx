@@ -1,104 +1,100 @@
-import { useEffect, useRef } from 'react';
-import { Compartment, EditorState } from '@codemirror/state';
-import { EditorView, keymap, lineNumbers, highlightActiveLine, drawSelection, rectangularSelection, crosshairCursor, highlightSpecialChars } from '@codemirror/view';
-import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
-import { bracketMatching, indentUnit, foldGutter, foldKeymap } from '@codemirror/language';
-import { editorTheme } from '@renderer/theme/editor-themes';
+import { useCallback, useRef } from 'react';
+import Editor, { type OnMount } from '@monaco-editor/react';
+import type { editor } from 'monaco-editor';
 import { usePrefs } from '@renderer/store/prefsStore';
-import { foldMarkerDOM, langExtensionOf } from './nacosShared';
+import { monacoLanguageOf, monacoThemeOf, setupMonaco } from '@renderer/editor/monaco-setup';
+
+// 模块加载即初始化 worker / loader / 语言 / 主题（只执行一次）
+setupMonaco();
 
 /**
- * 配置内容编辑器（CodeMirror 6 封装，模块级组件）。
+ * 配置内容编辑器 —— Monaco Editor（VSCode 同款内核）。
  *
- * - 语法高亮按配置类型自动切换（Compartment 热重载），行号 / 折叠箭头 / 括号匹配 / 撤销历史；
- * - 内容外部更新（切换配置 / 读取详情）时整篇替换；用户输入经 onChange 回写父状态，
- *   回写后 value === doc 时不重复 dispatch，避免光标跳动；
- * - 主题跟随「设置 → 外观 → 配色方案」。
+ * - 语法高亮按配置类型自动切换（yaml / json / xml / html / properties / toml）；
+ * - 支持 Minimap、折叠、括号配对着色、查找替换、多光标等 VSCode 原生能力；
+ * - Ctrl/Cmd + S 触发父组件保存（与「保存」按钮一致）；
+ * - 主题跟随「设置 → 外观 → 配色方案」，字号跟随全局设置；
+ * - 内容由父组件受控，外部切换配置时由 @monaco-editor/react 原地更新 model，保留撤销栈。
  */
-export function NacosConfigEditor({ value, type, dataId, readOnly, onChange }: {
+export function NacosConfigEditor({ value, type, dataId, readOnly, onChange, onSave }: {
   value: string;
   type: string;
   dataId: string;
   readOnly?: boolean;
   onChange?: (v: string) => void;
+  /** Ctrl/Cmd + S 保存回调（不传则只拦截浏览器默认保存框） */
+  onSave?: () => void;
 }) {
-  const hostRef = useRef<HTMLDivElement>(null);
-  const viewRef = useRef<EditorView | null>(null);
-  const langComp = useRef(new Compartment());
-  /** 编辑器主题舱：深/浅主题切换时热替换底色与语法配色，避免编辑器停在旧主题（浅色下仍黑底） */
-  const themeComp = useRef(new Compartment());
-  /** 跟随「设置 → 外观 → 配色方案」；作为依赖驱动下方主题热替换 effect */
-  const theme = usePrefs((s) => s.prefs.theme);
+  const editorRef = useRef<editor.IStandaloneCodeEditor | null>(null);
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
+  const onSaveRef = useRef(onSave);
+  onSaveRef.current = onSave;
 
-  // 创建实例（一次）；销毁随卸载
-  useEffect(() => {
-    const host = hostRef.current;
-    if (!host || viewRef.current) return;
-    const view = new EditorView({
-      state: EditorState.create({
-        doc: value,
-        extensions: [
-          lineNumbers(),
-          foldGutter({ markerDOM: foldMarkerDOM }),
-          highlightActiveLine(),
-          drawSelection(),
-          rectangularSelection(),
-          crosshairCursor(),
-          highlightSpecialChars(),
-          history(),
-          bracketMatching(),
-          EditorView.lineWrapping,
-          EditorState.readOnly.of(!!readOnly),
-          EditorView.editable.of(!readOnly),
-          langComp.current.of(langExtensionOf(type, dataId) ?? []),
-          themeComp.current.of(editorTheme(theme)),
-          // 关键：CodeMirror 默认 height:auto 随内容撑高，必须显式限高 100% 并让 scroller 滚动，
-          // 否则长配置在 flex 容器（overflow-hidden）里被直接裁掉、无法上下滚动
-          EditorView.theme({
-            '&': { height: '100%' },
-            '.cm-scroller': { overflow: 'auto', fontFamily: 'ui-monospace, Menlo, Consolas, "JetBrains Mono", monospace', lineHeight: '1.65' },
-            '.cm-gutters': { flexShrink: 0 },
-            '.cm-foldGutter': { width: '14px' },
-            '.cm-foldGutter .cm-gutterElement': { display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '0 2px', cursor: 'pointer' },
-          }),
-          indentUnit.of('  '),
-          keymap.of([...defaultKeymap, ...historyKeymap, ...foldKeymap, indentWithTab]),
-          EditorView.updateListener.of((u) => {
-            if (u.docChanged && !readOnly) onChangeRef.current?.(u.state.doc.toString());
-          }),
-        ],
-      }),
-      parent: host,
+  const theme = usePrefs((s) => s.prefs.theme);
+  const fontSize = usePrefs((s) => s.prefs.fontSize);
+  const language = monacoLanguageOf(type, dataId);
+
+  const handleMount = useCallback<OnMount>((ed, monaco) => {
+    editorRef.current = ed;
+    // 覆盖浏览器默认保存对话框，走应用保存流程
+    ed.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => {
+      onSaveRef.current?.();
     });
-    viewRef.current = view;
-    return () => {
-      view.destroy();
-      viewRef.current = null;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // 外部 value 变化（切换配置 / 加载详情）→ 整篇替换；自身输入回写不触发（doc 已相等）
-  useEffect(() => {
-    const view = viewRef.current;
-    if (!view) return;
-    const doc = view.state.doc.toString();
-    if (doc !== value) {
-      view.dispatch({ changes: { from: 0, to: doc.length, insert: value } });
-    }
-  }, [value]);
-
-  // 类型 / dataId / 主题变化 → 语言高亮热切换（YAML 专属配色随主题换肤）
-  useEffect(() => {
-    viewRef.current?.dispatch({ effects: langComp.current.reconfigure(langExtensionOf(type, dataId) ?? []) });
-  }, [type, dataId, theme]);
-
-  // 主题（深/浅）切换 → 编辑器底色 + 通用语法高亮热替换（修复浅色主题下编辑器仍为黑底的问题）
-  useEffect(() => {
-    viewRef.current?.dispatch({ effects: themeComp.current.reconfigure(editorTheme(theme)) });
-  }, [theme]);
-
-  return <div ref={hostRef} className="min-h-0 flex-1 overflow-hidden" />;
+  return (
+    <div className="min-h-0 flex-1 overflow-hidden">
+      <Editor
+        height="100%"
+        language={language}
+        theme={monacoThemeOf(theme)}
+        value={value}
+        loading={<div className="flex h-full items-center justify-center text-[12px] text-muted-foreground">加载编辑器…</div>}
+        onMount={handleMount}
+        onChange={(v) => {
+          if (!readOnly) onChangeRef.current?.(v ?? '');
+        }}
+        options={{
+          readOnly: !!readOnly,
+          domReadOnly: !!readOnly,
+          automaticLayout: true,
+          fontSize,
+          fontFamily: "'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace",
+          lineHeight: Math.round(fontSize * 1.65),
+          tabSize: 2,
+          insertSpaces: true,
+          detectIndentation: false,
+          minimap: { enabled: true, renderCharacters: false, maxColumn: 80 },
+          lineNumbers: 'on',
+          lineNumbersMinChars: 3,
+          glyphMargin: false,
+          folding: true,
+          showFoldingControls: 'mouseover',
+          // 关闭当前行高亮：之前「all」会把高亮铺满整行含行号区，
+          // 一旦主题色解析失败就会出现刺眼色块（曾表现为整行红底）。
+          renderLineHighlight: 'none',
+          // 关闭语言服务校验装饰（红/黄波浪线与行侧标记），配置语法问题
+          // 仍由顶部「校验」按钮给出明确提示，避免在只读查看时误判为错误。
+          renderValidationDecorations: 'off',
+          renderWhitespace: 'selection',
+          scrollBeyondLastLine: false,
+          smoothScrolling: true,
+          cursorBlinking: 'smooth',
+          bracketPairColorization: { enabled: true },
+          guides: { indentation: true, bracketPairs: false },
+          padding: { top: 8, bottom: 8 },
+          scrollbar: {
+            verticalScrollbarSize: 10,
+            horizontalScrollbarSize: 10,
+            useShadows: false,
+          },
+          overviewRulerBorder: false,
+          wordWrap: 'off',
+          contextmenu: true,
+          fixedOverflowWidgets: true,
+        }}
+      />
+    </div>
+  );
 }

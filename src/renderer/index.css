@@ -1,4 +1,4 @@
-/* 字体：UI 用 Inter，代码用 JetBrains Mono（离线打包，跟随主题统一换肤） */
+/* 字体：全局 JetBrains Mono（离线打包，跟随主题统一换肤） */
 @import '@fontsource/inter/400.css';
 @import '@fontsource/inter/500.css';
 @import '@fontsource/inter/600.css';
@@ -52,8 +52,10 @@
   --c-shadow: 0 1px 2px rgb(0 0 0 / .35), 0 8px 24px rgb(0 0 0 / .35);
   /* 数据库区基准字号（设置「字体大小」+ 10% 放大），由 applyUiTheme 写入 */
   --pref-fs: 14px;
-  /* 统一字体（UI 用 Inter，代码用 JetBrains Mono，均为当前主流字体） */
-  --font-ui: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif;
+  /* 全局统一字体：JetBrains Mono（终端同款，字形饱满、英文等宽清晰）。
+     JetBrains Mono 不含中文字形，中文自动回退到 PingFang SC / 微软雅黑，
+     形成「中文圆润 + 英文等宽」的混排效果（与终端观感一致）。 */
+  --font-ui: 'JetBrains Mono', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif;
   --font-mono: 'JetBrains Mono', 'SF Mono', Menlo, Consolas, monospace;
 }
 
@@ -126,7 +128,7 @@ body {
   font-family: var(--font-ui);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
-  font-feature-settings: 'cv11', 'ss01'; /* Inter 更易读的数字/标点 */
+  font-feature-settings: 'calt' 1, 'liga' 1; /* JetBrains Mono 连字（=> != 等连成一体） */
   overflow: hidden; /* 桌面应用不出现整页滚动 */
 }
 
@@ -228,11 +230,12 @@ textarea,
 .tree-row:hover {
   background: hsl(var(--secondary));
 }
-/* 选中态：主色淡底 + 主色文字，明确但不抢眼 */
+/* 选中态：主色淡底 + 主色文字 + 左侧主色强调条，明确但不抢眼 */
 .tree-row.active,
 .tree-row[aria-selected='true'] {
-  background: hsl(var(--primary) / 0.1);
+  background: hsl(var(--primary) / 0.12);
   color: hsl(var(--primary));
+  box-shadow: inset 2px 0 0 0 hsl(var(--primary));
 }
 .tree-row.active:hover,
 .tree-row[aria-selected='true']:hover {
@@ -293,6 +296,18 @@ textarea,
   color: rgb(var(--c-fg));
   box-shadow:
     inset 0 0 0 1px rgb(var(--c-line2)),
+    0 1px 3px rgb(0 0 0 / 0.14);
+}
+
+/* 数据库标签激活态外边框：按连接环境着色（对齐「编辑连接」对话框的环境按钮选中色） */
+.tab-chip-env-prod {
+  box-shadow:
+    inset 0 0 0 1px hsl(var(--destructive)),
+    0 1px 3px rgb(0 0 0 / 0.14);
+}
+.tab-chip-env-other {
+  box-shadow:
+    inset 0 0 0 1px hsl(var(--primary)),
     0 1px 3px rgb(0 0 0 / 0.14);
 }
 
@@ -587,6 +602,12 @@ textarea,
 [data-glass='1'] .tab-chip-active {
   background: var(--glass-fill);
   box-shadow: inset 0 0 0 1px var(--glass-line-2), inset 0 1px 0 var(--glass-hi), 0 1px 3px rgb(0 0 0 / 0.25);
+}
+[data-glass='1'] .tab-chip-active.tab-chip-env-prod {
+  box-shadow: inset 0 0 0 1px hsl(var(--destructive)), inset 0 1px 0 var(--glass-hi), 0 1px 3px rgb(0 0 0 / 0.25);
+}
+[data-glass='1'] .tab-chip-active.tab-chip-env-other {
+  box-shadow: inset 0 0 0 1px hsl(var(--primary)), inset 0 1px 0 var(--glass-hi), 0 1px 3px rgb(0 0 0 / 0.25);
 }
 
 [data-glass='1'] .cnt-pill {

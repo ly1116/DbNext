@@ -9,7 +9,7 @@ import type { NacosConfigItem } from '@shared/types';
  * 配置详情 / 编辑面板（Nacos 配置页右栏）。
  *
  * 展示：空态提示 | 详情头（dataId + 命名空间/GROUP + 已发布徽标）+ 高级配置折叠区 +
- * 格式 chips + 操作行（复制 · 导出 · 历史 · 另存为 | 校验 · 保存 · 删除）+ CodeMirror 编辑器。
+ * 格式 chips + 操作行（复制 · 导出 · 历史 · 另存为 | 校验 · 保存 · 删除）+ Monaco 编辑器（VSCode 同款）。
  *
  * 本组件为纯展示 + 回调：编辑缓冲（edDataId/edGroup/edType/edContent/edDirty）由父组件持有，
  * 这里只负责渲染与把用户操作回抛，方便后续把保存 / 校验 / 导入导出等动作独立复用。
@@ -246,7 +246,7 @@ export function NacosConfigDetailPane({
                   </div>
                 )}
 
-                {/* 编辑器：CodeMirror 6（行号 + 折叠箭头 + 按格式自动语法高亮） */}
+                {/* 编辑器：Monaco（VSCode 同款，行号 / 折叠 / Minimap / 按格式高亮 / Ctrl+S 保存） */}
                 <div className="flex min-h-0 flex-1 overflow-hidden">
                   {detailLoading ? (
                     <div className="flex-1 p-4">
@@ -261,6 +261,7 @@ export function NacosConfigDetailPane({
                         setEdContent(v);
                         setEdDirty(true);
                       }}
+                      onSave={onPublish}
                     />
                   )}
                 </div>

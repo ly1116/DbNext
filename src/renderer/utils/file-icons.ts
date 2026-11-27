@@ -107,7 +107,7 @@ export function iconColorClass(kind: FileIconKind): string {
   switch (kind) {
     case 'dir':
     case 'dir-open':
-      return 'text-warn';
+      return 'text-primary';
     case 'code':
       return 'text-accent';
     case 'config':

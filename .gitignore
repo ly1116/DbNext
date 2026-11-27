@@ -12,6 +12,9 @@ npm-debug.log*
 .DS_Store
 
 # 构建/诊断临时产物（tsc、build、restart、vite 临时配置文件等）
+*.tsbuildinfo
+vite.config.js
+vite.config.d.ts
 tsc-*.txt
 build-*.txt
 mtimes.txt

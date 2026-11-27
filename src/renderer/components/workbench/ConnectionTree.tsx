@@ -7,6 +7,7 @@ import { folderScope } from '@shared/types';
 import { StatusDot } from '@renderer/components/common/States';
 import { ContextMenu, type MenuItem } from '@renderer/components/common/ContextMenu';
 import { Icon } from '@renderer/components/common/icons';
+import { TreeConnIcon } from '@renderer/components/common/KindIcon';
 
 /**
  * 左侧连接树（真实实现）。
@@ -288,7 +289,7 @@ export function ConnectionTree({ width = 252 }: { width?: number }) {
       {creating && (
         <div className="shrink-0 border-b border-border px-2 py-2">
           <div className="flex h-6 items-center gap-1.5 rounded border border-primary bg-background px-2">
-            <FolderIcon className="shrink-0 text-warning" />
+            <FolderIcon className="shrink-0 text-primary" />
             <input
               autoFocus
               value={newName}
@@ -340,7 +341,7 @@ export function ConnectionTree({ width = 252 }: { width?: number }) {
               {renamingThis ? (
                 /* 重命名内联输入 */
                 <div className="flex items-center gap-1.5 px-2 py-1">
-                  <FolderIcon className="shrink-0 text-warning" />
+                  <FolderIcon className="shrink-0 text-primary" />
                   <input
                     autoFocus
                     value={renaming.name}
@@ -382,7 +383,7 @@ export function ConnectionTree({ width = 252 }: { width?: number }) {
                   title="拖动连接到此可归入文件夹；右键：重命名 / 删除"
                 >
                   <Chevron open={!collapsed[f.id]} />
-                  <FolderIcon className="shrink-0 text-warning" />
+                  <FolderIcon className="shrink-0 text-primary" open={!collapsed[f.id]} />
                   <span className="truncate font-medium text-foreground">{f.name}</span>
                   <span className="cnt-pill">{items.length}</span>
                 </button>
@@ -529,9 +530,9 @@ function Chevron({ open }: { open: boolean }) {
     <Icon name="caretRight" className={`chev h-3 w-3 text-muted-foreground ${open ? 'open' : ''}`}  />
   );
 }
-function FolderIcon({ className }: { className?: string }) {
+function FolderIcon({ className, open }: { className?: string; open?: boolean }) {
   return (
-    <Icon name="folder" className={`h-3.5 w-3.5 ${className ?? ''}`} strokeWidth={1.7} />
+    <Icon name={open ? 'folderOpen' : 'folder'} className={`h-3.5 w-3.5 ${className ?? ''}`} strokeWidth={1.7} />
   );
 }
 function EnvIcon({ env }: { env: EnvironmentTag }) {
@@ -540,13 +541,9 @@ function EnvIcon({ env }: { env: EnvironmentTag }) {
     <Icon name="folder" className={`h-3.5 w-3.5 shrink-0 ${color}`} strokeWidth={1.7} />
   );
 }
+/** 连接图标：与数据库树/Nacos 树共用统一单色线性风格，避免各树风格不一 */
 function KindIcon({ kind }: { kind: ConnectionSummary['kind'] }) {
-  if (kind === 'ssh' || kind === 'bastion') {
-    return (
-      <Icon name="terminal" className="h-3.5 w-3.5 shrink-0 text-success" strokeWidth={1.7} />
-    );
-  }
-  return <div className="h-3.5 w-3.5 shrink-0 rounded-sm bg-warn text-center text-[8px] font-bold leading-[14px] text-black">M</div>;
+  return <TreeConnIcon kind={kind} />;
 }
 function RefreshIcon() {
   return (

@@ -1,3 +1,5 @@
+import type { AiMessage } from '@shared/types';
+
 /**
  * 偏好与主题类型（单一职责：通用偏好与配色方案枚举）。
  *
@@ -20,7 +22,7 @@ export interface GeneralPrefs {
   confirmOnStartup: boolean;
   /** 默认 SFTP 根目录（SSH/SFTP 会话初始路径） */
   defaultSftpDir: string;
-  /** 默认命令目录（终端启动时 cd 到） */
+  /** 默认命令目录（终端启动时 cd 到） */ 
   defaultCmdDir: string;
   /** 终端字体大小（px） */
   fontSize: number;
@@ -46,6 +48,8 @@ export interface GeneralPrefs {
   cursorStyle: 'block' | 'bar' | 'underline';
   /** 终端光标闪烁 */
   cursorBlink: boolean;
+  /** 终端智能高亮：自动给纯文本里的 IP/数值/标签/路径上色（不影响远端已有颜色） */
+  terminalSmartHighlight: boolean;
   /** 选中即复制 */
   copyOnSelect: boolean;
   /** 右键直接粘贴（关闭 = 弹出复制/粘贴菜单） */
@@ -68,6 +72,8 @@ export interface GeneralPrefs {
   closeToTray: boolean;
   /** 界面整体缩放（0.9~1.5，1 = 100%） */
   zoomFactor: number;
+  /** AI 对话历史：按会话 key（连接 id 或 __general__ / __task__）分桶持久化，跨重启保留；切换连接时按 key 分别加载 */
+  aiChatHistory: Record<string, AiMessage[]>;
 }
 
 /** 通用偏好默认值 */
@@ -88,6 +94,7 @@ export const DEFAULT_PREFS: GeneralPrefs = {
   terminalScrollback: 5000,
   cursorStyle: 'block',
   cursorBlink: true,
+  terminalSmartHighlight: true,
   copyOnSelect: false,
   rightClickPaste: false,
   autoReconnect: false,
@@ -99,4 +106,5 @@ export const DEFAULT_PREFS: GeneralPrefs = {
   sshDefaultPrivateKey: '',
   closeToTray: false,
   zoomFactor: 1,
+  aiChatHistory: {},
 };

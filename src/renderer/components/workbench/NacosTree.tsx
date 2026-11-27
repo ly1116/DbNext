@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '@renderer/api';
-import { KindIcon } from '@renderer/components/common/KindIcon';
+import { TreeConnIcon } from '@renderer/components/common/KindIcon';
 import { ContextMenu, type MenuItem } from '@renderer/components/common/ContextMenu';
 import { StatusDot } from '@renderer/components/common/States';
 import { Icon } from '@renderer/components/common/icons';
@@ -237,7 +237,7 @@ export function NacosTree({ width = 252 }: { width?: number }) {
             <span className="h-4 w-4 shrink-0" />
           )}
           <StatusDot status={c.status} />
-          <KindIcon kind="nacos" className="h-3.5 w-3.5 shrink-0" />
+          <TreeConnIcon kind="nacos" />
           <span className="min-w-0 flex-1 truncate text-foreground">{c.name}</span>
           <span className="shrink-0 text-[10px] text-muted-foreground">{c.environment === 'prod' ? '生产' : c.environment === 'staging' ? '预发' : '开发'}</span>
         </div>
@@ -343,7 +343,7 @@ export function NacosTree({ width = 252 }: { width?: number }) {
       {creating && (
         <div className="shrink-0 border-b border-border px-2 py-2">
           <div className="flex h-6 items-center gap-1.5 rounded border border-primary bg-background px-2">
-            <Icon name="folder" className="h-3.5 w-3.5 shrink-0 text-warning" strokeWidth={1.7} />
+            <Icon name="folder" className="h-3.5 w-3.5 shrink-0 text-primary" strokeWidth={1.7} />
             <input
               autoFocus
               value={newName}
@@ -399,7 +399,7 @@ export function NacosTree({ width = 252 }: { width?: number }) {
                     {renamingThis ? (
                       /* 重命名内联输入 */
                       <div className="flex items-center gap-1.5 px-2 py-1">
-                        <Icon name="folder" className="h-3.5 w-3.5 shrink-0 text-warning" strokeWidth={1.7} />
+                        <Icon name="folder" className="h-3.5 w-3.5 shrink-0 text-primary" strokeWidth={1.7} />
                         <input
                           autoFocus
                           value={renaming.name}
@@ -443,7 +443,7 @@ export function NacosTree({ width = 252 }: { width?: number }) {
                           className="h-3 w-3 shrink-0 text-muted-foreground transition-transform"
                           style={{ transform: collapsedF[f.id] ? 'rotate(-90deg)' : undefined }}
                         />
-                        <Icon name="folder" className="h-3.5 w-3.5 shrink-0 text-warning" strokeWidth={1.7} />
+                        <Icon name={collapsedF[f.id] ? 'folder' : 'folderOpen'} className="h-3.5 w-3.5 shrink-0 text-primary" strokeWidth={1.7} />
                         <span className="truncate font-medium text-foreground">{f.name}</span>
                         {items.length > 0 && <span className="cnt-pill">{items.length}</span>}
                       </button>

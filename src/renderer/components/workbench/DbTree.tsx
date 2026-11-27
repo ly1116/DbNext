@@ -3,12 +3,14 @@ import { api } from '@renderer/api';
 import { useAppStore } from '@renderer/store/appStore';
 import { useConnections } from '@renderer/store/connectionStore';
 import { useScriptStore } from '@renderer/store/scriptStore';
-import type { ConnectionFolder, ConnectionSummary, DbCreateOptions, DbCreateSpec } from '@shared/types';
+import type { ConnectionFolder, ConnectionSummary } from '@shared/types';
 import { folderScope } from '@shared/types';
 import { StatusDot } from '@renderer/components/common/States';
-import { KindIcon } from '@renderer/components/common/KindIcon';
+import { TreeConnIcon } from '@renderer/components/common/KindIcon';
 import { ContextMenu, type MenuItem } from '@renderer/components/common/ContextMenu';
 import { Icon } from '@renderer/components/common/icons';
+import { ConnectionInfoCard } from './ConnectionInfoCard';
+import { DbCreateDialog, CreateSequenceDialog } from './DbTreeDialogs';
 
 /**
  * 工作台左侧栏「数据库」树（Navicat 风格，嵌入工作台而非独立屏）。
@@ -636,7 +638,7 @@ export function DbTree({ width = 252 }: { width?: number }) {
       {creating && (
         <div className="shrink-0 border-b border-border px-2 py-2">
           <div className="flex h-6 items-center gap-1.5 rounded border border-primary bg-background px-2">
-            <FolderIcon className="shrink-0 text-warning" />
+            <FolderIcon className="shrink-0 text-primary" />
             <input
               autoFocus
               value={newName}
@@ -678,55 +680,54 @@ export function DbTree({ width = 252 }: { width?: number }) {
           const dbs = dbsByConn[c.id];
           return (
             <div>
-              <button
-                onClick={() => {
-                  select(c.id);
-                  // 选中连接节点：更新查询上下文（Redis 无库表查询语义，清空）
-                  setTreeQueryCtx(c.kind === 'redis' ? null : { connId: c.id });
-                  // 已连接：单击即展开/折叠库列表（Navicat 习惯）；
-                  // 未连接：单击直接发起连接并展开层级（比双击更直观）
-                  if (c.status === 'connected') {
-                    if (c.kind === 'redis') {
-                      // Redis：单击切换展开/折叠 db0-db15（展开时顺带刷新各库 key 数量）
-                      setOpenConns((s) => {
-                        const n = new Set(s);
-                        if (n.has(c.id)) n.delete(c.id);
-                        else n.add(c.id);
-                        return n;
-                      });
-                      if (!open) void loadRedisCounts(c.id);
-                    } else {
-                      void toggleConn(c.id);
+              <ConnectionInfoCard conn={c}>
+                <button
+                  onClick={() => {
+                    select(c.id);
+                    // 选中连接节点：更新查询上下文（Redis 无库表查询语义，清空）
+                    setTreeQueryCtx(c.kind === 'redis' ? null : { connId: c.id });
+                    // 已连接：单击即展开/折叠库列表（Navicat 习惯）；
+                    // 未连接：单击直接发起连接并展开层级（比双击更直观）
+                    if (c.status === 'connected') {
+                      if (c.kind === 'redis') {
+                        // Redis：单击切换展开/折叠 db0-db15（展开时顺带刷新各库 key 数量）
+                        setOpenConns((s) => {
+                          const n = new Set(s);
+                          if (n.has(c.id)) n.delete(c.id);
+                          else n.add(c.id);
+                          return n;
+                        });
+                        if (!open) void loadRedisCounts(c.id);
+                      } else {
+                        void toggleConn(c.id);
+                      }
+                    } else if (c.status !== 'connecting') {
+                      void activate(c);
                     }
-                  } else if (c.status !== 'connecting') {
-                    void activate(c);
-                  }
-                }}
-                onDoubleClick={() => void activate(c)}
-                onContextMenu={(e) => {
-                  e.preventDefault();
-                  setConnMenu({ conn: c, x: e.clientX, y: e.clientY });
-                }}
-                draggable
-                onDragStart={(e) => {
-                  e.dataTransfer.setData('text/dataroost-conn', c.id);
-                  e.dataTransfer.effectAllowed = 'move';
-                  setDragConn(c.id);
-                }}
-                onDragEnd={() => setDragConn(null)}
-                className={`tree-row flex w-full items-center gap-1.5 px-2 py-[3px] text-left ${selectedId === c.id ? 'active' : ''}`}
-                title={c.status === 'connected' ? '单击展开/折叠 db 列表；右键更多操作' : '单击连接并展开 db 列表；右键更多操作'}
-              >
-                <Chevron open={open} />
-                <ConnIcon kind={c.kind} />
-                <span className="truncate font-medium text-foreground">{c.name}</span>
-                <span className="ml-auto flex shrink-0 items-center gap-1.5 pl-1">
-                  <StatusDot status={c.status} />
-                  <span className="text-[9px] text-muted-foreground" title={`${c.kind} · ${c.host}:${c.port}`}>
-                    {c.host}:${c.port}
+                  }}
+                  onDoubleClick={() => void activate(c)}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    setConnMenu({ conn: c, x: e.clientX, y: e.clientY });
+                  }}
+                  draggable
+                  onDragStart={(e) => {
+                    e.dataTransfer.setData('text/dataroost-conn', c.id);
+                    e.dataTransfer.effectAllowed = 'move';
+                    setDragConn(c.id);
+                  }}
+                  onDragEnd={() => setDragConn(null)}
+                  className={`tree-row flex w-full items-center gap-1.5 px-2 py-[3px] text-left ${selectedId === c.id ? 'active' : ''}`}
+                  title={c.status === 'connected' ? '单击展开/折叠 db 列表；右键更多操作' : '单击连接并展开 db 列表；右键更多操作'}
+                >
+                  <Chevron open={open} />
+                  <ConnIcon kind={c.kind} />
+                  <span className="truncate font-medium text-foreground">{c.name}</span>
+                  <span className="ml-auto flex shrink-0 items-center gap-1.5 pl-1">
+                    <StatusDot status={c.status} />
                   </span>
-                </span>
-              </button>
+                </button>
+              </ConnectionInfoCard>
 
               {c.status === 'connecting' && (
                 <div className="py-0.5 pl-[2.25rem] text-[length:calc(var(--pref-fs)*0.714)] text-muted-foreground">连接中…</div>
@@ -939,7 +940,7 @@ export function DbTree({ width = 252 }: { width?: number }) {
                           className={`tree-row flex w-full items-center gap-1 py-[3px] pl-[1.5rem] pr-2 text-left`}
                         >
                           <Chevron open={openDbFolder.has(c.id)} />
-                          <FolderIcon className="shrink-0 text-warning" />
+                          <FolderIcon className="shrink-0 text-primary" open={openDbFolder.has(c.id)} />
                           <span className="truncate text-foreground">数据库</span>
                           {dbs && <span className="cnt-pill">{dbs.length}</span>}
                         </button>
@@ -974,7 +975,7 @@ export function DbTree({ width = 252 }: { width?: number }) {
                           title="SQL 脚本：查询页 Ctrl+S 保存；双击脚本打开执行；右键打开脚本目录"
                         >
                           <Chevron open={scOpen} />
-                          <FolderIcon className="shrink-0 text-warning" />
+                          <FolderIcon className="shrink-0 text-primary" open={scOpen} />
                           <span className="truncate text-foreground">脚本</span>
                           {list.length > 0 && <span className="cnt-pill">{list.length}</span>}
                         </button>
@@ -1021,7 +1022,7 @@ export function DbTree({ width = 252 }: { width?: number }) {
                     {renamingThis ? (
                       /* 重命名内联输入 */
                       <div className="flex items-center gap-1.5 px-2 py-1">
-                        <FolderIcon className="shrink-0 text-warning" />
+                        <FolderIcon className="shrink-0 text-primary" />
                         <input
                           autoFocus
                           value={renaming.name}
@@ -1061,7 +1062,7 @@ export function DbTree({ width = 252 }: { width?: number }) {
                         title="拖动数据库连接到此可归入文件夹；右键：重命名 / 删除"
                       >
                         <Chevron open={!collapsedF[f.id]} />
-                        <FolderIcon className="shrink-0 text-warning" />
+                        <FolderIcon className="shrink-0 text-primary" open={!collapsedF[f.id]} />
                         <span className="truncate font-medium text-foreground">{f.name}</span>
                         {items.length > 0 && <span className="cnt-pill">{items.length}</span>}
                       </button>
@@ -1198,246 +1199,14 @@ function DocIcon() {
   );
 }
 
-/**
- * 方言化「新建数据库」对话框（Navicat 风格）：
- * - MySQL：字符集 + 排序规则；
- * - PostgreSQL：属主 / 编码 / LC_COLLATE / LC_CTYPE / 模板 / 表空间 / 连接数上限；
- * - Oracle / Redis 暂不支持（菜单中不会触发本对话框）。
- */
-function DbCreateDialog({
-  connId,
-  kind,
-  onClose,
-  onCreated,
-}: {
-  connId: string;
-  kind: 'mysql' | 'postgres' | 'oracle';
-  onClose: () => void;
-  onCreated: () => void;
-}) {
-  const [name, setName] = useState('');
-  const [opts, setOpts] = useState<DbCreateOptions | null>(null);
-  const [loadingOpts, setLoadingOpts] = useState(true);
-  // —— 公共 ——
-  const [charset, setCharset] = useState('utf8mb4');
-  const [collation, setCollation] = useState('');
-  const [owner, setOwner] = useState('');
-  const [encoding, setEncoding] = useState('UTF8');
-  const [lcCollate, setLcCollate] = useState('');
-  const [lcCtype, setLcCtype] = useState('');
-  const [template, setTemplate] = useState('template1');
-  const [tablespace, setTablespace] = useState('');
-  const [connLimit, setConnLimit] = useState(-1);
-  const [err, setErr] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
-
-  useEffect(() => {
-    let alive = true;
-    setLoadingOpts(true);
-    api
-      .dbCreateOptions(connId)
-      .then((o) => {
-        if (!alive) return;
-        setOpts(o);
-        if (o.kind === 'mysql') {
-          const cs = o.charsets?.includes('utf8mb4') ? 'utf8mb4' : (o.charsets?.[0] ?? '');
-          setCharset(cs);
-        }
-        setLoadingOpts(false);
-      })
-      .catch(() => alive && setLoadingOpts(false));
-    return () => {
-      alive = false;
-    };
-  }, [connId]);
-
-  const nameOk = /^[a-zA-Z_][a-zA-Z0-9_]*$/.test(name.trim());
-  const collationsForCharset = kind === 'mysql' ? (opts?.collations ?? []).filter((c) => c.charset === charset) : [];
-
-  const submit = async () => {
-    if (!nameOk || !name.trim()) {
-      setErr('请填写合法的数据库名（字母/数字/下划线，以字母或下划线开头）');
-      return;
-    }
-    setSubmitting(true);
-    setErr(null);
-    const spec: DbCreateSpec = { name: name.trim() };
-    if (kind === 'mysql') {
-      if (charset) spec.charset = charset;
-      if (collation) spec.collation = collation;
-    } else if (isOra) {
-      if (tablespace) spec.tablespace = tablespace;
-    } else {
-      if (owner) spec.owner = owner;
-      if (encoding) spec.encoding = encoding;
-      if (lcCollate) spec.lcCollate = lcCollate;
-      if (lcCtype) spec.lcCtype = lcCtype;
-      if (template) spec.template = template;
-      if (tablespace) spec.tablespace = tablespace;
-      if (connLimit != null && Number.isFinite(connLimit)) spec.connectionLimit = connLimit;
-    }
-    try {
-      await api.createDatabase(connId, spec);
-      onCreated();
-    } catch (e) {
-      setErr((e as Error).message);
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const isPg = kind === 'postgres';
-  const isOra = kind === 'oracle';
-  const fieldCls = 'w-full rounded-sm border border-border bg-background px-1.5 py-1 text-[length:calc(var(--pref-fs)*0.786)] text-foreground outline-none focus:border-primary';
-  const labelCls = 'text-[length:calc(var(--pref-fs)*0.786)] text-muted-foreground';
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onMouseDown={onClose}>
-      <div className="w-[420px] rounded-lg border border-border bg-muted p-4 shadow-xl" onMouseDown={(e) => e.stopPropagation()}>
-        <div className="mb-3 flex items-center gap-2 text-[length:calc(var(--pref-fs)*0.857)] font-semibold text-foreground">
-          <DbIcon />
-          新建数据库
-          <span className="ml-1 rounded bg-secondary px-1.5 py-0.5 text-[length:calc(var(--pref-fs)*0.714)] font-normal text-muted-foreground">{isPg ? 'PostgreSQL' : isOra ? 'Oracle' : 'MySQL'}</span>
-        </div>
-
-        {loadingOpts && <div className="mb-3 text-[length:calc(var(--pref-fs)*0.714)] text-muted-foreground">加载服务器选项…</div>}
-
-        <div className="grid grid-cols-[88px_1fr] items-center gap-x-2 gap-y-2.5">
-          <span className={labelCls}>数据库名</span>
-          <input
-            autoFocus
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && void submit()}
-            placeholder="db_name"
-            className={fieldCls}
-          />
-
-          {isPg ? (
-            <>
-              <span className={labelCls}>属主</span>
-              <select value={owner} onChange={(e) => setOwner(e.target.value)} className={fieldCls}>
-                <option value="">（默认当前角色）</option>
-                {(opts?.owners ?? []).map((o) => (
-                  <option key={o} value={o}>{o}</option>
-                ))}
-              </select>
-
-              <span className={labelCls}>编码</span>
-              <select value={encoding} onChange={(e) => setEncoding(e.target.value)} className={fieldCls}>
-                {(opts?.encodings ?? ['UTF8']).map((o) => (
-                  <option key={o} value={o}>{o}</option>
-                ))}
-              </select>
-
-              <span className={labelCls}>排序规则 (C)</span>
-              <select value={lcCollate} onChange={(e) => setLcCollate(e.target.value)} className={fieldCls}>
-                <option value="">（服务器默认）</option>
-                {(opts?.pgCollations ?? []).map((o) => (
-                  <option key={o} value={o}>{o}</option>
-                ))}
-              </select>
-
-              <span className={labelCls}>字符类型 (C)</span>
-              <select value={lcCtype} onChange={(e) => setLcCtype(e.target.value)} className={fieldCls}>
-                <option value="">（服务器默认）</option>
-                {(opts?.pgCollations ?? []).map((o) => (
-                  <option key={o} value={o}>{o}</option>
-                ))}
-              </select>
-
-              <span className={labelCls}>模板</span>
-              <select value={template} onChange={(e) => setTemplate(e.target.value)} className={fieldCls}>
-                {(opts?.templates ?? ['template1']).map((o) => (
-                  <option key={o} value={o}>{o}</option>
-                ))}
-              </select>
-
-              <span className={labelCls}>表空间</span>
-              <select value={tablespace} onChange={(e) => setTablespace(e.target.value)} className={fieldCls}>
-                <option value="">（默认 pg_default）</option>
-                {(opts?.tablespaces ?? []).map((o) => (
-                  <option key={o} value={o}>{o}</option>
-                ))}
-              </select>
-
-              <span className={labelCls}>连接数上限</span>
-              <input
-                type="number"
-                value={connLimit}
-                min={-1}
-                onChange={(e) => setConnLimit(Number(e.target.value))}
-                className={fieldCls}
-                title="-1 表示不限"
-              />
-            </>
-          ) : isOra ? (
-            <>
-              <span className={labelCls}>表空间</span>
-              <select value={tablespace} onChange={(e) => setTablespace(e.target.value)} className={fieldCls}>
-                <option value="">（默认 USERS）</option>
-                {(opts?.tablespaces ?? []).map((o) => (
-                  <option key={o} value={o}>{o}</option>
-                ))}
-              </select>
-            </>
-          ) : (
-            <>
-              <span className={labelCls}>字符集</span>
-              <select
-                value={charset}
-                onChange={(e) => {
-                  setCharset(e.target.value);
-                  setCollation('');
-                }}
-                className={fieldCls}
-              >
-                {(opts?.charsets ?? ['utf8mb4']).map((c) => (
-                  <option key={c} value={c}>{c}</option>
-                ))}
-              </select>
-
-              <span className={labelCls}>排序规则</span>
-              <select value={collation} onChange={(e) => setCollation(e.target.value)} className={fieldCls}>
-                <option value="">（默认跟随字符集）</option>
-                {collationsForCharset.map((c) => (
-                  <option key={c.name} value={c.name}>{c.name}</option>
-                ))}
-              </select>
-            </>
-          )}
-        </div>
-
-        {!nameOk && name.trim() !== '' && (
-          <div className="mt-2 text-[length:calc(var(--pref-fs)*0.714)] text-destructive">数据库名仅允许字母、数字、下划线，且以字母或下划线开头</div>
-        )}
-        {err && <div className="mt-2 text-[length:calc(var(--pref-fs)*0.714)] text-destructive">创建失败：{err}</div>}
-
-        <div className="mt-4 flex justify-end gap-2">
-          <button onClick={onClose} className="h-7 rounded border border-border px-3 text-[length:calc(var(--pref-fs)*0.786)] text-muted-foreground">
-            取消
-          </button>
-          <button
-            disabled={!nameOk || submitting}
-            onClick={() => void submit()}
-            className="h-7 rounded bg-primary px-3 text-[length:calc(var(--pref-fs)*0.786)] text-white hover:opacity-90 disabled:opacity-40"
-          >
-            {submitting ? '创建中…' : '确定'}
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 function PlusIcon() {
   return (
     <Icon name="plus" className="h-3.5 w-3.5" strokeWidth={2.4} />
   );
 }
-function FolderIcon({ className }: { className?: string }) {
+function FolderIcon({ className, open }: { className?: string; open?: boolean }) {
   return (
-    <Icon name="folder" className={`h-3.5 w-3.5 ${className ?? ''}`} strokeWidth={1.7} />
+    <Icon name={open ? 'folderOpen' : 'folder'} className={`h-3.5 w-3.5 ${className ?? ''}`} strokeWidth={1.7} />
   );
 }
 function FolderPlusIcon() {
@@ -1453,7 +1222,7 @@ function RefreshIcon() {
 function DbIcon() {
   // 库：实心圆柱（数据库语义），比文件夹更贴合"库"
   return (
-    <Icon name="database-2" className="h-3.5 w-3.5 shrink-0 text-warning" strokeWidth={1.7} />
+    <Icon name="database-2" className="h-3.5 w-3.5 shrink-0 text-primary" strokeWidth={1.7} />
   );
 }
 /** 模式(schema)节点图标：六边形命名空间（与库的圆柱明显区分） */
@@ -1477,7 +1246,7 @@ function ObjIcon({ kind }: { kind: ObjTreeKind }) {
     case 'sequence':
       // 序列：递增箭头列表（不用横线，避免与"文本行"混淆）
       return (
-        <Icon name="list-2" className="h-3.5 w-3.5 shrink-0 text-warning" strokeWidth={1.7} />
+        <Icon name="list-2" className="h-3.5 w-3.5 shrink-0 text-primary" strokeWidth={1.7} />
       );
     case 'procedure':
       // 存储过程：齿轮 + 内部闪电（执行语义，区别于函数的斜体 f 与模式的六边形）
@@ -1511,7 +1280,7 @@ function MetaCatIcon({ meta }: { meta: string }) {
     case 'event_trigger':
       // 事件触发器：闪电
       return (
-        <Icon name="bolt" className={`${cls} text-warning`} strokeWidth={1.7} />
+        <Icon name="bolt" className={`${cls} text-primary`} strokeWidth={1.7} />
       );
     case 'extension':
       // 扩展：拼图块
@@ -1541,116 +1310,7 @@ function UsersIcon() {
     <Icon name="user" className="h-3.5 w-3.5 shrink-0 text-success" strokeWidth={1.7} />
   );
 }
-/** 连接类型图标：复用品牌 SVG（与新建连接宫格同源的 KindIcon）；bastion 归入 ssh 钥匙图标 */
+/** 连接类型图标：统一单色线性风格（与树内库/文件夹节点一致），状态由 StatusDot 表达 */
 export function ConnIcon({ kind }: { kind: ConnectionSummary['kind'] }) {
-  return <KindIcon kind={kind === 'bastion' ? 'ssh' : kind} className="h-3.5 w-3.5 shrink-0" />;
-}
-
-/** 「新建序列」对话框（PG/Oracle）：名称 + 初始值/步长/最小/最大/缓存/循环 → CREATE SEQUENCE */
-function CreateSequenceDialog({
-  connId,
-  db,
-  schema,
-  dialect,
-  onClose,
-  onCreated,
-}: {
-  connId: string;
-  db: string | undefined;
-  schema: string;
-  dialect: 'postgres' | 'oracle';
-  onClose: () => void;
-  onCreated: (name: string) => void;
-}) {
-  const [name, setName] = useState('');
-  const [start, setStart] = useState('1');
-  const [inc, setInc] = useState('1');
-  const [minv, setMinv] = useState('1');
-  const [maxv, setMaxv] = useState('9223372036854775807');
-  const [cache, setCache] = useState('1');
-  const [cycle, setCycle] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-  const nameOk = /^[a-zA-Z_][\w$]*$/.test(name.trim());
-  const numOk = (v: string) => /^\d+$/.test(v.trim());
-  const canSubmit = nameOk && [start, inc, minv, maxv, cache].every(numOk);
-
-  const submit = async () => {
-    if (!canSubmit || busy) return;
-    setBusy(true);
-    setErr(null);
-    const q = (s: string) => '"' + s.replace(/"/g, '""') + '"';
-    const fq = q(schema) + '.' + q(name.trim());
-    const sql =
-      'CREATE SEQUENCE ' + fq + '\n' +
-      '  START WITH ' + start.trim() + '\n' +
-      '  INCREMENT BY ' + inc.trim() + '\n' +
-      '  MINVALUE ' + minv.trim() + '\n' +
-      '  MAXVALUE ' + maxv.trim() + '\n' +
-      '  CACHE ' + cache.trim() + '\n' +
-      '  ' + (cycle ? 'CYCLE' : 'NO CYCLE');
-    try {
-      await api.runSql(connId, sql, dialect === 'postgres' ? db : undefined);
-      onCreated(name.trim());
-    } catch (e) {
-      setErr((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const inp =
-    'h-7 w-full rounded border border-border bg-background px-2 text-[length:calc(var(--pref-fs)*0.786)] text-foreground outline-none placeholder:text-muted-foreground focus:border-primary/60';
-  const field = (label: string, value: string, setter: (v: string) => void) => (
-    <>
-      <span className="text-muted-foreground">{label}</span>
-      <input value={value} onChange={(e) => setter(e.target.value)} className={inp} />
-    </>
-  );
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onMouseDown={onClose}>
-      <div className="w-[420px] rounded-lg border border-border bg-muted p-4 shadow-xl" onMouseDown={(e) => e.stopPropagation()}>
-        <div className="mb-1 flex items-center gap-2">
-          <span className="text-[length:calc(var(--pref-fs)*0.857)] font-semibold text-foreground">新建序列</span>
-          <span className="text-[length:calc(var(--pref-fs)*0.714)] text-muted-foreground">{dialect === 'postgres' ? schema + ' @ ' + (db ?? '') : schema}</span>
-        </div>
-        <div className="mb-3 text-[length:calc(var(--pref-fs)*0.714)] text-muted-foreground">生成 CREATE SEQUENCE 并在当前库执行</div>
-        <div className="grid grid-cols-[110px_1fr] items-center gap-x-2 gap-y-2 text-[length:calc(var(--pref-fs)*0.786)]">
-          <span className="text-muted-foreground">序列名</span>
-          <input
-            autoFocus
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && canSubmit && void submit()}
-            placeholder="sequence_name"
-            className={inp}
-          />
-          {field('初始值 START', start, setStart)}
-          {field('步长 INCREMENT', inc, setInc)}
-          {field('最小值 MIN', minv, setMinv)}
-          {field('最大值 MAX', maxv, setMaxv)}
-          {field('缓存 CACHE', cache, setCache)}
-          <span className="text-muted-foreground">循环</span>
-          <label className="flex items-center gap-1.5 text-foreground">
-            <input type="checkbox" checked={cycle} onChange={(e) => setCycle(e.target.checked)} />
-            达到 MAXVALUE 后回到初始值（CYCLE）
-          </label>
-        </div>
-        {err && <div className="mt-2 break-all text-[length:calc(var(--pref-fs)*0.714)] text-destructive">{err}</div>}
-        <div className="mt-4 flex justify-end gap-2">
-          <button onClick={onClose} className="rounded border border-border px-3 py-1 text-[length:calc(var(--pref-fs)*0.786)] text-muted-foreground">
-            取消
-          </button>
-          <button
-            onClick={() => void submit()}
-            disabled={!canSubmit || busy}
-            className="rounded bg-primary px-3 py-1 text-[length:calc(var(--pref-fs)*0.786)] text-white disabled:opacity-40 hover:bg-primary"
-          >
-            {busy ? '创建中…' : '创建'}
-          </button>
-        </div>
-      </div>
-    </div>
-  );
+  return <TreeConnIcon kind={kind} />;
 }

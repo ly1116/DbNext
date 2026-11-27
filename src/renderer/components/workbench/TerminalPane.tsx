@@ -1,10 +1,12 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Terminal } from 'xterm';
 import { FitAddon } from 'xterm-addon-fit';
+import { WebglAddon } from 'xterm-addon-webgl';
 import 'xterm/css/xterm.css';
 import { api } from '@renderer/api';
 import { usePrefs } from '@renderer/store/prefsStore';
 import { useConnections } from '@renderer/store/connectionStore';
+import { itemsFromLocalPaths, runUploadWithConflict } from '@renderer/components/workbench/pasteUpload';
 import { terminalTheme } from '@renderer/theme/terminal-themes';
 import { Empty } from '@renderer/components/common/States';
 import { Icon } from '@renderer/components/common/icons';
@@ -20,271 +22,7 @@ import { Icon } from '@renderer/components/common/icons';
  * （标题/粗体/表格/代码块着色）。远端 shell 本身零感知。
  */
 
-/** 从远端数据流中解析 OSC 7 序列（file://host/path），返回 path；无则返回 null */
-function parseOsc7(data: string): string | null {
-  const re = /\x1b\]7;file:\/\/[^/]*(\/[^\x07\x1b\\]*)/g;
-  let m: RegExpExecArray | null;
-  let last: string | null = null;
-  while ((m = re.exec(data)) !== null) last = m[1];
-  return last;
-}
-
-/** 剥离 ANSI 转义序列（OSC + CSI），得到纯文本供提示符解析：
- *  bash 每次打印提示符前会先发 \x1b[?2004h（bracketed paste），不剥离会破坏「行首」锚点 */
-function stripAnsi(s: string): string {
-  return s
-    .replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, '')
-    .replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '');
-}
-
-/** 绝对路径规范化：处理 . / .. / 重复斜杠；'..' 超出根时停在根 */
-function normAbs(p: string): string {
-  const out: string[] = [];
-  for (const seg of p.split('/')) {
-    if (!seg || seg === '.') continue;
-    if (seg === '..') out.pop();
-    else out.push(seg);
-  }
-  return '/' + out.join('/');
-}
-
-/** 按用户名推断家目录（root → /root，其余 → /home/<user>） */
-function homeOf(user: string): string {
-  return user === 'root' ? '/root' : `/home/${user}`;
-}
-
-/** 取路径最后一段（基名）；根路径返回空串 */
-function pathBase(p: string): string {
-  return p.split('/').filter(Boolean).pop() ?? '';
-}
-
-/** 从 OSC 0/2 窗口标题解析 cwd（部分发行版 PS1 会写 \x1b]0;user@host: \w\x07，含完整路径） */
-function parseTitleCwd(data: string): { user: string; raw: string } | null {
-  const re = /\x1b\][02];([A-Za-z_][\w.-]*)@[^\x07\x1b\\]*?:\s*([^\x07\x1b\\]*?)[ \t]*(?:\x07|\x1b\\)/g;
-  let m: RegExpExecArray | null;
-  let last: { user: string; raw: string } | null = null;
-  while ((m = re.exec(data)) !== null) last = { user: m[1], raw: m[2] };
-  return last;
-}
-
-/**
- * 从提示符行尾解析 cwd 线索（OSC 7 / 标题之外的纯本地兜底，不向远端注入任何命令）：
- * - CentOS/RHEL 风格：[root@host ~]# / [root@host opt]#（PS1=\W 时是「基名」）
- * - Ubuntu/Debian 风格：root@host:~# / user@host:~/dir$
- * 返回原始片段 raw（'~' / '~/x' / '/abs' / 'basename'），由调用方结合 cd 跟踪还原完整路径。
- * 只认缓冲区末尾的「裸提示符行」：命令回显行（提示符后跟命令文本）不会命中。
- */
-function parsePromptInfo(tail: string): { user: string; raw: string } | null {
-  let m = /(?:^|\r?\n)\[([A-Za-z_][\w.-]*)@[^\]\s]+\s+([^\]]+)\]\s*[#$][ \t]*$/.exec(tail);
-  if (!m) m = /(?:^|\r?\n)([A-Za-z_][\w.-]*)@[^\s:]+:([^\s#$]+)\s*[#$][ \t]*$/.exec(tail);
-  if (!m) return null;
-  const raw = (m[2] || '').trim();
-  if (!raw) return null;
-  return { user: m[1], raw };
-}
-
-/** 从输入行剥离常见提示符前缀（[user@host path]# 与 user@host:path#），取纯命令部分 */
-function stripPromptPrefix(line: string): string {
-  return line
-    .replace(/^\[[^\]]*\][#$]\s*/, '')
-    .replace(/^[A-Za-z_][\w.-]*@[^\s:]+:[^\s]*[#$]\s*/, '');
-}
-
-/**
- * 解析输入行是否为 cd 命令：返回参数字符串（'cd' 裸命令 → ''）；
- * 非 cd 命令返回 undefined；cd 但参数无法安全解析（多余参数等）返回 null。
- */
-function parseCdArg(line: string): string | null | undefined {
-  const cmd = stripPromptPrefix(line).trim();
-  const m = /^cd(?:\s+(.*))?$/.exec(cmd);
-  if (!m) return undefined;
-  const rest = (m[1] ?? '').trim();
-  if (!rest) return '';
-  const q = rest[0];
-  if (q === '"' || q === "'") {
-    const end = rest.indexOf(q, 1);
-    if (end > 0) {
-      const after = rest.slice(end + 1).trim();
-      return !after || /^[;&|]/.test(after) ? rest.slice(1, end) : null;
-    }
-    return null;
-  }
-  const toks = rest.split(/\s+/);
-  if (toks.length > 1 && !/^[;&|]/.test(toks[1])) return null; // 多参数 cd 会报错，不预测
-  return toks[0];
-}
-
-/** 由当前 cwd + cd 参数推目标绝对路径（推断不了返回 null；home 未知时 '~' 形态不预测） */
-function resolveCdTarget(cwd: string | undefined, arg: string, home: string | null): string | null {
-  if (arg === '-') return null; // OLDPWD 不可靠
-  if (arg === '' || arg === '~') return home;
-  if (arg.startsWith('~/')) return home ? normAbs(home + arg.slice(1)) : null;
-  if (arg.startsWith('~')) return null; // ~user 形态不猜
-  if (arg.startsWith('/')) return normAbs(arg);
-  if (!cwd) return null;
-  return normAbs(`${cwd}/${arg}`);
-}
-
-/** 从 xterm 缓冲读取当前输入行（向上合并软换行行；含提示符文本，@ai 提取时按记号定位无影响） */
-function readInputLine(term: Terminal): string {
-  try {
-    const buf = term.buffer.active;
-    let y = buf.cursorY;
-    const cur = buf.getLine(y);
-    if (!cur) return '';
-    let text = cur.translateToString(true);
-    while (y > 0) {
-      const prev = buf.getLine(y - 1);
-      if (!prev || !prev.isWrapped) break;
-      text = prev.translateToString(true) + text;
-      y--;
-    }
-    return text;
-  } catch {
-    return '';
-  }
-}
-
-/** 提取行内最后一个 @ai 记号之后的指令文本；无 @ai 或其后为空返回 null（不拦截）。
- *  记号边界要求后面是空白或行尾（`@ai(?![\w-])`），避免误匹配主机名/路径里的 `@ai-xxx` */
-function extractAiInstruction(line: string): string | null {
-  const re = /@ai(?![\w-])/gi;
-  let last: RegExpExecArray | null = null;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(line)) !== null) last = m;
-  if (!last) return null;
-  const after = line.slice(last.index + last[0].length).trim();
-  return after || null;
-}
-
-/**
- * Markdown → 终端纯文本（整段转换，只在回答结束后调用一次）。
- *
- * 刻意不做「逐块流式转换」：跨块拆开的标记（`**` 被切成 `*`+`*`）用逐块正则/状态机
- * 都无法可靠还原（实测逐字符/随机切块都会漏标记甚至吞字）。
- * 因此流式阶段原样输出增量（可能短暂看到 ** / ` 等符号），结束后整段转换定稿。
- */
-/**
- * Markdown → 终端富文本渲染（ANSI）。
- *
- * 终端虽是纯文本环境，但可用 ANSI 转义序列还原 Markdown 的视觉层次（类似 glow / mdcat）：
- * - 标题：加粗 + 青色（# 越多越亮）
- * - **粗体** / *斜体* / ~~删除线~~
- * - `行内代码`：灰底前景
- * - 代码块：整块保留原文，围栏用暗色横线替代
- * - 表格：保留对齐竖线，表头加粗
- * - 有序/无序列表、项目符号着色
- * - 引用块、暗色
- *
- * 整段转换，只在回答结束后调用一次（流式阶段原样输出，避免跨块标记错乱）。
- */
-function mdToAnsi(s: string): string {
-  const lines = s.replace(/\r\n/g, '\n').split('\n');
-  const out: string[] = [];
-  let inFence = false;
-
-  const inline = (t: string): string =>
-    t
-      // 行内代码（先处理，避免其内部的 * 被当作强调）
-      .replace(/`([^`\n]+)`/g, (_m, c: string) => `\x1b[90m\x1b[107m ${c} \x1b[0m`)
-      // 链接：显示文字 + 暗色 URL
-      .replace(/\[([^\]]*)\]\(([^)\s]+)\)/g, (_m, a: string, b: string) => `\x1b[36m${a}\x1b[0m \x1b[90m${b}\x1b[0m`)
-      // 粗斜体 / 粗体 / 斜体 / 删除线
-      .replace(/\*\*\*([^*]+)\*\*\*/g, (_m, c: string) => `\x1b[1m\x1b[3m${c}\x1b[0m`)
-      .replace(/\*\*([^*]+)\*\*/g, (_m, c: string) => `\x1b[1m${c}\x1b[0m`)
-      .replace(/(^|[\s(])\*([^*\n]+)\*(?=[\s).,，。：:；;]|$)/g, (_m, p: string, c: string) => `${p}\x1b[3m${c}\x1b[0m`)
-      .replace(/(^|[\s(])_([^_\n]+)_(?=[\s).,，。：:；;]|$)/g, (_m, p: string, c: string) => `${p}\x1b[3m${c}\x1b[0m`)
-      .replace(/~~([^~]+)~~/g, (_m, c: string) => `\x1b[2m${c}\x1b[0m`);
-
-  for (let idx = 0; idx < lines.length; idx++) {
-    const raw = lines[idx];
-
-    // —— 代码块围栏 ——
-    const fence = /^[ \t]*```([^\n]*)$/.exec(raw);
-    if (fence) {
-      // 开围栏：先空一行分隔；关围栏：留一个空行
-      if (!inFence) {
-        if (out.length && out[out.length - 1] !== '') out.push('');
-        inFence = true;
-      } else {
-        inFence = false;
-        out.push('');
-      }
-      continue;
-    }
-    if (inFence) {
-      out.push(`\x1b[93m${raw}\x1b[0m`); // 命令原文用黄色，醒目可复制
-      continue;
-    }
-
-    // —— 表格 ——
-    if (raw.includes('|') && /^[ \t]*\|?[^\n]*\|/.test(raw)) {
-      // 对齐分隔行不渲染
-      if (/^[ \t]*\|[ \t]*:?-{2,}:?[ \t]*(\|[ \t]*:?-{2,}:?[ \t]*)*\|?[ \t]*$/.test(raw)) continue;
-      const isHeader = idx + 1 < lines.length && /^[ \t]*\|[ \t]*:?-{2,}:?[ \t]*(\|[ \t]*:?-{2,}:?[ \t]*)*\|?[ \t]*$/.test(lines[idx + 1]);
-      // split 出的首尾元素通常是空串（行首/行尾的竖线），过滤掉再算列数
-      const cells = raw.split('|').map((c) => c.trim()).filter((c, i, arr) => !(c === '' && (i === 0 || i === arr.length - 1)));
-      if (isHeader) {
-        out.push(`\x1b[1m\x1b[36m${cells.join(' | ')}\x1b[0m`);
-        // 分隔线按「列数」画，而不是单元格数
-        out.push(`\x1b[90m${cells.map(() => '──────').join('─┼─')}\x1b[0m`);
-      } else {
-        out.push(cells.join(' \x1b[90m|\x1b[0m '));
-      }
-      continue;
-    }
-
-    // —— 标题 ——
-    const h = /^[ \t]*(#{1,6})[ \t]+(.*)$/.exec(raw);
-    if (h) {
-      const level = h[1].length;
-      // # → 亮青加粗，## → 青，###+ → 亮青但弱化
-      const color = level <= 2 ? '\x1b[1m\x1b[96m' : level === 3 ? '\x1b[1m\x1b[36m' : '\x1b[1m\x1b[96m';
-      out.push(`${color}${inline(h[2])}\x1b[0m`);
-      continue;
-    }
-
-    // —— 水平分割线 ——
-    if (/^[ \t]*([-*_])([ \t]*\1){2,}[ \t]*$/.test(raw)) {
-      out.push('\x1b[90m' + '─'.repeat(48) + '\x1b[0m');
-      continue;
-    }
-
-    // —— 引用块 ——
-    const quote = /^[ \t]*>[ \t]?(.*)$/.exec(raw);
-    if (quote) {
-      out.push(`\x1b[2m\x1b[36m│ \x1b[0m\x1b[2m${inline(quote[1])}\x1b[0m`);
-      continue;
-    }
-
-    // —— 列表 ——
-    const ul = /^([ \t]*)([-*+])[ \t]+(.*)$/.exec(raw);
-    if (ul) {
-      out.push(`${ul[1]}\x1b[36m${ul[2]}\x1b[0m ${inline(ul[3])}`);
-      continue;
-    }
-    const ol = /^([ \t]*)(\d+\.)[ \t]+(.*)$/.exec(raw);
-    if (ol) {
-      out.push(`${ol[1]}\x1b[36m${ol[2]}\x1b[0m ${inline(ol[3])}`);
-      continue;
-    }
-
-    if (raw.trim() === '') {
-      out.push('');
-      continue;
-    }
-    out.push(inline(raw));
-  }
-
-  return out.join('\n').replace(/\n{3,}/g, '\n\n').replace(/[ \t]+$/gm, '').trim();
-}
-
-/** 提取行内 @ai 记号之前的用户输入起点（用于把输入文字留在屏幕上）；无 @ai 返回 -1 */
-function aiTypedStart(line: string): number {
-  const m = /@ai(?![\w-])/i.exec(line);
-  return m ? m.index : -1;
-}
-
+import { parseOsc7, stripAnsi, normAbs, homeOf, pathBase, parseCdArg, resolveCdTarget, parseTitleCwd, parsePromptInfo, extractAiInstruction, mdToAnsi, aiTypedStart, readInputLine, highlightPlainText } from './terminalParse';
 /** 终端写入（\n → \r\n；实例已销毁时静默忽略） */
 function termWrite(term: Terminal, text: string): void {
   try {
@@ -292,6 +30,82 @@ function termWrite(term: Terminal, text: string): void {
   } catch {
     /* 终端已 dispose */
   }
+}
+
+/**
+ * 终端输出合流写入器。
+ *
+ * 背景：远端一次性吐出超长文本（如截图里的 classpath / 大段日志）时，主进程每个
+ * `data` 事件都会经 IPC 推一块过来，原实现逐块 `term.write()`。xterm.js 对「已经软
+ * 换行的超长行」追加内容要整行重排，逐块写入会把这个重排重复几十次，主线程被占满。
+ * 结果就是：远端其实已经处理完 Ctrl+C 并回了提示符，界面却还在慢慢渲染旧输出，
+ * 表现为「按了 Ctrl+C 不能立马跳出日志，要卡一会」。
+ *
+ * 方案：同一帧内到达的块先拼接，一次性写入（把 N 次整行重排压成 1 次）；
+ * 超过 HARD_LIMIT 立即冲刷，避免无界堆积。按 Ctrl+C 时调用 interrupt() 直接**丢弃**
+ * 积压的旧日志（用户此刻只想让命令停下），并进入短暂紧迫期让 `^C` 回显与提示符
+ * 直达终端、不排队，不再滞留在写入队列里。
+ */
+function createOutputSink(term: Terminal, highlight: (data: string) => string) {
+  const HARD_LIMIT = 256 * 1024;
+  let pending = '';
+  let raf = 0;
+  /** 中断紧迫期截止时间戳：此期间数据直达终端，不进合流队列，保证 ^C / 提示符立即显示 */
+  let urgentUntil = 0;
+
+  const flush = () => {
+    if (raf) {
+      cancelAnimationFrame(raf);
+      raf = 0;
+    }
+    if (!pending) return;
+    const data = pending;
+    pending = '';
+    try {
+      term.write(highlight(data));
+    } catch {
+      /* 终端已 dispose */
+    }
+  };
+
+  return {
+    push(data: string) {
+      if (!data) return;
+      // 紧迫期（用户刚按 Ctrl+C）：跳过合流直接写，避免 ^C 回显/提示符排在积压日志队尾
+      if (Date.now() < urgentUntil) {
+        try {
+          term.write(highlight(data));
+        } catch {
+          /* 终端已 dispose */
+        }
+        return;
+      }
+      pending += data;
+      if (pending.length >= HARD_LIMIT) flush();
+      else if (!raf) raf = requestAnimationFrame(flush);
+    },
+    /**
+     * 收到 Ctrl+C：丢弃仍在刷屏的积压输出（用户此刻只想让命令停下），
+     * 并进入短暂紧迫期，使随后的 ^C 回显与 shell 提示符不被旧日志淹没。
+     */
+    interrupt() {
+      if (raf) {
+        cancelAnimationFrame(raf);
+        raf = 0;
+      }
+      pending = '';
+      urgentUntil = Date.now() + 2000;
+    },
+    flush,
+    dispose() {
+      if (raf) {
+        cancelAnimationFrame(raf);
+        raf = 0;
+      }
+      pending = '';
+      urgentUntil = 0;
+    },
+  };
 }
 
 /** 终端实例序号：每次 effect 运行（含 StrictMode 双跑/重连/HMR 重挂载）分配唯一 sessionKey，
@@ -323,7 +137,7 @@ interface CtxMenu {
  *
  * @since 0.1.0
  */
-export function TerminalPane({ connectionId, active, fontSizeOverride }: { connectionId: string | null; hostLabel?: string; active?: boolean; fontSizeOverride?: number }) {
+export function TerminalPane({ connectionId, active }: { connectionId: string | null; hostLabel?: string; active?: boolean }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<Terminal | null>(null);
   const fitRef = useRef<FitAddon | null>(null);
@@ -336,9 +150,15 @@ export function TerminalPane({ connectionId, active, fontSizeOverride }: { conne
   const autoReconnect = usePrefs((s) => s.prefs.autoReconnect);
   // 连接状态（来自全局推送）：断线自动重连用
   const connStatus = useConnections((s) => s.connections.find((c) => c.id === connectionId)?.status);
+  // 当前远端工作目录（由数据流中的 OSC 7 / 提示符 / cd 预测跟踪），拖拽上传的目标目录
+  const cwd = useConnections((s) => (connectionId ? s.cwdByConn[connectionId] : undefined));
+  /** 拖拽悬停高亮（仅本机文件/文件夹拖入时） */
+  const [dragOver, setDragOver] = useState(false);
   const [menu, setMenu] = useState<CtxMenu | null>(null);
   // 连接就绪前显示加载遮罩（同时兜住初始化期间的任何回显泄漏）
   const [ready, setReady] = useState(false);
+  /** 远端 shell 已退出（未开启自动重连时）展示的提示遮罩，点击「重新连接」恢复 */
+  const [shellExited, setShellExited] = useState(false);
   /** 当前 effect 实例的会话键（resize 等旁路 effect 用它把请求路由到本实例会话） */
   const sessionKeyRef = useRef('0');
   // @ai 回答进行中标记：同一终端同一时刻只跑一轮 AI，避免两次提问的输出交错
@@ -347,28 +167,105 @@ export function TerminalPane({ connectionId, active, fontSizeOverride }: { conne
   const aiChunkOffRef = useRef<(() => void) | null>(null);
   // 终端背景色跟随所选配色方案，避免容器与 xterm 画布出现色差
   const termBg = useMemo(() => terminalTheme(themeName).background ?? '#1e1e1e', [themeName]);
+  // 跟踪激活态：仅在激活标签上自动聚焦终端，避免抢走其他 UI 焦点
+  const activeRef = useRef(active);
+  activeRef.current = active;
+  /**
+   * 自动聚焦终端（仅当本标签处于激活态且终端实例仍在）。
+   * 断线重连 / 重连重挂载后，xterm 的 textarea 不会自动获焦，键盘事件落不到终端，
+   * 表现为「连上了却无法输入」。这里在就绪后主动聚焦，使其立即可输入。
+   */
+  const focusTerm = () => {
+    if (!activeRef.current) return;
+    const t = termRef.current;
+    if (t) {
+      try {
+        t.focus();
+      } catch {
+        /* 隐藏/尚未布局时忽略 */
+      }
+    }
+  };
+
+  /**
+   * 以全新 sessionKey 重开远端 shell（清掉陈旧画面 → 显示加载遮罩 → 建新会话 → 聚焦）。
+   * 由两种场景调用：① 远端 shell 通道关闭（TMOUT 超时 / 主动 exit / 服务端踢人）；
+   * ② SSH 连接由断开恢复为已连接。两者可能先后触发，故加 1.5s 去重，避免重复建会话泄漏。
+   */
+  const lastReopenRef = useRef(0);
+  const reopenShell = useCallback(() => {
+    const term = termRef.current;
+    if (!connectionId || !term) return;
+    const now = Date.now();
+    if (now - lastReopenRef.current < 1500) return; // 去重：短时间内多次触发只建一次
+    lastReopenRef.current = now;
+    const sk = `r${++paneSeq}`;
+    sessionKeyRef.current = sk;
+    setReady(false);
+    api
+      .terminalCreate(connectionId, { cols: term.cols, rows: term.rows }, sk)
+      .then(() => {
+        setReady(true);
+        focusTerm();
+      })
+      .catch((e) => {
+        setReady(true);
+        focusTerm();
+        term.write(`\r\n\x1b[31m重连失败：${(e as Error).message}\x1b[0m`);
+      });
+  }, [connectionId]);
 
   useEffect(() => {
     if (!connectionId || !containerRef.current) return;
     setReady(false);
     const { theme, terminalScrollback: sb, cursorStyle: cs, cursorBlink: cb } = usePrefs.getState().prefs;
-    // 字号：本标签「跟随终端」关闭时使用独立覆盖值，否则跟随全局偏好
-    const fs = fontSizeOverride ?? usePrefs.getState().prefs.fontSize;
+    // 字号统一跟随全局偏好
+    const fs = usePrefs.getState().prefs.fontSize;
     const term = new Terminal({
-      fontFamily: '"Cascadia Mono", Consolas, "Courier New", monospace',
+      // 与全局 --font-mono 一致：JetBrains Mono 已由 @fontsource 离线打包，
+      // 字形饱满、字重清晰；旧值 Cascadia Mono 在 macOS 多未安装，回退到 Courier New 显得干巴。
+      fontFamily: '"JetBrains Mono", "SF Mono", Menlo, Consolas, monospace',
       fontSize: fs,
+      // 行高 1.3：xterm 默认 1.0 行距过紧，舒展后长时间阅读更舒适
+      lineHeight: 1.3,
       theme: terminalTheme(theme),
       cursorBlink: cb,
       cursorStyle: cs,
       scrollback: sb,
       convertEol: true,
-      // 暗色背景下保证任何 ANSI 颜色与背景至少有 4.5:1 对比度，暗淡色自动提亮
-      minimumContrastRatio: 4.5,
+      // 保留远端 ANSI 色层次：过高的下限（4.5）会把暗色/灰提示强行提亮，抹平颜色对比。
+      // 配色表本身已保证可读，这里放宽到 1.0 = 不干预。
+      minimumContrastRatio: 1.0,
     });
     const fit = new FitAddon();
     term.loadAddon(fit);
     term.open(containerRef.current);
     try { fit.fit(); } catch { /* 容器未布局时忽略 */ }
+
+    // JetBrains Mono 由 @fontsource 异步加载：xterm 用 canvas/WebGL 渲染，若字体未就绪就绘制，
+    // 会用后备字体且不会自动重绘。字体加载完成后强制重新测量并全量刷新一次。
+    let fontDisposed = false;
+    void document.fonts.ready.then(() => {
+      if (fontDisposed) return;
+      try { fit.fit(); term.refresh(0, term.rows - 1); } catch { /* 终端已销毁 */ }
+    });
+
+    // WebGL 渲染器：tail -f 大量日志刷屏时帧率 22→59、CPU 75%→18%，是 DOM 渲染卡顿的治本方案。
+    // 三层兜底保证任何 WebGL 异常都能无缝退回内置 DOM 渲染器，不影响终端功能：
+    //   1) 构造/挂载抛错（无 GPU、软件渲染环境）→ 吞掉，继续用 DOM；
+    //   2) 运行时 WebGL context lost（系统休眠/OOM）→ dispose addon 自动回退 DOM；
+    //   3) 终端销毁时统一 dispose（见下方 cleanup）。
+    try {
+      const webgl = new WebglAddon();
+      webgl.onContextLoss(() => {
+        // context 丢失后 xterm 会自动降级到 DOM 渲染器；显式 dispose 释放 GPU 资源
+        try { webgl.dispose(); } catch { /* 已销毁 */ }
+      });
+      term.loadAddon(webgl);
+    } catch {
+      // WebGL 不可用：保持 xterm 默认 DOM 渲染器，功能不受影响
+    }
+
     termRef.current = term;
     fitRef.current = fit;
 
@@ -377,6 +274,17 @@ export function TerminalPane({ connectionId, active, fontSizeOverride }: { conne
     // 本实例专属会话键：write/resize/exit/数据过滤都按它精确路由
     const sessionKey = `p${++paneSeq}`;
     sessionKeyRef.current = sessionKey;
+    /**
+     * 智能高亮：实时读 prefs（开关/主题），不捕获闭包旧值 —— 用户在设置里切换开关
+     * 无需重连终端即可生效。含 ESC 的行由 highlightPlainText 原样保留。
+     */
+    const highlight = (data: string): string => {
+      const p = usePrefs.getState().prefs;
+      if (!p.terminalSmartHighlight || !data) return data;
+      return highlightPlainText(data, p.theme !== 'light');
+    };
+    /** 远端输出合流：同帧数据块合并写入，Ctrl+C 时立即冲刷（见 createOutputSink 注释） */
+    const sink = createOutputSink(term, highlight);
 
     // 先订阅、后建会话：主进程在 TERMINAL_CREATE 处理期间就可能开始推送 shell 数据
     // （本地主机 shell 秒开，早于 invoke 响应回达渲染端），此时若尚未订阅会丢失
@@ -389,15 +297,23 @@ export function TerminalPane({ connectionId, active, fontSizeOverride }: { conne
     let pendingCd: string | null = null;
     /** 最近一次提示符里的用户名（推断家目录用，'cd' 裸命令落到 ~ 时需要） */
     let lastPromptUser: string | null = null;
+    /** cwd 解析节流时间戳：tail -f 高频输出时提示符解析每秒最多几次，避免每块都跑 stripAnsi/正则吃满主线程 */
+    let lastCwdParseAt = 0;
     const off = api.onTerminalData((cid, key, data) => {
       if (cid === connectionId && key === sessionKeyRef.current) {
-        tail = (tail + data).slice(-256);
-        // cwd 解析三级来源：OSC 7（标准）→ OSC 0/2 标题（部分发行版含 \w 全路径）→ 提示符行尾
-        const osc7 = parseOsc7(data);
+        // 大块纯文本输出（classpath / 日志）不含 ESC，跳过两次 OSC 正则全块扫描；
+        // 同时避免把整块拼进 tail 产生无谓的大字符串
+        tail = data.length >= 256 ? data.slice(-256) : (tail + data).slice(-256);
+        const hasEsc = data.includes('\x1b');
+        const now = Date.now();
+        // OSC 7 是实时性信号（每次 cd 都会发），始终处理；行尾提示符解析做 150ms 节流。
+        // tail -f 下这种解析原本每块都跑，是除 DOM 渲染外的第二大 CPU 消耗点。
+        const osc7 = hasEsc ? parseOsc7(data) : null;
         if (osc7) {
           useConnections.getState().setCwd(connectionId, normAbs(osc7));
-        } else {
-          const info = parseTitleCwd(data) ?? parsePromptInfo(stripAnsi(tail));
+        } else if (now - lastCwdParseAt >= 150) {
+          lastCwdParseAt = now;
+          const info = (hasEsc ? parseTitleCwd(data) : null) ?? parsePromptInfo(stripAnsi(tail));
           if (info) {
             lastPromptUser = info.user;
             const home = homeOf(info.user);
@@ -410,7 +326,7 @@ export function TerminalPane({ connectionId, active, fontSizeOverride }: { conne
             if (target) useConnections.getState().setCwd(connectionId, target);
           }
         }
-        term.write(data);
+        sink.push(data);
       }
     });
 
@@ -425,6 +341,7 @@ export function TerminalPane({ connectionId, active, fontSizeOverride }: { conne
       .terminalCreate(connectionId, { cols, rows }, sessionKey)
       .then(() => {
         setReady(true);
+        focusTerm();
         termWrite(
           term,
           '\x1b[90m提示：输入 @ai ＋ 问题，直接向 AI 提问（AI 可在本机执行命令核实）\x1b[0m\r\n',
@@ -432,6 +349,7 @@ export function TerminalPane({ connectionId, active, fontSizeOverride }: { conne
       })
       .catch((e) => {
         setReady(true);
+        focusTerm();
         term.write(`\r\n\x1b[31m连接失败：${(e as Error).message}\x1b[0m`);
       });
 
@@ -452,14 +370,20 @@ export function TerminalPane({ connectionId, active, fontSizeOverride }: { conne
 
     // 拦截 Ctrl+C / Ctrl+V 等，实现选区感知复制 + 剪贴板粘贴
     term.attachCustomKeyEventHandler((e: KeyboardEvent) => {
-      // Ctrl+C：有选区→复制并吞掉（不触发 SIGINT）；无选区→放行给 shell
+      // Ctrl+C：有选区→复制并吞掉（不触发 SIGINT）；
+      // 无选区→立即冲刷积压输出并直发 SIGINT，避免 ^C 回显与后续提示符滞留在 xterm 写入队列里
       if (e.ctrlKey && !e.shiftKey && (e.key === 'c' || e.key === 'C')) {
         if (term.getSelection()) {
           e.preventDefault();
           doCopy();
           return false;
         }
-        return true;
+        e.preventDefault();
+        // 丢弃积压日志并进入紧迫期：让 ^C 回显与提示符立即显示，不再排在刷屏日志队尾
+        sink.interrupt();
+        // 自己发 \x03 并吞掉按键：不再交给 onData，避免 xterm 再发一次造成双重 SIGINT
+        api.terminalWrite(connectionId, '\x03', sessionKeyRef.current);
+        return false;
       }
       // Ctrl+Shift+C：强制复制（无论是否有选区）
       if (e.ctrlKey && e.shiftKey && (e.key === 'c' || e.key === 'C')) {
@@ -622,6 +546,7 @@ export function TerminalPane({ connectionId, active, fontSizeOverride }: { conne
     const settleTimer = window.setTimeout(refit, 200);
 
     return () => {
+      fontDisposed = true;
       ro.disconnect();
       cancelAnimationFrame(raf1);
       window.clearTimeout(settleTimer);
@@ -637,18 +562,48 @@ export function TerminalPane({ connectionId, active, fontSizeOverride }: { conne
       // exit 也必须用 ref 当前键：重连后真实存活的会话是 r<序号>，
       // 若 exit 闭包旧键 p<序号>（早已死亡），新会话会在主进程/远端主机泄漏
       api.terminalExit(connectionId, sessionKeyRef.current);
+      sink.dispose();
       term.dispose();
       termRef.current = null;
       fitRef.current = null;
     };
   }, [connectionId]);
 
+  // 远端 shell 通道关闭（TMOUT 空闲超时 / 主动 exit / 服务端踢人）：
+  // 不再依赖 SSH 连接状态去推断（SSH 往往仍「已连接」），而是由主进程精确推送本事件。
+  // - 开启自动重连：清掉冻屏上的陈旧内容（如「等待输入超时：自动注销」），自动重开新 shell。
+  // - 未开启：不再冻屏，改为明确提示并提供「重新连接」按钮。
+  useEffect(() => {
+    // 防御：若主进程 preload 尚未随重启更新（旧 preload 无此 API），
+    // 直接跳过而非抛错——否则渲染层经 HMR 热更后调用不存在的函数会导致整树崩溃（黑屏）。
+    // 功能会在「干净重启加载新 preload」后自动生效。
+    if (typeof api.onTerminalClosed !== 'function') return;
+    const off = api.onTerminalClosed((cid, key) => {
+      if (cid !== connectionId || key !== sessionKeyRef.current) return;
+      const term = termRef.current;
+      if (!term) return;
+      // 清掉屏幕上残留的死 shell 内容，避免新会话与旧内容混在一起
+      try {
+        term.reset();
+      } catch {
+        /* ignore */
+      }
+      if (autoReconnect) {
+        reopenShell();
+      } else {
+        setReady(true);
+        setShellExited(true);
+      }
+    });
+    return off;
+  }, [connectionId, autoReconnect, reopenShell]);
+
   // 设置修改即时生效：字号/配色/回滚行数/光标变化直接应用到现有终端实例并重新适配
   useEffect(() => {
     const term = termRef.current;
     if (!term) return;
-    // 字号：有独立覆盖（本标签关闭「跟随终端」）时优先用它，否则跟随全局偏好
-    term.options.fontSize = fontSizeOverride ?? fontSize;
+    // 字号始终跟随全局偏好
+    term.options.fontSize = fontSize;
     term.options.theme = terminalTheme(themeName);
     term.options.scrollback = scrollback;
     term.options.cursorStyle = cursorStyle;
@@ -662,7 +617,7 @@ export function TerminalPane({ connectionId, active, fontSizeOverride }: { conne
         api.terminalResize(connectionId, { cols: term.cols, rows: term.rows }, sessionKeyRef.current);
       }
     } catch { /* ignore */ }
-  }, [fontSize, fontSizeOverride, themeName, scrollback, cursorStyle, cursorBlink]);
+  }, [fontSize, themeName, scrollback, cursorStyle, cursorBlink]);
 
   // 断线自动重连：连接由断开/错误恢复为已连接时，自动重开 shell（换新 sessionKey，复用既有订阅与终端实例）
   const prevStatusRef = useRef(connStatus);
@@ -680,21 +635,14 @@ export function TerminalPane({ connectionId, active, fontSizeOverride }: { conne
       if (!term) return;
       if (!autoReconnect) return;
       deadRef.current = false;
-      setReady(false);
-      sessionKeyRef.current = `r${++paneSeq}`;
-      api
-        .terminalCreate(connectionId, { cols: term.cols, rows: term.rows }, sessionKeyRef.current)
-        .then(() => setReady(true))
-        .catch((e) => {
-          setReady(true);
-          deadRef.current = true;
-          term.write(`\r\n\x1b[31m自动重连失败：${(e as Error).message}\x1b[0m`);
-        });
+      setShellExited(false);
+      reopenShell();
     }
-  }, [connStatus, autoReconnect, connectionId]);
+  }, [connStatus, autoReconnect, connectionId, reopenShell]);
 
   // 标签变为激活时重新适配（隐藏（display:none）期间容器尺寸为 0，需手动 fit；
-  // 面板显示后布局还需一帧才稳定，故 rAF + 短延时各适配一次）
+  // 面板显示后布局还需一帧才稳定，故 rAF + 短延时各适配一次）。同时主动聚焦终端，
+  // 保证「首次打开 / 重连重挂载 / 切回该标签」后键盘输入立即可用。
   useEffect(() => {
     if (!active) return;
     const term = termRef.current;
@@ -708,6 +656,7 @@ export function TerminalPane({ connectionId, active, fontSizeOverride }: { conne
           api.terminalResize(connectionId, { cols: term.cols, rows: term.rows }, sessionKeyRef.current);
         }
       } catch { /* ignore */ }
+      focusTerm();
     };
     const raf = requestAnimationFrame(doFit);
     const t = window.setTimeout(doFit, 120);
@@ -726,6 +675,11 @@ export function TerminalPane({ connectionId, active, fontSizeOverride }: { conne
   const onPaste = () => { doPasteFromRef(); setMenu(null); };
   const onSelectAll = () => { termRef.current?.selectAll(); setMenu(null); };
   const onClearSelection = () => { termRef.current?.clearSelection(); setMenu(null); };
+  // 未开启自动重连时，远端 shell 退出后由本按钮手动恢复
+  const reconnectFromOverlay = () => {
+    setShellExited(false);
+    reopenShell();
+  };
 
   // 复用与键盘处理相同的逻辑（从 ref 取实例）
   const doCopyFromRef = () => {
@@ -735,6 +689,53 @@ export function TerminalPane({ connectionId, active, fontSizeOverride }: { conne
   const doPasteFromRef = () => {
     void api.clipboardRead().then((text) => {
       if (text && connectionId) api.terminalWrite(connectionId, text.replace(/\r\n/g, '\n'), sessionKeyRef.current);
+    });
+  };
+
+  /**
+   * 把拖入的本机文件/文件夹上传到「当前终端所在远端目录」。
+   * 目标目录取自连接 store 的 cwdByConn（OSC 7 / 提示符 / cd 预测三路跟踪）：
+   * - 已跟踪到目录（如 /usr/local/java/pdpi2/pdpi2）→ 直接上传；
+   * - 尚未跟踪到（远端未发 OSC 7 且提示符不可解析）→ 回退到家目录并在终端提示，
+   *   避免误传到根目录 '/'。
+   * 复用 SFTP 侧栏的同名冲突流程（覆盖/跳过/重命名），进度走统一的传输面板。
+   */
+  const handleDropUpload = async (files: File[]) => {
+    if (!connectionId || !files.length) return;
+    const paths = files.map((f) => api.pathForFile(f)).filter((p): p is string => typeof p === 'string' && p.length > 0);
+    if (!paths.length) {
+      const t = termRef.current;
+      if (t) termWrite(t, '\r\n\x1b[33m无法获取拖入文件的本地路径：请从访达（Finder）拖入，不要从照片 App / 云盘拖入。\x1b[0m');
+      return;
+    }
+    const st = useConnections.getState();
+    const tracked = st.cwdByConn[connectionId];
+    const target = tracked?.startsWith('/') ? tracked : undefined; // 必须是绝对路径才安全
+    // 用户名推断家目录（与终端内 homeOf 一致）作为兜底；root → /root，其余 → /home/<user>
+    const user = st.connections.find((c) => c.id === connectionId)?.username ?? '';
+    const fallback = user ? (user === 'root' ? '/root' : `/home/${user}`) : undefined;
+    const dest = target ?? fallback ?? '/';
+    if (!target) {
+      const t = termRef.current;
+      if (t) termWrite(t, `\r\n\x1b[33m未识别当前目录，已上传到 ${dest}（如需指定目录，请在远端 cd 后重试）\x1b[0m`);
+    }
+    const items = await itemsFromLocalPaths(paths, (name, reason) => {
+      const t = termRef.current;
+      if (t) termWrite(t, `\r\n\x1b[31m${name}：${reason}\x1b[0m`);
+    });
+    if (!items.length) return;
+    await runUploadWithConflict(items, dest, {
+      connectionId,
+      getExistingNames: (d) => api.listDir(connectionId, d).then((l) => l.filter((n) => n.name !== '.' && n.name !== '..').map((n) => n.name)),
+      onToast: (msg) => {
+        const term = termRef.current;
+        if (term) termWrite(term, `\r\n\x1b[36m${msg}\x1b[0m`);
+      },
+      onError: (msg) => {
+        const term = termRef.current;
+        if (term) termWrite(term, `\r\n\x1b[31m${msg}\x1b[0m`);
+      },
+      onDone: () => undefined,
     });
   };
 
@@ -756,12 +757,54 @@ export function TerminalPane({ connectionId, active, fontSizeOverride }: { conne
               setMenu({ x: e.clientX, y: e.clientY });
             }
           }}
+          // 本机文件/文件夹拖入终端：默认上传到当前 cd 所在的远端目录
+          onDragOver={(e) => {
+            if (!Array.from(e.dataTransfer.types).includes('Files')) return;
+            e.preventDefault();
+            e.dataTransfer.dropEffect = 'copy';
+            setDragOver(true);
+          }}
+          onDragLeave={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragOver(false);
+          }}
+          onDrop={(e) => {
+            if (!Array.from(e.dataTransfer.types).includes('Files')) return;
+            e.preventDefault();
+            setDragOver(false);
+            void handleDropUpload(Array.from(e.dataTransfer.files));
+          }}
         />
+        {/* 拖拽上传提示：高亮终端为放置目标，并显示将要落地的远端目录 */}
+        {dragOver && (
+          <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center rounded-md border-2 border-dashed border-primary bg-primary/10">
+            <div className="rounded-md border border-primary/40 bg-muted px-3 py-2 text-center shadow-lg">
+              <div className="flex items-center justify-center gap-1.5 text-[12px] font-medium text-primary">
+                <Icon name="upload" className="h-3.5 w-3.5" strokeWidth={1.8} />
+                松开以上传到当前目录
+              </div>
+              <div className="mt-1 text-[10px] text-muted-foreground">{cwd || '（当前目录未识别，将回退到登录目录）'}</div>
+            </div>
+          </div>
+        )}
         {/* 连接加载遮罩：远端 shell 就绪前盖住终端 */}
         {!ready && (
           <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3" style={{ background: termBg }}>
             <Icon name="info-2" className="h-7 w-7 animate-spin text-primary"  />
             <span className="text-[12px] text-muted-foreground">正在连接主机并初始化 shell…</span>
+          </div>
+        )}
+        {/* 远端 shell 已退出（未开启自动重连）：明确提示并提供重连入口，避免冻屏无响应 */}
+        {shellExited && ready && (
+          <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3" style={{ background: termBg }}>
+            <Icon name="info" className="h-7 w-7 text-warning" />
+            <span className="text-[12px] text-muted-foreground">远端 shell 已退出（空闲超时或已关闭）</span>
+            <button
+              onClick={reconnectFromOverlay}
+              className="inline-flex items-center gap-1 rounded-md border border-border bg-secondary px-3 py-1.5 text-[12px] text-foreground transition-colors hover:bg-sel"
+            >
+              <Icon name="refresh" className="h-3.5 w-3.5" />
+              重新连接
+            </button>
           </div>
         )}
       </div>

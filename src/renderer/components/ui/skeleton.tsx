@@ -1,4 +1,4 @@
-import { cn } from '@renderer/lib/utils';
+import { cn } from '@renderer/utils/cn';
 
 function Skeleton({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
   return <div className={cn('animate-pulse rounded-md bg-muted', className)} {...props} />;

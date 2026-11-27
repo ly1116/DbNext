@@ -39,6 +39,19 @@ export interface AppErrorShape {
   message: string;
 }
 
+/** 结构对比：单列的完整定义（用于生成安全 DDL） */
+export interface DiffColumn {
+  name: string;
+  /** 基础类型（data_type，如 varchar / integer） */
+  dataType: string;
+  /** 完整类型（含长度/精度，如 varchar(64) / numeric(10,2)） */
+  fullType: string;
+  nullable: boolean;
+  defaultValue?: string;
+  /** 列序号（建表时保持原顺序） */
+  ordinal: number;
+}
+
 /** 结构对比：单表/对象的差异 */
 export interface SchemaDiffItem {
   /** 对象名（表/视图） */
@@ -49,11 +62,27 @@ export interface SchemaDiffItem {
   inRight: boolean;
   /** 差异说明（列增删改、类型变化等） */
   changes: string[];
+  /** 左库列定义（用于生成同步到右侧的 DDL） */
+  leftColumns?: DiffColumn[];
+  /** 右库列定义（用于生成同步到左侧的 DDL） */
+  rightColumns?: DiffColumn[];
+  /** 将左库结构同步到右库需执行的 DDL（仅差异项有值） */
+  ddlToRight?: string[];
+  /** 将右库结构同步到左库需执行的 DDL（仅差异项有值） */
+  ddlToLeft?: string[];
 }
 
 /** 结构对比结果 */
 export interface SchemaDiffResult {
   items: SchemaDiffItem[];
+  /** 源侧方言（用于 DDL 生成） */
+  leftKind?: 'mysql' | 'postgres';
+  /** 目标侧方言 */
+  rightKind?: 'mysql' | 'postgres';
+  /** 左侧对比目标（库/模式） */
+  leftTarget?: { database?: string; schema?: string };
+  /** 右侧对比目标（库/模式） */
+  rightTarget?: { database?: string; schema?: string };
 }
 
 /** 数据传输内容模式：仅结构 / 结构和数据 / 仅数据 */
@@ -75,17 +104,29 @@ export interface DataTransferSpec {
   targetSchema?: string;
   /** 要传输的表名清单（源侧表名） */
   tables: string[];
+  /** 要传输的视图名清单（同方言 DDL 迁移；跨方言 SQL 体无法自动翻译，将被跳过） */
+  views?: string[];
+  /** 要传输的物化视图名清单（同方言 DDL 迁移） */
+  mviews?: string[];
+  /** 要传输的序列名清单（PG/Oracle 原生 CREATE SEQUENCE 迁移，含当前值复位；MySQL 无序列将被跳过） */
+  sequences?: string[];
+  /** 要传输的函数名清单（同方言 DDL 迁移） */
+  functions?: string[];
+  /** 要传输的存储过程名清单（同方言 DDL 迁移） */
+  procedures?: string[];
   /** 内容模式 */
   mode: DataTransferMode;
   /** 结构模式下目标表已存在时是否先删除重建（仅影响含结构的模式；仅数据模式忽略） */
   dropIfExists?: boolean;
+  /** 目标对象名大小写（keep/lower/upper；表名已在渲染端转换，此字段作用于非表对象名） */
+  caseMode?: 'keep' | 'lower' | 'upper';
 }
 
 /** 数据传输任务状态 */
 export type DataTransferStatus = 'running' | 'done' | 'error' | 'cancelled';
 
-/** 数据传输阶段：准备 → 建表(结构) → 拷数据 → 收尾 */
-export type DataTransferPhase = 'prepare' | 'structure' | 'data' | 'finish';
+/** 数据传输阶段：准备 → 建表(结构) → 拷数据 → 非表对象(视图/序列/函数等) → 收尾 */
+export type DataTransferPhase = 'prepare' | 'structure' | 'data' | 'objects' | 'finish';
 
 /** 数据传输进度事件（主进程 -> 渲染端实时推送；message 为一条日志行） */
 export interface DataTransferProgress {
