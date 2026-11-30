@@ -41,6 +41,8 @@ export function setupMonaco(): typeof monaco {
 
   // 3) 语言兜底 + 主题
   registerYamlFallback(monaco);
+  registerNginxFallback(monaco);
+  registerPlsql(monaco);
   defineThemes(monaco);
 
   return monaco;
@@ -63,6 +65,72 @@ export function monacoLanguageOf(type: string, dataId: string): string {
   if (t === 'html' || t === 'htm') return 'html';
   if (t === 'properties' || t === 'conf' || t === 'cfg' || t === 'ini' || t === 'toml') return 'ini';
   return 'plaintext';
+}
+
+/**
+ * 文件路径 → Monaco language id（SSH 远端文件编辑器用）。
+ *
+ * 覆盖常见运维/开发文件；无扩展名的特殊文件（Dockerfile/Makefile/.bashrc 等）单独识别。
+ * Monaco 自带 html/css/typescript/json/yaml/xml/sql/markdown 等语言；nginx/shell/properties
+ * 等用内置 Monarch 或 plaintext 兜底，保证任何 SSH 能打开的文件都能获得尽量好的高亮。
+ */
+export function monacoLanguageOfPath(filePath: string): string {
+  const name = filePath.split('/').filter(Boolean).pop() ?? filePath;
+  const lower = name.toLowerCase();
+  // 特殊文件名（无扩展名或约定名）
+  if (/^dockerfile(\.|$)/.test(lower)) return 'dockerfile';
+  if (/^(makefile|gnu makefile|cmakelists\.txt)$/.test(lower)) return 'makefile';
+  if (/^\.?(bash_?profile|bashrc|zshrc|profile|bash_logout)$/.test(lower)) return 'shell';
+  if (lower === 'hosts' || lower === 'fstab') return 'plaintext';
+  const ext = lower.includes('.') ? lower.split('.').pop() ?? '' : '';
+  switch (ext) {
+    case 'conf':
+    case 'cfg':
+    case 'ini':
+      // nginx.conf / *.conf：nginx 专属高亮；其余按 ini
+      return lower.includes('nginx') ? 'nginx' : 'ini';
+    case 'properties': return 'ini';
+    case 'sh':
+    case 'bash':
+    case 'zsh': return 'shell';
+    case 'json':
+    case 'jsonc': return 'json';
+    case 'js':
+    case 'jsx':
+    case 'mjs':
+    case 'cjs': return 'javascript';
+    case 'ts':
+    case 'tsx': return 'typescript';
+    case 'html':
+    case 'htm':
+    case 'vue': return 'html';
+    case 'css':
+    case 'scss':
+    case 'less': return 'css';
+    case 'xml':
+    case 'svg':
+    case 'pom': return 'xml';
+    case 'yml':
+    case 'yaml': return 'yaml';
+    case 'sql': return 'sql';
+    case 'md':
+    case 'markdown': return 'markdown';
+    case 'py': return 'python';
+    case 'java': return 'java';
+    case 'go': return 'go';
+    case 'rs': return 'rust';
+    case 'c':
+    case 'h': return 'c';
+    case 'cpp':
+    case 'cc':
+    case 'hpp': return 'cpp';
+    case 'php': return 'php';
+    case 'rb': return 'ruby';
+    case 'toml': return 'ini';
+    case 'log':
+    case 'txt': return 'plaintext';
+    default: return 'plaintext';
+  }
 }
 
 /** 应用主题 → Monaco 主题 id */
@@ -116,6 +184,68 @@ function registerYamlFallback(m: typeof monaco) {
       ],
     },
   });
+}
+
+/** Monaco 默认不带 nginx/shell/dockerfile/makefile 语言：注册轻量 Monarch 兜底 */
+function registerNginxFallback(m: typeof monaco) {
+  const langs = m.languages.getLanguages().map((l: { id: string }) => l.id);
+  // nginx 配置：截图里 nginx.conf 是高亮重点，自注册精简 tokenizer
+  if (!langs.includes('nginx')) {
+    m.languages.register({ id: 'nginx', extensions: ['.conf'], aliases: ['Nginx', 'nginx'] });
+    m.languages.setLanguageConfiguration('nginx', {
+      comments: { lineComment: '#' },
+      brackets: [['{', '}'], ['[', ']']],
+      autoClosingPairs: [
+        { open: '{', close: '}' }, { open: '[', close: ']' },
+        { open: '"', close: '"' }, { open: "'", close: "'" },
+      ],
+    });
+    m.languages.setMonarchTokensProvider('nginx', {
+      defaultToken: '',
+      tokenPostfix: '.nginx',
+      ignoreCase: true,
+      tokenizer: {
+        root: [
+          [/#.*$/, 'comment'],
+          [/^\s*(server|location|events|http|upstream|map|if|limit_except)\b/, 'keyword'],
+          [/^\s*([a-zA-Z_][\w-]*)(?=\s)/, 'type'],
+          [/\b(on|off|auto|default|none|all|any)\b/, 'constant'],
+          [/\$\{?[\w]+\}?/, 'variable'],
+          [/\b\d+(?:[kKmMgG])?\b/, 'number'],
+          [/"(?:[^"\\]|\\.)*"/, 'string'],
+          [/'[^']*'/, 'string'],
+          [/[{};]/, 'delimiter'],
+        ],
+      },
+    });
+  }
+  // shell：Monaco 不自带，轻量兜底
+  if (!langs.includes('shell')) {
+    m.languages.register({ id: 'shell', extensions: ['.sh', '.bash'], aliases: ['Shell', 'bash'] });
+    m.languages.setLanguageConfiguration('shell', {
+      comments: { lineComment: '#' },
+      brackets: [['{', '}'], ['[', ']'], ['(', ')']],
+      autoClosingPairs: [
+        { open: '{', close: '}' }, { open: '[', close: ']' },
+        { open: '(', close: ')' }, { open: '"', close: '"' }, { open: "'", close: "'" },
+      ],
+    });
+    m.languages.setMonarchTokensProvider('shell', {
+      defaultToken: '',
+      tokenizer: {
+        root: [
+          [/#.*$/, 'comment'],
+          [/^\s*(if|then|else|elif|fi|for|while|do|done|case|esac|function|export|local|return)\b/, 'keyword'],
+          [/\$\{?[\w]+\}?|\$[0-9@*#?]/, 'variable'],
+          [/--?[a-zA-Z][\w-]*/, 'attribute.name'],
+          [/"(?:[^"\\]|\\.)*"/, 'string'],
+          [/'[^']*'/, 'string'],
+          [/\b\d+\b/, 'number'],
+          [/[{}();|&]/, 'delimiter'],
+        ],
+      },
+    });
+  }
 }
 
 /** 定义深色 / 浅色两套 Monaco 主题（VSCode 底色 + 应用调色板） */
@@ -198,6 +328,54 @@ function defineThemes(m: typeof monaco) {
       'scrollbarSlider.hoverBackground': `#${hex(light.dim2)}88`,
       'scrollbarSlider.activeBackground': `#${hex(light.accent2)}99`,
       'minimap.background': light.panel,
+    },
+  });
+}
+
+/** PL/SQL 关键字 / 类型（Oracle 存储过程编辑器专用；Monaco 不自带该语言） */
+const PLSQL_KW = `BEGIN END IF THEN ELSE ELSIF END IF LOOP END LOOP WHILE FOR FORALL RETURN EXIT CONTINUE GOTO CASE WHEN DECLARE EXCEPTION RAISE SQLCODE SQLERRM IS NULL TRUE FALSE NOT AND OR IN LIKE BETWEEN EXISTS ALL ANY SOME SELECT FROM WHERE INSERT UPDATE DELETE MERGE INTO VALUES SET TABLE CREATE ALTER DROP PROCEDURE FUNCTION PACKAGE BODY TRIGGER TYPE VIEW REPLACE OUT INOUT EXECUTE IMMEDIATE RETURNING BULK COLLECT PIPE ROW PUSH NOAUTH EDITIONABLE NONEDITIONABLE AUTHID DETERMINISTIC PIPELINED RESULT_CACHE PARALLEL_ENABLE EXCEPTION_INIT AGGREGATE UNNEST CAST TREAT REF INDEX SEQUENCE COMMIT ROLLBACK SAVEPOINT OPEN CLOSE FETCH CURSOR PRAGMA CURRENT_USER SESSION_USER SYS_CONTEXT DUAL CONNECT STARTUP MINUS UNION GROUP ORDER HAVING DISTINCT ROWNUM LEVEL`.split(/\s+/).filter(Boolean);
+const PLSQL_TYPES = `NUMBER VARCHAR2 NVARCHAR2 CHAR NCHAR VARCHAR CLOB NCLOB LONG RAW BLOB BFILE DATE TIMESTAMP INTERVAL PLS_INTEGER NATURAL NATURALN POSITIVE POSITIVEN SIGNTYPE SIMPLE_INTEGER BINARY_FLOAT BINARY_DOUBLE BOOLEAN ROWID UROWID XMLTYPE SYS_REFCURSOR VARRAY RECORD OBJECT`.split(/\s+/).filter(Boolean);
+
+/** 注册 PL/SQL Monarch tokenizer（关键字/类型/字符串/绑定变量 :name/数字/注释） */
+function registerPlsql(m: typeof monaco) {
+  if (m.languages.getLanguages().some((l: { id: string }) => l.id === 'plsql')) return;
+  m.languages.register({ id: 'plsql', extensions: ['.pls', '.pks'], aliases: ['PL/SQL', 'PLSQL', 'plsql'] });
+  m.languages.setLanguageConfiguration('plsql', {
+    comments: { lineComment: '--', blockComment: ['/*', '*/'] },
+    brackets: [['{', '}'], ['[', ']'], ['(', ')']],
+    autoClosingPairs: [
+      { open: '{', close: '}' }, { open: '[', close: ']' }, { open: '(', close: ')' },
+      { open: "'", close: "'" }, { open: '"', close: '"' },
+    ],
+    surroundingPairs: [
+      { open: '{', close: '}' }, { open: '[', close: ']' }, { open: '(', close: ')' },
+      { open: "'", close: "'" }, { open: '"', close: '"' },
+    ],
+  });
+  m.languages.setMonarchTokensProvider('plsql', {
+    defaultToken: '',
+    ignoreCase: true,
+    keywords: PLSQL_KW,
+    types: PLSQL_TYPES,
+    tokenizer: {
+      root: [
+        [/--.*$/, 'comment'],
+        [/\/\*/, 'comment', '@comment'],
+        [/'(?:[^']|'')*'/, 'string'],
+        [/q'\[[\s\S]*?\]'/, 'string'],
+        [/"(?:[^"]|"")*"/, 'identifier.quote'],
+        [/:[a-zA-Z_][\w$#]*/, 'variable'],
+        [/[a-zA-Z_#][\w$#]*/, { cases: { '@keywords': 'keyword', '@types': 'type', '@default': 'identifier' } }],
+        [/\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/, 'number'],
+        [/[;,.]/, 'delimiter'],
+        [/[()[\]{}]/, '@brackets'],
+        [/[+\-*/<>=!|&%^~:]/, 'operator'],
+      ],
+      comment: [
+        [/[^/*]+/, 'comment'],
+        [/\*\//, 'comment', '@pop'],
+        [/[/*]/, 'comment'],
+      ],
     },
   });
 }

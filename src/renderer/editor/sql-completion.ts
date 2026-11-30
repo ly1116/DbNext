@@ -1,4 +1,3 @@
-import type { CompletionContext, CompletionResult } from '@codemirror/autocomplete';
 
 /**
  * SQL 自定义补全源（覆盖 lang-sql 原生补全）。
@@ -162,50 +161,40 @@ function dedup(list: string[]): string[] {
   return [...new Set(list)];
 }
 
-/** 构造补全源（schema / dialect 热更新时重建即可） */
-export function makeSqlComplete(schema: Record<string, string[]>, dialect?: Dialect) {
+
+/**
+ * SQL 补全数据源（词表 + FROM/JOIN 别名解析，供 Monaco provider 消费）。
+ *
+ * 返回 Monaco CompletionItem[]；由 SqlEditor 注册为 registerCompletionItemProvider。
+ * 触发字符含 '.'，保证 `表.` / `别名.` 后自动弹出字段候选。
+ */
+export function makeMonacoSqlItems(schema: Record<string, string[]>, dialect?: Dialect) {
   const idx = indexSchema(schema);
-  const keywords = dedup([
-    ...BASE_KEYWORDS,
-    ...(dialect ? DIALECT_KEYWORDS[dialect] : []),
-  ]).map((k) => ({ label: k, type: 'keyword', boost: -99 }));
-  // 按 label 去重（BASE 与方言可能同名，避免重复候选）
+  const keywords = dedup([...BASE_KEYWORDS, ...(dialect ? DIALECT_KEYWORDS[dialect] : [])]);
   const funcMap = new Map<string, string>();
   for (const [label, detail] of BASE_FUNCTIONS) if (!funcMap.has(label)) funcMap.set(label, detail);
   if (dialect) for (const [label, detail] of DIALECT_FUNCTIONS[dialect]) if (!funcMap.has(label)) funcMap.set(label, detail);
-  const functions = [...funcMap.entries()].map(([label, detail]) => ({ label, detail, type: 'function', boost: -50 }));
 
-  return (ctx: CompletionContext): CompletionResult | null => {
-    const before = ctx.state.sliceDoc(0, ctx.pos);
-    // 光标前的当前 token：标识符（可带点号限定）
+  /** 给 Monaco 用的 item 构造（kind 由调用方按 Monaco 常量映射） */
+  return (before: string): { label: string; insertText: string; detail?: string; kind: 'keyword' | 'function' | 'property' | 'type'; boost: number }[] => {
     const token = before.match(/[\w$]+(?:\.[\w$]+)*\.?$/)?.[0] ?? '';
     const { aliasMap, tables } = parseTables(before);
+    const item = (label: string, kind: 'keyword' | 'function' | 'property' | 'type', boost: number, detail?: string) => ({
+      label, insertText: label, kind, boost, ...(detail ? { detail } : {}),
+    });
 
-    // 「x.」形式：x 为别名 / 表名 / schema / schema.table
     if (token.endsWith('.')) {
       const head = unquote(token.slice(0, -1)).toLowerCase();
-      // schema.table. → 该表字段
       if (head.includes('.')) {
-        const cols = colsOfTable(head, idx);
-        return cols.length
-          ? { from: ctx.pos, options: cols.map((c) => ({ label: c, type: 'property', boost: 10 })), validFor: /^[\w$]*$/ }
-          : null;
+        return colsOfTable(head, idx).map((c) => item(c, 'property', 10));
       }
-      // schema. → 列出该 schema 下的表
       if (idx.schemaTables[head]) {
-        const opts = [...idx.schemaTables[head]].map((t) => ({ label: t, type: 'type', boost: 5 }));
-        return { from: ctx.pos, options: opts, validFor: /^[\w$]*$/ };
+        return [...idx.schemaTables[head]].map((t) => item(t, 'type', 5));
       }
-      // 表名 / 别名 → 该表字段
       const tgt = aliasMap[head] ?? head;
-      const cols = colsOfTable(tgt, idx);
-      return cols.length
-        ? { from: ctx.pos, options: cols.map((c) => ({ label: c, type: 'property', boost: 10 })), validFor: /^[\w$]*$/ }
-        : null;
+      return colsOfTable(tgt, idx).map((c) => item(c, 'property', 10));
     }
 
-    // 普通单词（或空 token——Ctrl+Space / 显式触发时给完整候选）
-    const word = unquote(token);
     const scopedTables = dedup([...tables, ...Object.values(aliasMap)]);
     const cols = dedup(scopedTables.flatMap((t) => colsOfTable(t, idx)));
     const tableNames = dedup([
@@ -214,15 +203,11 @@ export function makeSqlComplete(schema: Record<string, string[]>, dialect?: Dial
       ...scopedTables.map((t) => t.split('.').pop() as string),
     ]).filter(Boolean);
 
-    return {
-      from: token ? ctx.pos - word.length : ctx.pos,
-      options: [
-        ...cols.map((c) => ({ label: c, type: 'property', boost: 10 })),
-        ...functions,
-        ...tableNames.map((t) => ({ label: t, type: 'type', boost: 0 })),
-        ...keywords,
-      ],
-      validFor: /^[\w$]*$/,
-    };
+    return [
+      ...cols.map((c) => item(c, 'property', 10)),
+      ...[...funcMap.entries()].map(([label, detail]) => item(label, 'function', -50, detail)),
+      ...tableNames.map((t) => item(t, 'type', 0)),
+      ...keywords.map((k) => item(k, 'keyword', -99)),
+    ];
   };
 }

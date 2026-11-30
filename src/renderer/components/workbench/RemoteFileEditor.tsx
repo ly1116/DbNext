@@ -1,59 +1,33 @@
-import { useEffect, useRef, useState } from 'react';
-import { Compartment, EditorState, Prec } from '@codemirror/state';
-import { EditorView, keymap, lineNumbers, highlightActiveLine, drawSelection, rectangularSelection, crosshairCursor, highlightSpecialChars } from '@codemirror/view';
-import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
-import { searchKeymap, highlightSelectionMatches } from '@codemirror/search';
-import { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap } from '@codemirror/autocomplete';
-import { bracketMatching, indentOnInput, foldGutter, foldKeymap, indentUnit } from '@codemirror/language';
-import { languages } from '@codemirror/language-data';
-import { editorTheme } from '@renderer/theme/editor-themes';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import Editor, { type OnMount } from '@monaco-editor/react';
+import type { editor as MonacoEditor } from 'monaco-editor';
 import { usePrefs } from '@renderer/store/prefsStore';
 import { api } from '@renderer/api';
-import { detectLanguage, languageLabel } from '@renderer/utils/file-types';
+import { monacoLanguageOfPath, monacoThemeOf, setupMonaco } from '@renderer/editor/monaco-setup';
 import { Button } from '@renderer/components/ui/button';
+import { FileIcon } from '@renderer/components/common/FileIcon';
+import { Icon } from '@renderer/components/common/icons';
+
+// 模块级初始化（幂等）：与 NacosConfigEditor 一致，避免渲染期副作用
+setupMonaco();
+
+/** 保存状态展示文案 / 配色 / 圆点（与 VSCode 标签页状态语义一致） */
+const STATUS = {
+  saving: { label: '保存中…', cls: 'text-primary', dot: 'bg-primary animate-pulse' },
+  dirty: { label: '未保存', cls: 'text-warning', dot: 'bg-warning' },
+  saved: { label: '已同步', cls: 'text-muted-foreground', dot: 'bg-success' },
+} as const;
 
 /**
- * 远端文件编辑器（CodeMirror 6 封装）。
+ * 远端文件编辑器（Monaco = VSCode 同款内核）。
  *
- * 语法高亮对齐 VSCode 的「自动识别文件格式」：
- * 用 @codemirror/language-data 的 LanguageDescription 描述表，
- * 按文件名（含无扩展名的 Dockerfile/Makefile 等）匹配并按需异步加载语言包。
- * 表里没有的语言（如 Shell/Ruby/Dockerfile 走 legacy-modes）回退为纯文本，不影响编辑。
+ * - 凡 SSH 能打开的文件都走本编辑器：按文件名自动识别语言（nginx.conf / Dockerfile /
+ *   shell / yaml / json / sql / 各类源码…），无匹配时纯文本，不影响打开。
+ * - 主题跟随「设置 → 外观 → 配色方案」；Ctrl/⌘+S 写回远端。
+ * - Monaco 资源全部本地打包（worker 已在 monaco-setup 挂好），离线可用。
  *
- * 其它：主题跟随「设置 → 外观 → 配色方案」（Compartment 热切换）；Ctrl/⌘+S 写回远端。
- *
- * @since 0.3.0
+ * @since 0.4.0
  */
-
-/** 从 language-data 描述表里按文件名找最匹配的语言（与 VSCode 的 detectLanguage 思路一致） */
-function findLanguageDesc(fileName: string) {
-  const lower = fileName.toLowerCase();
-  // 1) filename 正则命中（Dockerfile / Makefile / CMakeLists.txt / nginx.conf 这类）
-  const byFile = languages.find((l) => l.filename?.test(fileName));
-  if (byFile) return byFile;
-  // 2) 精确名称/别名命中
-  const byName = languages.filter((l) => l.alias.includes(lower) || l.name.toLowerCase() === lower);
-  if (byName.length) return byName[0];
-  // 3) 按扩展名命中。
-  //    注意：LanguageDescription.extensions **不带点**（如 'xml' / 'js'），比较时两边都要归一化，
-  //    否则永远匹配不上 → 语言不加载 → 整篇纯文本（这是之前 XML/JS/PY 都没高亮的原因）。
-  const ext = lower.includes('.') ? lower.split('.').pop() ?? '' : '';
-  if (ext) {
-    const byExt = languages.filter((l) => l.extensions.some((e) => e.toLowerCase().replace(/^\./, '') === ext));
-    if (byExt.length) {
-      // 同一扩展名被多语言声明时（如 .h → C / C++ / Objective-C），取声明该扩展名最多的语言
-      return byExt.sort((a, b) => b.extensions.length - a.extensions.length)[0];
-    }
-  }
-  // 4) 复合扩展名（.tar.gz / .tar.bz2 …）取最后一段再试
-  const segs = lower.split('.');
-  if (segs.length >= 3) {
-    const last = segs[segs.length - 1];
-    const byExt = languages.filter((l) => l.extensions.some((e) => e.toLowerCase().replace(/^\./, '') === last));
-    if (byExt.length) return byExt.sort((a, b) => b.extensions.length - a.extensions.length)[0];
-  }
-  return null;
-}
 
 export function RemoteFileEditor({
   connectionId,
@@ -65,28 +39,25 @@ export function RemoteFileEditor({
   /** 保存成功后回调（通知父组件刷新 SFTP 列表） */
   onSaved?: (path: string) => void;
 }) {
-  const hostRef = useRef<HTMLDivElement>(null);
-  const viewRef = useRef<EditorView | null>(null);
-  const langComp = useRef(new Compartment());
-  const themeComp = useRef(new Compartment());
+  const editorRef = useRef<MonacoEditor.IStandaloneCodeEditor | null>(null);
   const onSaveRef = useRef<(() => void) | null>(null);
   const onSavedRef = useRef(onSaved);
   onSavedRef.current = onSaved;
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [content, setContent] = useState('');
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [size, setSize] = useState(0);
-  /** 编辑器实例是否已创建（语言注入必须等 view 就绪，否则 load resolve 时 view 不在 → 永远纯文本） */
-  const [viewReady, setViewReady] = useState(false);
   /** 原始内容（判断是否改动） */
   const originalRef = useRef('');
   const fileName = path.split('/').filter(Boolean).pop() ?? path;
-  // 展示用的语言名：优先用我们自己的映射（覆盖更多，如 nginx.conf → Nginx 配置）
-  const [langLabel, setLangLabel] = useState(() => languageLabel(detectLanguage(path)));
+  const language = monacoLanguageOfPath(path);
+  const themeName = usePrefs((s) => s.prefs.theme);
+  const fontSize = usePrefs((s) => s.prefs.fontSize);
 
-  // 加载远端内容
+  // 加载远端内容（切换连接/路径时重建内容；key 也绑定 path 强制新 model）
   useEffect(() => {
     let alive = true;
     setLoading(true);
@@ -96,6 +67,7 @@ export function RemoteFileEditor({
       .then((r) => {
         if (!alive) return;
         originalRef.current = r.content;
+        setContent(r.content);
         setSize(r.size);
         setDirty(false);
         setLoading(false);
@@ -111,18 +83,18 @@ export function RemoteFileEditor({
   }, [connectionId, path]);
 
   // 保存（Ctrl/⌘+S 或工具条按钮）
-  const doSave = async () => {
-    const view = viewRef.current;
-    if (!view || saving) return;
-    const content = view.state.doc.toString();
-    if (content === originalRef.current) {
+  const doSave = useCallback(async () => {
+    const ed = editorRef.current;
+    if (!ed || saving) return;
+    const text = ed.getValue();
+    if (text === originalRef.current) {
       setDirty(false);
       return;
     }
     setSaving(true);
     try {
-      await api.writeTextFile(connectionId, path, content);
-      originalRef.current = content;
+      await api.writeTextFile(connectionId, path, text);
+      originalRef.current = text;
       setDirty(false);
       onSavedRef.current?.(path);
     } catch (e) {
@@ -130,105 +102,19 @@ export function RemoteFileEditor({
     } finally {
       setSaving(false);
     }
-  };
+  }, [connectionId, path, saving]);
   onSaveRef.current = () => void doSave();
 
-  // 创建编辑器实例（内容加载完成后）
-  useEffect(() => {
-    const host = hostRef.current;
-    if (!host || viewRef.current || loading || error) return;
-    const { theme } = usePrefs.getState().prefs;
-    const view = new EditorView({
-      state: EditorState.create({
-        doc: originalRef.current,
-        extensions: [
-          lineNumbers(),
-          highlightActiveLine(),
-          highlightSelectionMatches(),
-          drawSelection(),
-          rectangularSelection(),
-          crosshairCursor(),
-          highlightSpecialChars(),
-          history(),
-          foldGutter(),
-          indentOnInput(),
-          bracketMatching(),
-          closeBrackets(),
-          autocompletion(),
-          // 语言（异步识别后注入）
-          langComp.current.of([]),
-          // 主题（跟随配色方案）
-          themeComp.current.of(editorTheme(theme)),
-          indentUnit.of('  '),
-          keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...searchKeymap, ...historyKeymap, ...foldKeymap, ...completionKeymap, indentWithTab]),
-          // Ctrl/⌘+S 保存（最高优先级，避免被其它快捷键拦截）
-          Prec.highest(
-            keymap.of([
-              {
-                key: 'Mod-s',
-                run: () => {
-                  onSaveRef.current?.();
-                  return true;
-                },
-              },
-            ]),
-          ),
-          EditorView.theme({
-            '&': { height: '100%', fontSize: 'calc(var(--pref-fs, 15px) * 1.1)' },
-            '.cm-scroller': { fontFamily: '"JetBrains Mono", ui-monospace, Menlo, Consolas, monospace', overflow: 'auto' },
-          }),
-          EditorView.updateListener.of((u) => {
-            if (u.docChanged) setDirty(u.state.doc.toString() !== originalRef.current);
-          }),
-        ],
-      }),
-      parent: host,
+  // Monaco 挂载：注册 Ctrl/⌘+S（优先于编辑器默认命令）
+  const handleMount = useCallback<OnMount>((ed, monaco) => {
+    editorRef.current = ed;
+    ed.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => {
+      onSaveRef.current?.();
     });
-    viewRef.current = view;
-    view.focus();
-    setViewReady(true);
-    return () => {
-      view.destroy();
-      viewRef.current = null;
-      setViewReady(false);
-    };
-  }, [loading, error]);
-
-  // 语法高亮：等编辑器实例就绪后，按文件名自动识别语言并按需加载注入
-  useEffect(() => {
-    let alive = true;
-    if (!viewReady) return;
-    const desc = findLanguageDesc(fileName);
-    if (!desc) {
-      // language-data 没收录（如 .bashrc 这类无扩展名脚本）：退回 file-types 的映射，仅影响标签显示
-      setLangLabel(languageLabel(detectLanguage(path)));
-      return;
-    }
-    setLangLabel(desc.name);
-    // load() 直接返回 LanguageSupport；加载失败降级为纯文本，不影响编辑
-    desc
-      .load()
-      .then((support) => {
-        if (!alive || !viewRef.current) return;
-        viewRef.current.dispatch({ effects: langComp.current.reconfigure([support]) });
-      })
-      .catch((e) => {
-        // 语言包加载失败：保持纯文本，但打出日志便于诊断（不再静默吞掉）
-        // eslint-disable-next-line no-console
-        console.warn(`[RemoteFileEditor] 语言包加载失败（${desc.name}）:`, e);
-      });
-    return () => {
-      alive = false;
-    };
-  }, [fileName, path, viewReady]);
-
-  // 主题热切换
-  const themeName = usePrefs((s) => s.prefs.theme);
-  useEffect(() => {
-    const view = viewRef.current;
-    if (!view) return;
-    view.dispatch({ effects: themeComp.current.reconfigure(editorTheme(themeName)) });
-  }, [themeName]);
+    ed.onDidChangeModelContent(() => {
+      setDirty(ed.getValue() !== originalRef.current);
+    });
+  }, []);
 
   if (error) {
     return (
@@ -248,28 +134,68 @@ export function RemoteFileEditor({
 
   return (
     <div className="flex h-full flex-col">
-      {/* 工具条：文件名 + 语言 + 大小 + 保存状态（统一 flex h-10 shrink-0 items-center gap-2 border-b border-border px-4 规范） */}
-      <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border px-4">
-        <span className="truncate font-medium" title={path}>
-          {fileName}
-        </span>
-        <span className="shrink-0 rounded bg-secondary px-1.5 py-0.5 text-[length:var(--fs-micro)] text-muted-foreground">{langLabel}</span>
-        <span className="shrink-0 text-[length:var(--fs-micro)] text-muted-foreground">{size > 1024 ? `${(size / 1024).toFixed(1)} KB` : `${size} B`}</span>
-        <span className="text-muted-foreground hover:text-foreground">
-          {saving && <span className="text-[11px] text-muted-foreground">保存中…</span>}
-          {!saving && dirty && <span className="text-[11px] text-warning">● 未保存</span>}
-          {!saving && !dirty && <span className="text-[11px] text-muted-foreground">已同步</span>}
-          <Button
-            onClick={() => void doSave()}
-            disabled={!dirty || saving}
-            className="h-6 px-2 text-[11px]"
-            title="保存回远端（Ctrl/⌘+S）"
-          >
-            保存
-          </Button>
-        </span>
+      {/* 工具条：左=文件标识，右=元信息/状态/保存（视觉分层，对齐 VSCode 编辑器头） */}
+      <div className="flex h-11 shrink-0 items-center gap-3 border-b border-border bg-muted/25 px-4">
+        <div className="flex min-w-0 flex-1 items-center gap-2">
+          <FileIcon name={fileName} isDir={false} className="h-4 w-4" />
+          <span className="truncate text-[13px] font-medium text-foreground" title={path}>
+            {fileName}
+          </span>
+          <span className="shrink-0 rounded border border-border/70 bg-background px-1.5 py-px font-mono text-[10px] text-muted-foreground">
+            {language}
+          </span>
+        </div>
+        {(() => {
+          const st = saving ? STATUS.saving : dirty ? STATUS.dirty : STATUS.saved;
+          return (
+            <div className="flex shrink-0 items-center gap-3">
+              <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
+                {size > 1024 ? `${(size / 1024).toFixed(1)} KB` : `${size} B`}
+              </span>
+              <span className="h-4 w-px bg-border" />
+              <span className={`flex items-center gap-1.5 text-[11px] ${st.cls}`}>
+                <span className={`h-1.5 w-1.5 rounded-full ${st.dot}`} />
+                {st.label}
+              </span>
+              <Button
+                variant={dirty && !saving ? 'default' : 'outline'}
+                size="sm"
+                onClick={() => void doSave()}
+                disabled={!dirty || saving}
+                className="h-7 gap-1.5 px-2.5 text-[11px]"
+                title="保存回远端（Ctrl/⌘+S）"
+              >
+                <Icon name="save" className="h-3 w-3" strokeWidth={1.8} />
+                保存
+              </Button>
+            </div>
+          );
+        })()}
       </div>
-      <div ref={hostRef} className="min-h-0 flex-1 overflow-hidden" />
+      {/* Monaco：key 绑 path，切文件时用新 model，避免撤销栈串台 */}
+      <div className="min-h-0 flex-1 overflow-hidden">
+        <Editor
+          key={`${connectionId}:${path}`}
+          height="100%"
+          language={language}
+          theme={monacoThemeOf(themeName)}
+          value={content}
+          onMount={handleMount}
+          options={{
+            fontFamily: '"JetBrains Mono", "SF Mono", Menlo, Consolas, monospace',
+            fontSize,
+            lineHeight: Math.round(fontSize * 1.45),
+            minimap: { enabled: false },
+            scrollBeyondLastLine: false,
+            automaticLayout: true,
+            tabSize: 2,
+            renderLineHighlight: 'line',
+            smoothScrolling: true,
+            wordWrap: 'off',
+          }}
+          loading={<div className="flex h-full items-center justify-center text-[12px] text-muted-foreground">编辑器加载中…</div>}
+        />
+      </div>
     </div>
   );
 }

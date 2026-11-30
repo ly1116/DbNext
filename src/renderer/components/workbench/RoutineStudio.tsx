@@ -1,12 +1,6 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
-import { Compartment, EditorState, Prec } from '@codemirror/state';
-import { EditorView, keymap, lineNumbers, highlightActiveLine, drawSelection, rectangularSelection, crosshairCursor, highlightSpecialChars, Decoration, ViewPlugin, type DecorationSet } from '@codemirror/view';
-import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
-import { searchKeymap, highlightSelectionMatches } from '@codemirror/search';
-import { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap } from '@codemirror/autocomplete';
-import { bracketMatching, indentOnInput, foldGutter, foldKeymap, indentUnit, syntaxHighlighting, HighlightStyle, LanguageSupport, StreamLanguage, type StreamParser } from '@codemirror/language';
-import { tags as t } from '@lezer/highlight';
-import { editorTheme } from '@renderer/theme/editor-themes';
+import type * as Monaco from 'monaco-editor';
+import { setupMonaco, monacoThemeOf } from '@renderer/editor/monaco-setup';
 import { usePrefs } from '@renderer/store/prefsStore';
 import { api } from '@renderer/api';
 import { ErrorBox } from '@renderer/components/common/States';
@@ -25,180 +19,8 @@ import { Button } from '@renderer/components/ui/button';
  * 3. 调试（Oracle DBMS_DEBUG）：单步 / 继续，实时显示**当前行号**与**作用域内变量值**。
  */
 
-/* ---------------- PL/SQL 语法高亮 ---------------- */
-
-/** PL/SQL 关键字（Oracle 保留字 + 流程控制 + 异常处理 + 包） */
-const PLSQL_KEYWORDS = new Set([
-  'BEGIN', 'END', 'IF', 'THEN', 'ELSE', 'ELSIF', 'END IF', 'LOOP', 'END LOOP', 'WHILE', 'FOR', 'FORALL',
-  'RETURN', 'EXIT', 'CONTINUE', 'GOTO', 'CASE', 'WHEN', 'DECLARE', 'EXCEPTION', 'RAISE', 'SQLCODE', 'SQLERRM',
-  'IS', 'NULL', 'TRUE', 'FALSE', 'NOT', 'AND', 'OR', 'IN', 'LIKE', 'BETWEEN', 'EXISTS', 'ALL', 'ANY', 'SOME',
-  'SELECT', 'FROM', 'WHERE', 'INSERT', 'UPDATE', 'DELETE', 'MERGE', 'INTO', 'VALUES', 'SET', 'TABLE',
-  'CREATE', 'ALTER', 'DROP', 'PROCEDURE', 'FUNCTION', 'PACKAGE', 'BODY', 'TRIGGER', 'TYPE', 'VIEW',
-  'REPLACE', 'OR', 'AND', 'NOT', 'OUT', 'INOUT', 'EXECUTE', 'IMMEDIATE', 'RETURNING', 'BULK', 'COLLECT',
-  'PIPE', 'ROW', 'PUSH', 'NOAUTH', 'EDITIONABLE', 'NONEDITIONABLE', 'AUTHID', 'DETERMINISTIC', 'PIPELINED',
-  'RESULT_CACHE', 'PARALLEL_ENABLE', 'EXCEPTION_INIT', 'AGGREGATE', 'UNNEST', 'CAST', 'TREAT', 'REF',
-  'INDEX', 'SEQUENCE', 'COMMIT', 'ROLLBACK', 'SAVEPOINT', 'OPEN', 'CLOSE', 'FETCH', 'CURSOR', 'FOR_RECORD',
-  'PRAGMA', 'BULK', 'COLLECT', 'FORALL', 'SAVE', 'EXCEPTIONS', 'RESTRICT_REFERENCES',
-  'AUTHID', 'CURRENT_USER', 'SESSION_USER', 'SYS_CONTEXT', 'DUAL', 'CONNECT', 'STARTUP', 'MINUS', 'UNION',
-  'GROUP', 'ORDER', 'HAVING', 'DISTINCT', 'ROWNUM', 'LEVEL',
-]);
-
-const PLSQL_TYPES = new Set([
-  'NUMBER', 'VARCHAR2', 'NVARCHAR2', 'CHAR', 'NCHAR', 'VARCHAR', 'CLOB', 'NCLOB', 'LONG', 'RAW',
-  'BLOB', 'BFILE', 'DATE', 'TIMESTAMP', 'INTERVAL', 'PLS_INTEGER', 'NATURAL', 'NATURALN', 'POSITIVE',
-  'POSITIVEN', 'SIGNTYPE', 'SIMPLE_INTEGER', 'BINARY_FLOAT', 'BINARY_DOUBLE', 'BOOLEAN', 'ROWID', 'UROWID',
-  'XMLTYPE', 'ANY', 'SYS_REFCURSOR', 'REF', 'TABLE', 'VARRAY', 'RECORD', 'OBJECT',
-]);
-
-/** PL/SQL 语法高亮样式（token 分类 → 颜色由主题决定，这里用 editorTheme 的语义位） */
-const plsqlHighlight = HighlightStyle.define([
-  { tag: t.keyword, color: 'var(--pl-kw)' },
-  { tag: [t.controlKeyword, t.moduleKeyword], color: 'var(--pl-kw2)', fontWeight: '600' },
-  { tag: [t.typeName, t.className, t.namespace], color: 'var(--pl-type)' },
-  { tag: [t.string, t.special(t.string)], color: 'var(--pl-str)' },
-  { tag: [t.number, t.bool, t.null], color: 'var(--pl-num)' },
-  { tag: [t.comment, t.lineComment, t.blockComment], color: 'var(--pl-cmt)', fontStyle: 'italic' },
-  { tag: [t.variableName], color: 'var(--pl-var)' },
-  { tag: [t.function(t.variableName), t.function(t.propertyName)], color: 'var(--pl-fn)' },
-  { tag: [t.operator], color: 'var(--pl-op)' },
-  { tag: [t.punctuation, t.separator, t.bracket], color: 'var(--pl-op)' },
-  { tag: [t.definitionKeyword], color: 'var(--pl-kw2)', fontWeight: '600' },
-  { tag: [t.processingInstruction], color: 'var(--pl-cmt)' },
-]);
-
-/** 基于 TokenTable 的完整 PL/SQL 语言（把关键字/类型/绑定变量分类着色） */
-const plsqlStreamParser: StreamParser<unknown> = {
-  name: 'plsql',
-  token(stream, _state) {
-    if (stream.eatSpace()) return null;
-    const ch = stream.peek();
-    // 单引号字符串（含 '' 转义）
-    if (ch === "'") {
-      stream.next();
-      while (!stream.eol()) {
-        const c = stream.next();
-        if (c === "'") {
-          if (stream.peek() === "'") stream.next();
-          else break;
-        }
-      }
-      return 'string';
-    }
-    // 双引号标识符
-    if (ch === '"') {
-      stream.next();
-      while (!stream.eol() && stream.next() !== '"');
-      return 'variableName';
-    }
-    // 注释：-- 行注释（注意不能只匹配单个 '-'，否则负数如 -20001 会被整行吞掉）
-    if (ch === '-' && stream.match('--')) {
-      stream.skipToEnd();
-      return 'comment';
-    }
-    if (ch === '/' && stream.match('/*')) {
-      let prev = '';
-      while (!stream.eol()) {
-        const c = String(stream.next() ?? '');
-        if (prev === '*' && c === '/') break;
-        prev = c;
-      }
-      return 'comment';
-    }
-    // 绑定变量 :name（PL/SQL 特有，重要——调试时最常看的就是它们）
-    if (ch === ':') {
-      stream.next();
-      if (/[A-Za-z_]/.test(stream.peek() ?? '')) {
-        stream.match(/^[A-Za-z_][A-Za-z0-9_$#]*/);
-        return 'variableName';
-      }
-      stream.match(/^[^A-Za-z0-9_]*/);
-      return 'operator';
-    }
-    // 数字
-    if (/[0-9]/.test(ch ?? '')) {
-      stream.match(/^\d+(\.\d+)?([eE][+-]?\d+)?|^\d+\.\d*/);
-      return 'number';
-    }
-    // q'[ ... ]' 跨行字符串（必须放在标识符分支之前，否则 q 会被当变量吞掉）
-    if (/[qQ]/.test(ch ?? '') && stream.match(/^[qQ]'/)) {
-      let prev = '';
-      while (!stream.eol()) {
-        const c = stream.next() ?? '';
-        if (prev === "'" && c === ']') break;
-        prev = c;
-      }
-      return 'string';
-    }
-    // 标识符 / 关键字（自行截取词文本，避免依赖 stream.current() 的实现细节）
-    if (/[A-Za-z_#&]/.test(ch ?? '')) {
-      let word = '';
-      while (!stream.eol()) {
-        const c = stream.peek() ?? '';
-        if (!/[A-Za-z0-9_$#&]/.test(c)) break;
-        word += c;
-        stream.next();
-      }
-      const upper = word.toUpperCase();
-      if (PLSQL_KEYWORDS.has(upper)) return 'keyword';
-      if (PLSQL_TYPES.has(upper)) return 'typeName';
-      return 'variableName';
-    }
-    // 运算符 / 标点
-    if (/^[+\-*/<>=!|:&%^~(),;.{}[\]@$#]/.test(ch ?? '')) {
-      stream.next();
-      return /[(),;.{}[\]]/.test(ch ?? '') ? 'punctuation' : 'operator';
-    }
-    // 兜底：必须推进 stream，否则 CodeMirror 抛 "Stream parser failed to advance stream"
-    stream.next();
-    return null;
-  },
-  languageData: { commentTokens: { line: '--', block: { open: '/*', close: '*/' } } },
-};
-
-const plsqlSupport = new LanguageSupport(StreamLanguage.define(plsqlStreamParser));
-
-/** 把 PL/SQL 颜色变量挂到编辑器容器上（跟随主题） */
-function usePlsqlVars(prefTheme: string) {
-  useEffect(() => {
-    // 与 editorTheme 保持同一套语义色：紫=关键字、青=类型、绿=字符串、橙=数字、灰=注释
-    // 注意：主题色是 RGB 三元组变量（--c-*），必须包 rgb() 才是合法颜色值
-    const root = document.documentElement;
-    root.style.setProperty('--pl-kw', 'rgb(var(--c-accent))');
-    root.style.setProperty('--pl-kw2', 'rgb(var(--c-ai))');
-    root.style.setProperty('--pl-type', 'rgb(var(--c-ok))');
-    root.style.setProperty('--pl-str', 'rgb(var(--c-prod))');
-    root.style.setProperty('--pl-num', 'rgb(var(--c-warn))');
-    root.style.setProperty('--pl-cmt', 'rgb(var(--c-dim2))');
-    root.style.setProperty('--pl-var', 'rgb(var(--c-fg))');
-    root.style.setProperty('--pl-fn', 'rgb(var(--c-accent2))');
-    root.style.setProperty('--pl-op', 'rgb(var(--c-dim))');
-  }, [prefTheme]);
-}
-
-/* ---------------- 断点/当前行高亮插件 ---------------- */
-
-/**
- * 调试可视化：把当前执行行整行高亮（左侧强调条 + 淡黄底）。
- * line 为 1 起（DBMS_DEBUG 的行号语义）。
- */
-function debugLineHighlighter(lineGetter: { current: number }) {
-  const build = (line: number): DecorationSet => {
-    if (!line || line < 1) return Decoration.none;
-    return Decoration.set([Decoration.line({ class: 'cm-debug-line' }).range(line - 1)]);
-  };
-  return ViewPlugin.fromClass(
-    class {
-      deco: DecorationSet;
-      constructor() {
-        this.deco = build(lineGetter.current);
-      }
-      update(u: { viewportChanged: boolean; docChanged: boolean }) {
-        if (u.viewportChanged || u.docChanged) this.deco = build(lineGetter.current);
-      }
-    },
-    { decorations: (v) => v.deco },
-  );
-}
+// Monaco（VSCode 同款内核）：PL/SQL 语言与主题已在 monaco-setup 注册，模块级初始化幂等
+const monaco = setupMonaco();
 
 /* ---------------- 主组件 ---------------- */
 
@@ -246,9 +68,8 @@ export function RoutineStudio({
   const [previewErr, setPreviewErr] = useState<string | null>(null);
 
   const hostRef = useRef<HTMLDivElement>(null);
-  const viewRef = useRef<EditorView | null>(null);
-  const langComp = useRef(new Compartment());
-  const themeComp = useRef(new Compartment());
+  const editorRef = useRef<Monaco.editor.IStandaloneCodeEditor | null>(null);
+  const debugDecosRef = useRef<Monaco.editor.IEditorDecorationsCollection | null>(null);
   const debugLineRef = useRef(0);
   const saveRef = useRef<(() => void) | null>(null);
   const execRef = useRef<(() => void) | null>(null);
@@ -258,7 +79,7 @@ export function RoutineStudio({
   const insertTextRef = useRef<((v: string) => void) | null>(null);
 
   const themeName = usePrefs((s) => s.prefs.theme);
-  usePlsqlVars(themeName);
+  const fontSize = usePrefs((s) => s.prefs.fontSize);
 
   /* —— 加载定义 —— */
   const load = async () => {
@@ -300,78 +121,63 @@ export function RoutineStudio({
     };
   }, [connId, schema, name, pgDb, isRoutine, def?.ddl]);
 
-  /* —— CodeMirror 实例 —— */
+  /* —— Monaco 编辑器实例 —— */
   useEffect(() => {
     const host = hostRef.current;
-    if (!host || viewRef.current || loading || error) return;
-    const view = new EditorView({
-      state: EditorState.create({
-        doc: text,
-        extensions: [
-          lineNumbers(),
-          highlightActiveLine(),
-          highlightSelectionMatches(),
-          drawSelection(),
-          rectangularSelection(),
-          crosshairCursor(),
-          highlightSpecialChars(),
-          history(),
-          foldGutter(),
-          indentOnInput(),
-          bracketMatching(),
-          closeBrackets(),
-          autocompletion(),
-          // PL/SQL 语法高亮
-          langComp.current.of(plsqlSupport),
-          syntaxHighlighting(plsqlHighlight),
-          themeComp.current.of(editorTheme(themeName)),
-          indentUnit.of('  '),
-          // 调试当前行高亮
-          debugLineHighlighter(debugLineRef),
-          keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...searchKeymap, ...historyKeymap, ...foldKeymap, ...completionKeymap, indentWithTab]),
-          // 调试快捷键：F8 = 继续，F10 = 单步，Shift+F5 = 结束调试
-          Prec.highest(
-            keymap.of([
-              { key: 'Mod-s', run: () => (saveRef.current?.(), true) },
-              { key: 'F8', run: () => (dbgStartRef.current?.(), true) },
-              { key: 'F10', run: () => (dbgStepRef.current?.('step'), true) },
-              { key: 'Shift-F8', run: () => (dbgStepRef.current?.('continue'), true) },
-              { key: 'Shift-F5', run: () => (dbgStopRef.current?.(), true) },
-            ]),
-          ),
-          EditorView.theme({
-            '&': { height: '100%', fontSize: 'calc(var(--pref-fs, 15px) * 1.1)' },
-            '.cm-scroller': { fontFamily: '"JetBrains Mono", ui-monospace, Menlo, Consolas, monospace', overflow: 'auto' },
-            // 调试当前执行行：淡黄底 + 左侧强调条
-            '.cm-debug-line': { backgroundColor: 'rgba(234, 179, 8, 0.16)', boxShadow: 'inset 3px 0 0 var(--warn)' },
-          }),
-          EditorView.updateListener.of((u) => {
-            if (u.docChanged) setText(u.state.doc.toString());
-          }),
-        ],
-      }),
-      parent: host,
+    if (!host || editorRef.current || loading || error) return;
+    const { theme, fontSize } = usePrefs.getState().prefs;
+    const ed = monaco.editor.create(host, {
+      value: text,
+      // 视图/物化视图定义是 SQL，过程/函数是 PL/SQL
+      language: isRoutine ? 'plsql' : 'sql',
+      theme: monacoThemeOf(theme),
+      fontFamily: '"JetBrains Mono", "SF Mono", Menlo, Consolas, monospace',
+      fontSize,
+      lineHeight: Math.round(fontSize * 1.5),
+      automaticLayout: true,
+      minimap: { enabled: false },
+      scrollBeyondLastLine: false,
+      lineNumbersMinChars: 3,
+      renderLineHighlight: 'line',
+      smoothScrolling: true,
+      tabSize: 2,
+      wordWrap: 'off',
     });
-    viewRef.current = view;
+    editorRef.current = ed;
+    debugDecosRef.current = ed.createDecorationsCollection();
+    ed.onDidChangeModelContent(() => setText(ed.getValue()));
+
+    // 快捷键：Ctrl/⌘+S 保存；F8 启动调试、F10 单步、Shift+F8 继续、Shift+F5 结束
+    ed.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => saveRef.current?.());
+    ed.addCommand(monaco.KeyCode.F8, () => dbgStartRef.current?.());
+    ed.addCommand(monaco.KeyCode.F10, () => dbgStepRef.current?.('step'));
+    ed.addCommand(monaco.KeyMod.Shift | monaco.KeyCode.F8, () => dbgStepRef.current?.('continue'));
+    ed.addCommand(monaco.KeyMod.Shift | monaco.KeyCode.F5, () => dbgStopRef.current?.());
+
     insertTextRef.current = (v: string) => {
-      const v2 = viewRef.current;
-      if (!v2) return;
-      const { from, to } = v2.state.selection.main;
-      v2.dispatch({ changes: { from, to, insert: v }, selection: { anchor: from + v.length } });
-      v2.focus();
+      const e = editorRef.current;
+      if (!e) return;
+      const sel = e.getSelection();
+      if (!sel) return;
+      e.executeEdits('insert', [{ range: sel, text: v, forceMoveMarkers: true }]);
+      e.focus();
     };
     return () => {
-      view.destroy();
-      viewRef.current = null;
+      debugDecosRef.current?.clear();
+      ed.dispose();
+      editorRef.current = null;
+      debugDecosRef.current = null;
     };
-  }, [loading, error]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading, error, isRoutine]);
 
-  // 主题热切换
+  // 主题 / 字号热切换
   useEffect(() => {
-    const view = viewRef.current;
-    if (!view) return;
-    view.dispatch({ effects: themeComp.current.reconfigure(editorTheme(themeName)) });
+    monaco.editor.setTheme(monacoThemeOf(themeName));
   }, [themeName]);
+  useEffect(() => {
+    editorRef.current?.updateOptions({ fontSize, lineHeight: Math.round(fontSize * 1.5) });
+  }, [fontSize]);
 
   /* —— 操作 —— */
   const save = async () => {
@@ -456,18 +262,27 @@ export function RoutineStudio({
   };
   dbgStopRef.current = () => void dbgStop();
 
-  /** 设置当前执行行并滚动到可见 */
+  /** 设置当前执行行：淡黄底 + 左侧强调条，并滚动到可见 */
   const applyDebugLine = (line: number) => {
     debugLineRef.current = line;
-    const view = viewRef.current;
-    if (!view || !line) return;
-    const pos = Math.min(view.state.doc.length, Math.max(0, line - 1));
-    view.dispatch({ selection: { anchor: pos }, scrollIntoView: true });
+    const ed = editorRef.current;
+    const decos = debugDecosRef.current;
+    if (!ed || !decos) return;
+    if (!line || line < 1) {
+      decos.clear();
+      return;
+    }
+    const model = ed.getModel();
+    if (!model || line > model.getLineCount()) return;
+    decos.set([{
+      range: new monaco.Range(line, 1, line, model.getLineMaxColumn(line)),
+      options: { isWholeLine: true, className: 'plsql-debug-line', linesDecorationsClassName: 'plsql-debug-bar' },
+    }]);
+    ed.revealLineInCenter(line);
   };
   /** 调试状态变化后强制重绘装饰 */
   const forceRedraw = () => {
-    const view = viewRef.current;
-    if (view) view.dispatch({});
+    applyDebugLine(debugLineRef.current);
   };
 
   // 调试会话销毁时释放连接
@@ -569,7 +384,13 @@ export function RoutineStudio({
   ) : loading ? (
     <div className="p-3 text-[length:calc(var(--pref-fs)*0.857)] text-muted-foreground">加载定义…</div>
   ) : (
-    <div ref={hostRef} className="min-h-0 flex-1" />
+    <>
+      <div ref={hostRef} className="min-h-0 flex-1" />
+      <style>{`
+        .plsql-debug-line { background: rgba(234, 179, 8, 0.16); }
+        .plsql-debug-bar { background: hsl(var(--warn)); width: 3px !important; margin-left: 3px; }
+      `}</style>
+    </>
   );
 
   /** 右信息卡：过程 = 参数 + 执行结果 + 调试变量；视图 = 数据预览 */

@@ -321,15 +321,6 @@ export function WorkbenchScreen() {
                       </div>
                     );
                   })}
-                  {/* 「+」新终端标签：为当前激活主机再开一个独立会话（同一主机可多开） */}
-                  <button
-                    onClick={() => activeTermConn && openTerminal(activeTermConn)}
-                    disabled={!activeTermConn}
-                    className="ml-0.5 flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
-                    title="新建终端标签（同一主机可开多个独立会话）"
-                  >
-                    <Icon name="plus" className="h-3.5 w-3.5" strokeWidth={2.2} />
-                  </button>
                   {/* 远端文件编辑标签（SFTP 打开的文件，VSCode 式独立标签；预览标签斜体，双击转正式） */}
                   {editorTabs.map((t) => {
                     const isActive = activeEditorId === t.id;

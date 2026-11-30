@@ -721,11 +721,10 @@ export function DbTree({ width = 252 }: { width?: number }) {
                   title={c.status === 'connected' ? '单击展开/折叠 db 列表；右键更多操作' : '单击连接并展开 db 列表；右键更多操作'}
                 >
                   <Chevron open={open} />
+                  {/* 状态点与 SSH 树保持一致：放在图标前、名字前（不再用 ml-auto 推到行尾） */}
+                  <StatusDot status={c.status} />
                   <ConnIcon kind={c.kind} />
                   <span className="truncate font-medium text-foreground">{c.name}</span>
-                  <span className="ml-auto flex shrink-0 items-center gap-1.5 pl-1">
-                    <StatusDot status={c.status} />
-                  </span>
                 </button>
               </ConnectionInfoCard>
 
