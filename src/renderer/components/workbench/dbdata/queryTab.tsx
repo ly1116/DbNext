@@ -5,6 +5,7 @@ import { api } from '@renderer/api';
 import { useConnections } from '@renderer/store/connectionStore';
 import { useScriptStore } from '@renderer/store/scriptStore';
 import { usePrefs } from '@renderer/store/prefsStore';
+import { useTabVisible } from '@renderer/utils/useTabVisible';
 import { Markdown } from '@renderer/components/common/Markdown';
 import { SqlEditor } from '@renderer/components/workbench/SqlEditor';
 import { Button } from '@renderer/components/ui/button';
@@ -41,8 +42,51 @@ function QResTab({ label, badge, active, onClick }: { label: string; badge?: str
   );
 }
 
+/**
+ * 脚本多结果集的只读网格（DataGrip 式多结果标签）。
+ *
+ * 复用 EditableGrid 的虚拟滚动/列宽/复制能力，但 editable=false，
+ * 且所有编辑相关 props 传空值——脚本结果不支持回写。
+ */
+function MultiResultGrid({ columns, rows }: { columns: QueryColumn[]; rows: Record<string, unknown>[] }) {
+  const displayRows = useMemo(() => rows.map((row, ri) => ({ ri, row })), [rows]);
+  return (
+    <EditableGrid
+      columns={columns}
+      pkCols={[]}
+      displayRows={displayRows}
+      newRows={[]}
+      newRowAnchors={[]}
+      edits={{}}
+      deleted={EMPTY_SET_NUM}
+      editing={null}
+      selected={null}
+      curCol={null}
+      selRows={EMPTY_SET_NUM}
+      selCols={EMPTY_SET_STR}
+      editable={false}
+      sort={null}
+      onCellDblClick={() => {}}
+      onCellChange={() => {}}
+      onEditEnd={() => {}}
+      onCommitShortcut={() => {}}
+      onNewChange={() => {}}
+      onCellMouseDown={() => {}}
+      onCellMouseEnter={() => {}}
+      onHeaderMouseDown={() => {}}
+      onHeaderMouseEnter={() => {}}
+      onGutterMouseDown={() => {}}
+      onGutterMouseEnter={() => {}}
+      onSort={() => {}}
+      isPg={false}
+    />
+  );
+}
+
 export function QueryTab({ connId, tabId, initialSql, initialDb }: { connId: string; tabId: string; initialSql?: string; /** 初始库/模式（树中选中节点新建查询时携带）：MySQL=库 / PG=库 / Oracle=模式 */ initialDb?: string }) {
   const conn = useConnections((s) => s.connections.find((c) => c.id === connId));
+  // 常驻挂载：隐藏 tab 的自动刷新/快捷键必须跳过，见 useTabVisible
+  const { ref: rootRef, isHidden } = useTabVisible();
   // SQL 持久化：脚本打开带 initialSql > 按标签 ID 恢复本标签内容 > 新标签回退到该连接上次的 SQL
   const lastSqlKey = `dataroost.qsql.conn.${connId}`;
   const tabSqlKey = `dataroost.qsql.tab.${tabId}`;
@@ -144,6 +188,13 @@ export function QueryTab({ connId, tabId, initialSql, initialDb }: { connId: str
   const [pkCols, setPkCols] = useState<string[]>([]);
   /** 脚本运行结果（多语句逐条日志；单条语句仍走普通 run 的网格展示） */
   const [scriptResult, setScriptResult] = useState<ScriptResult | null>(null);
+  /** 多结果集：脚本运行中 SELECT 语句的结果网格索引（对应 scriptResult.statements 的下标） */
+  const [multiSel, setMultiSel] = useState<number | null>(null);
+  /** 脚本产生的多结果集（只包含有 result 的 SELECT 语句） */
+  const multiResults = useMemo(
+    () => (scriptResult?.statements ?? []).map((s, i) => ({ s, i })).filter((x) => x.s.result),
+    [scriptResult],
+  );
   /** 结果区页签（Navicat 式）：数据表（网格/语句数据）/ 结果（逐条语句执行表 + 进度条）/ 图表 / 消息 */
   const [qresTab, setQresTab] = useState<'data' | 'summary' | 'chart' | 'message'>('data');
   /** 「结果」页选中的语句序号（点击行 → 「数据表」页展示该语句返回的数据） */
@@ -361,6 +412,7 @@ export function QueryTab({ connId, tabId, initialSql, initialDb }: { connId: str
     setLoading(true);
     setError(null);
     setScriptResult(null);
+    setMultiSel(null);
     setAiAsked(instruction);
     setAiAnswer('');
     setAiStreaming(true);
@@ -419,6 +471,7 @@ export function QueryTab({ connId, tabId, initialSql, initialDb }: { connId: str
     setLoading(true);
     setError(null);
     setScriptResult(null);
+    setMultiSel(null);
     setAiAsked(null);
     setHasRun(true);
     lastSqlRef.current = text;
@@ -543,12 +596,16 @@ export function QueryTab({ connId, tabId, initialSql, initialDb }: { connId: str
     setAiAsked(null);
     setHasRun(true);
     setScriptResult(null);
+    setMultiSel(null);
     try {
       const prefs = usePrefs.getState().prefs;
       const r = await withTimeout(api.runScript(connId, text, conn?.kind === 'oracle' ? undefined : activeDbRef.current), prefs.queryTimeoutSec, () => { void api.cancelQuery(connId, conn?.kind === 'oracle' ? undefined : activeDbRef.current).catch(() => {}); });
       setScriptResult(r);
       setSumSel(null);
-      setQresTab('summary');
+      // 多结果集：默认选中第一个 SELECT 的结果网格并切到数据表页；没有 SELECT 就保持结果日志页
+      const firstData = r.statements.findIndex((s) => !!s.result);
+      setMultiSel(firstData >= 0 ? firstData : null);
+      setQresTab(firstData >= 0 ? 'data' : 'summary');
       pushHistory(text.replace(/\s+/g, ' ').slice(0, 200));
     } catch (e) {
       setError(errMsg(e));
@@ -777,12 +834,21 @@ export function QueryTab({ connId, tabId, initialSql, initialDb }: { connId: str
   useEffect(() => {
     if (!autoRefresh) return;
     if (!lastSqlRef.current) return;
-    const h = window.setInterval(() => { void gotoResPageRef.current(resPageRef.current); }, AUTO_REFRESH_MS);
+    const h = window.setInterval(() => {
+      // 常驻挂载：隐藏 tab 继续自动刷新会真实查库并改写隐藏 tab 状态
+      if (isHidden()) return;
+      void gotoResPageRef.current(resPageRef.current);
+    }, AUTO_REFRESH_MS);
     return () => window.clearInterval(h);
   }, [autoRefresh]);
 
+  // 关闭 tab 时清理未执行的 SQL 持久化定时器
+  useEffect(() => () => {
+    if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
+  }, []);
+
   return (
-    <div className="flex min-h-0 flex-1 flex-col bg-background">
+    <div ref={rootRef} className="flex min-h-0 flex-1 flex-col bg-background">
       {/* 顶部工具栏（Navicat 图标式）：左=运行/脚本/格式化/解释/历史/保存；右=连接信息 */}
       <div className="flex h-9 shrink-0 items-center gap-1 border-b border-border px-2 text-[length:calc(var(--pref-fs)*0.786)]">
         <Button size="sm" variant="ghost" className="h-7 gap-1 px-2 text-[length:calc(var(--pref-fs)*0.786)] text-success" onClick={() => void run()} disabled={loading} title="运行（Ctrl/⌘+Enter）：有选中只跑选中，否则全文">
@@ -937,7 +1003,15 @@ export function QueryTab({ connId, tabId, initialSql, initialDb }: { connId: str
                         </thead>
                         <tbody>
                           {summaryRows.map((s) => (
-                            <tr key={s.index} className={`cursor-pointer border-b border-border/50 transition-colors hover:bg-secondary/60 ${sumSel === s.index ? 'bg-secondary' : ''}`} onClick={() => { setSumSel(s.index); if (s.ok && !scriptResult) setQresTab('data'); }}>
+                            <tr key={s.index} className={`cursor-pointer border-b border-border/50 transition-colors hover:bg-secondary/60 ${sumSel === s.index ? 'bg-secondary' : ''}`} onClick={() => {
+                              setSumSel(s.index);
+                              // 脚本模式：点有结果集的 SELECT 行 → 跳到多结果集标签；单语句模式 → 普通数据页
+                              const si = scriptResult?.statements.findIndex((x) => x.index === s.index) ?? -1;
+                              if (scriptResult && si >= 0 && scriptResult.statements[si].result) {
+                                setMultiSel(si);
+                                setQresTab('data');
+                              } else if (s.ok && !scriptResult) setQresTab('data');
+                            }}>
                               <td className="px-2 py-1 tabular-nums text-muted-foreground">{s.index}</td>
                               <td className="max-w-[420px] truncate px-2 py-1 font-mono" title={s.sql}>{s.sql.replace(/\s+/g, ' ').slice(0, 90)}</td>
                               <td className="px-2 py-1">{s.ok ? <span className="text-success">成功</span> : <span className="text-destructive" title={s.error}>失败</span>}</td>
@@ -948,6 +1022,36 @@ export function QueryTab({ connId, tabId, initialSql, initialDb }: { connId: str
                         </tbody>
                       </table>
                     )}
+                  </div>
+                ) : multiResults.length > 0 && multiSel != null ? (
+                  /* 脚本多结果集（DataGrip 式）：顶部结果标签条 + 对应只读网格 */
+                  <div className="flex min-h-0 flex-1 flex-col">
+                    <div className="flex h-8 shrink-0 items-stretch gap-0.5 overflow-x-auto border-b border-border bg-muted/30 px-1.5">
+                      {multiResults.map(({ s, i }) => (
+                        <button
+                          key={s.index}
+                          onClick={() => setMultiSel(i)}
+                          title={`第 ${s.index} 条：${s.sql.replace(/\s+/g, ' ').slice(0, 120)}`}
+                          className={`flex shrink-0 items-center gap-1.5 border-b-2 px-2.5 text-[length:calc(var(--pref-fs)*0.786)] transition-colors ${
+                            multiSel === i ? 'border-primary font-medium text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'
+                          }`}
+                        >
+                          <span>结果 {s.index}</span>
+                          <span className="tabular-nums text-muted-foreground">{s.result?.rows.length ?? 0}</span>
+                          {s.result?.truncated && <span className="text-warning" title="结果超过 5000 行，仅显示前 5000 行">ⓘ</span>}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="min-h-0 flex-1">
+                      {multiResults.find((x) => x.i === multiSel)?.s.result ? (
+                        <MultiResultGrid
+                          columns={multiResults.find((x) => x.i === multiSel)!.s.result!.columns}
+                          rows={multiResults.find((x) => x.i === multiSel)!.s.result!.rows}
+                        />
+                      ) : (
+                        <div className="p-3 text-muted-foreground">该语句无结果集</div>
+                      )}
+                    </div>
                   </div>
                 ) : columns ? (
                   /* 数据表页：结果网格，复用表数据页的 EditableGrid */
@@ -987,8 +1091,17 @@ export function QueryTab({ connId, tabId, initialSql, initialDb }: { connId: str
 
               {/* 底部状态栏（结果页脚：行数/耗时/SQL/分页/导出） */}
               <div className="flex h-7 shrink-0 items-center gap-3 border-t border-border px-3 text-[length:calc(var(--pref-fs)*0.786)] text-muted-foreground">
-                <span className="shrink-0 tabular-nums">共 {rows.length} 行{hasMore ? '+' : ''}</span>
-                {elapsedMs > 0 && <span className="shrink-0 tabular-nums">{elapsedMs} ms</span>}
+                {multiResults.length > 0 && multiSel != null && qresTab === 'data' ? (
+                  <>
+                    <span className="shrink-0 tabular-nums">共 {multiResults.find((x) => x.i === multiSel)?.s.result?.rows.length ?? 0} 行{multiResults.find((x) => x.i === multiSel)?.s.result?.truncated ? '+（截断）' : ''}</span>
+                    <span className="shrink-0 tabular-nums">第 {multiSel + 1} 条 · {multiResults.find((x) => x.i === multiSel)?.s.elapsedMs ?? 0} ms</span>
+                  </>
+                ) : (
+                  <>
+                    <span className="shrink-0 tabular-nums">共 {rows.length} 行{hasMore ? '+' : ''}</span>
+                    {elapsedMs > 0 && <span className="shrink-0 tabular-nums">{elapsedMs} ms</span>}
+                  </>
+                )}
                 {lastSqlRef.current && <span className="min-w-0 flex-1 truncate font-mono" title={lastSqlRef.current}>{lastSqlRef.current.replace(/\s+/g, ' ').slice(0, 120)}</span>}
                 <span className="flex-1" />
                 {selCell && <span className="shrink-0 tabular-nums">1 个单元 1 行</span>}

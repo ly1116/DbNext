@@ -10,6 +10,7 @@ import { useConnections } from '@renderer/store/connectionStore';
 import { ErrorBox } from '@renderer/components/common/States';
 import { CreateTableDialog } from '@renderer/components/common/CreateTableDialog';
 import { errMsg } from '@renderer/utils/errMsg';
+import { useTabVisible } from '@renderer/utils/useTabVisible';
 import { confirmDialog, promptDialog } from '@renderer/components/common/PromptDialog';
 import type { DbTab } from '@renderer/store/appStore';
 import type { DbObjectMeta } from '@shared/types';
@@ -158,6 +159,8 @@ function ColTh({
 
 export function ObjListTab({ tab }: { tab: Extract<DbTab, { type: 'objlist' }> }) {
   const openDbTab = useAppStore((s) => s.openDbTab);
+  // 常驻挂载：隐藏 tab 的 Ctrl+F/Cmd+A 不能抢焦点或切换勾选
+  const { ref: rootRef, isHidden } = useTabVisible();
   const [items, setItems] = useState<DbObjectMeta[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -387,6 +390,7 @@ export function ObjListTab({ tab }: { tab: Extract<DbTab, { type: 'objlist' }> }
       return false;
     };
     const onKey = (e: KeyboardEvent) => {
+      if (isHidden()) return; // 常驻挂载：隐藏 tab 不响应全局快捷键
       if (!(e.metaKey || e.ctrlKey)) return;
       const key = e.key.toLowerCase();
       if (key === 'f') {
@@ -490,6 +494,7 @@ export function ObjListTab({ tab }: { tab: Extract<DbTab, { type: 'objlist' }> }
 
   return (
     <div
+      ref={rootRef}
       className="flex min-h-0 flex-1 flex-col overflow-hidden p-2.5"
       onContextMenu={(e) => { e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY }); }}
     >
@@ -637,8 +642,11 @@ export function ObjListTab({ tab }: { tab: Extract<DbTab, { type: 'objlist' }> }
                       </TableCell>
                       {hasStorage(tab.kind) && (
                         <>
-                          <TableCell className={cn(cell, 'whitespace-nowrap text-right tabular-nums', it.rows ? 'text-primary' : 'text-muted-foreground')}>
-                            {fmtNum(it.rows)}
+                          <TableCell
+                            className={cn(cell, 'whitespace-nowrap text-right tabular-nums', it.rows != null && !it.rowsEstimated ? 'text-primary' : 'text-muted-foreground')}
+                            title={it.rowsEstimated ? '数据库估算值（精确统计超时或未完成），点击「刷新」重试' : '真实行数'}
+                          >
+                            {it.rowsEstimated && it.rows != null ? `~${fmtNum(it.rows)}` : fmtNum(it.rows)}
                           </TableCell>
                           <TableCell className={cn(cell, 'whitespace-nowrap text-right tabular-nums text-muted-foreground')}>
                             {fmtBytes(it.sizeBytes)}
@@ -675,7 +683,7 @@ export function ObjListTab({ tab }: { tab: Extract<DbTab, { type: 'objlist' }> }
         <div className="flex h-7 shrink-0 items-center justify-between border-t border-border bg-muted px-4 font-mono text-[length:calc(var(--pref-fs)*0.6875)] text-muted-foreground">
           <span className="truncate">
             {items
-              ? `共 ${items.length} 个${kindLabel}${hasStorage(tab.kind) ? ` · 总行数 ${fmtNum(items.reduce((s, x) => s + (x.rows ?? 0), 0))} · 占用 ${fmtBytes(items.reduce((s, x) => s + (x.sizeBytes ?? 0), 0))}` : ''}`
+              ? `共 ${items.length} 个${kindLabel}${hasStorage(tab.kind) ? ` · 总行数 ${items.some((x) => x.rowsEstimated) ? '≈' : ''}${fmtNum(items.reduce((s, x) => s + (x.rows ?? 0), 0))} · 占用 ${fmtBytes(items.reduce((s, x) => s + (x.sizeBytes ?? 0), 0))}` : ''}`
               : ''}
           </span>
           <span className="shrink-0">

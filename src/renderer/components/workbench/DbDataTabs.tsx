@@ -13,9 +13,10 @@ import { UsersTab } from './dbdata/usersTab';
  * Redis / Nacos 三类页面属于 screens 层，为避免 components 反向依赖 screens 形成层间闭环，
  * 由 WorkbenchScreen 通过 render* 回调注入（控制反转）。
  *
- * 【常驻挂载】库表/查询/对象列表等标签全部挂载、切换仅改可见性 —— 否则切换 tab 会卸载组件，
- * 丢失筛选条件/排序/搜索/分页等本地状态（用户反馈「切换 tab 后条件丢失」）。
- * Redis/Nacos 例外：它们挂载时会建立订阅/连接，常驻会泄漏，仍按需渲染。
+ * 【常驻挂载】库表/查询/对象列表/Nacos 等标签全部挂载、切换仅改可见性 —— 否则切换 tab 会卸载组件，
+ * 丢失筛选条件/排序/搜索/分页等本地状态（用户反馈「切换 tab 后条件丢失」「Nacos 搜索清空重加载」）。
+ * Redis 例外：挂载会建立真实订阅/连接，常驻会泄漏，仍按需渲染。
+ * Nacos 已核实无持续订阅（仅 window 监听 + debounce 定时器，均有 cleanup），可安全常驻。
  */
 export function DbDataTabs({
   renderRedis,
@@ -30,7 +31,7 @@ export function DbDataTabs({
   const dbTabs = useAppStore((s) => s.dbTabs);
   const dbTabTick = useAppStore((s) => s.dbTabTick);
 
-  /** 常驻 tab 的内容渲染（不含 Redis/Nacos） */
+  /** 常驻 tab 的内容渲染（不含 Redis） */
   const renderPersistent = (t: DbTab): ReactNode => {
     // key 绑定右键刷新计数：自增时强制重挂载重新加载数据
     const reloadKey = `${t.id}:${dbTabTick[t.id] ?? 0}`;
@@ -41,11 +42,14 @@ export function DbDataTabs({
       case 'sequence': return <SequenceTab key={reloadKey} connId={t.connId} pgDb={t.pgDb} schema={t.schema} name={t.name} />;
       case 'users': return <UsersTab key={reloadKey} connId={t.connId} />;
       case 'query': return <QueryTab key={t.id} connId={t.connId} tabId={t.id} initialSql={t.sql} initialDb={t.pgDb ?? t.db} />;
+      case 'nacos': return t.access
+        ? renderNacosAccess({ connId: t.connId, reloadKey: `${t.id}-${reloadKey}` })
+        : renderNacos({ connId: t.connId, namespace: t.namespace, reloadKey: `${t.id}-${reloadKey}` });
       default: return null;
     }
   };
 
-  const persistentTabs = dbTabs.filter((t) => t.type !== 'redis' && t.type !== 'nacos');
+  const persistentTabs = dbTabs.filter((t) => t.type !== 'redis');
   const active = dbTabs.find((t) => t.id === activeDbTab) ?? null;
   const activeReloadKey = active ? `${active.id}:${dbTabTick[active.id] ?? 0}` : 'none';
 
@@ -57,13 +61,8 @@ export function DbDataTabs({
           {renderPersistent(t)}
         </div>
       ))}
-      {/* Redis/Nacos：按需渲染（挂载有连接/订阅副作用） */}
+      {/* Redis：按需渲染（挂载有真实连接/订阅副作用，常驻会泄漏） */}
       {active?.type === 'redis' && renderRedis({ connId: active.connId, dbIndex: active.dbIndex, reloadKey: activeReloadKey })}
-      {active?.type === 'nacos' && (
-        active.access
-          ? renderNacosAccess({ connId: active.connId, reloadKey: `${active.id}-${activeReloadKey}` })
-          : renderNacos({ connId: active.connId, namespace: active.namespace, reloadKey: `${active.id}-${activeReloadKey}` })
-      )}
     </>
   );
 }

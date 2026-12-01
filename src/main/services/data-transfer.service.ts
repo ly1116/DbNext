@@ -567,6 +567,9 @@ class TargetWriter {
     if (this.d === 'pg') {
       const pool = await getPgPool(this.connId, this.db);
       let inserted = 0;
+      // openGauss B 兼容模式不支持 RETURNING：首次探测失败后缓存标志，后续批次直接走无 RETURNING 路径，
+      // 避免每批都「失败一次再重发」（既浪费一倍往返，也可能因部分执行导致重复插入）。
+      let returningUnsupported = false;
       for (let i = 0; i < rows.length; i += 200) {
         const batch = rows.slice(i, i + 200);
         const ph = batch
@@ -581,6 +584,11 @@ class TargetWriter {
         // RETURNING，此时报「RETURNING ... not supported」→ 降级为不带 RETURNING 的普通 INSERT，
         // 用 rowCount 统计（至少不报错、数据能写入）。
         const returning = names.length ? qi('pg', names[0]) : '*';
+        if (returningUnsupported) {
+          const res = await pool.query(baseSql, params);
+          inserted += res.rowCount && res.rowCount > 0 ? res.rowCount : batch.length;
+          continue;
+        }
         try {
           const res = await pool.query(`${baseSql} RETURNING ${returning}`, params);
           inserted += Array.isArray(res.rows) ? res.rows.length : (res.rowCount ?? batch.length);
@@ -588,9 +596,10 @@ class TargetWriter {
           const msg = String((e as Error).message || e);
           // 任何 RETURNING 相关错误都降级（各兼容库报错文案不一：not supported / syntax error near RETURNING 等）
           if (!/RETURNING/i.test(msg)) throw e;
-          const res = await pool.query(baseSql, params);
+          returningUnsupported = true;
           // 降级路径：rowCount>0 用它；=0 时该兼容库统计不可信（无 RETURNING 又拿不到准确数），
           // 按本批行数计，避免误报「全部跳过、入库 0 行」；真实重复冲突极少，可接受。
+          const res = await pool.query(baseSql, params);
           inserted += res.rowCount && res.rowCount > 0 ? res.rowCount : batch.length;
         }
       }

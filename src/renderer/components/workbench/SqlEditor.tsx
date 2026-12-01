@@ -142,7 +142,8 @@ export function SqlEditor({
     const provider = monaco.languages.registerCompletionItemProvider('sql', {
       triggerCharacters: ['.', '@'],
       provideCompletionItems: (model, position) => {
-        if (!acEnabledRef.current) return { suggestions: [] };
+        // 常驻挂载：多个 QueryTab 各有全局 provider，隐藏 tab 必须返回空，避免补全项重复/跨库串台
+        if (hostRef.current?.offsetParent === null || !acEnabledRef.current) return { suggestions: [] };
         const before = model.getValueInRange({ startLineNumber: 1, startColumn: 1, endLineNumber: position.lineNumber, endColumn: position.column });
         const word = model.getWordUntilPosition(position);
         const range: Monaco.IRange = {

@@ -258,6 +258,10 @@ export async function runScript(connectionId: string, script: string, db?: strin
         rowCount: r.columns.length > 0 ? r.rowCount : undefined,
         affectedRows: r.affectedRows,
         sample: r.columns.length > 0 ? { columns: r.columns, rows: r.rows.slice(0, 5) } : undefined,
+        // 多结果集网格用：保留完整结果（上限 5000 行防内存爆炸）；超限时标记 truncated
+        result: r.columns.length > 0
+          ? { columns: r.columns, rows: r.rows.slice(0, 5000), truncated: r.rowCount > 5000 }
+          : undefined,
       });
     } catch (e) {
       results.push({ sql: s.replace(/;+\s*$/, ''), index: i + 1, ok: false, elapsedMs: Date.now() - start, error: (e as Error).message });
@@ -778,6 +782,21 @@ export type DbMetaKind = 'table' | 'view' | 'mview';
  * - PG：pg_class + obj_description（table 含分区表 r/p；view=v；mview=m）；
  * - MySQL：information_schema.tables（table_comment / 视图无注释）。
  */
+/**
+ * 给 COUNT(*) 查询加超时保护：大表全表扫描可能几十秒，不能阻塞整个表列表。
+ *
+ * 注意：Promise.race 只是让调用方不再等待，服务端查询可能仍在跑（mysql2/pg 无单查询取消 API），
+ * 但连接池会在查询结束后自动归还；用户侧体验是列表秒出、大表行数显示 ~估算值。
+ */
+const COUNT_TIMEOUT_MS = 3000;
+function withCountTimeout<T>(p: Promise<T>): Promise<T | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([
+    p.finally(() => { if (timer) clearTimeout(timer); }),
+    new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), COUNT_TIMEOUT_MS); }),
+  ]);
+}
+
 export async function listObjectsMeta(connectionId: string, kind: DbMetaKind, schema: string, db?: string): Promise<DbObjectMeta[]> {
   const mysqlPool = getMysql(connectionId);
   if (mysqlPool) {
@@ -795,9 +814,9 @@ export async function listObjectsMeta(connectionId: string, kind: DbMetaKind, sc
     const metas = rows.map((r) => ({
       name: r.name as string,
       comment: (r.comment as string) || undefined,
-      // 不再用 information_schema.TABLES.table_rows：InnoDB 是估算值，删空数据后长期不更新（显示旧行数）。
-      // 下方统一用真实 COUNT(*) 覆盖。
-      rows: undefined as number | undefined,
+      // 先放估算值作为兜底：真实 COUNT 成功会覆盖；超时/失败时保留并标记 rowsEstimated=true（UI 显示 ~）
+      rows: r.row_count == null ? undefined : Number(r.row_count),
+      rowsEstimated: true,
       sizeBytes: r.size_bytes == null ? undefined : Number(r.size_bytes),
       engine: (r.engine as string) || undefined,
       collation: (r.collation as string) || undefined,
@@ -813,11 +832,16 @@ export async function listObjectsMeta(connectionId: string, kind: DbMetaKind, sc
         if (!batch.length) continue;
         const union = batch.map((m) => `SELECT ? AS t, COUNT(*) AS c FROM \`${m.name.replace(/`/g, '``')}\``).join(' UNION ALL ');
         try {
-          const [crs] = (await mysqlPool.query(union, batch.map((m) => m.name))) as [Record<string, unknown>[], unknown[]];
+          const result = await withCountTimeout(mysqlPool.query(union, batch.map((m) => m.name)));
+          if (!result) continue; // 超时：保留估算值 + rowsEstimated=true
+          const [crs] = result as [Record<string, unknown>[], unknown[]];
           const cnt = new Map(crs.map((r) => [String(r.t), Number(r.c)]));
-          for (const m of batch) m.rows = cnt.get(m.name) ?? 0;
+          for (const m of batch) {
+            const n = cnt.get(m.name);
+            if (n != null) { m.rows = n; m.rowsEstimated = false; }
+          }
         } catch {
-          /* 单批失败不影响其他批 */
+          /* 单批失败：保留估算值 */
         }
       }
     }
@@ -850,9 +874,10 @@ export async function listObjectsMeta(connectionId: string, kind: DbMetaKind, sc
     const metas: DbObjectMeta[] = res.rows.map((r: Record<string, unknown>) => ({
       name: r.name as string,
       comment: (r.comment as string) || undefined,
-      // 不用 reltuples 估算：openGauss/PG 的统计值在大量 DELETE 后长期不更新（表已空仍显示旧行数）。
-      // 下方统一用真实 COUNT(*) 覆盖。
-      rows: undefined as number | undefined,
+      // 先放 reltuples 估算作兜底：真实 COUNT 成功会覆盖；超时/失败保留并标记 rowsEstimated。
+      // reltuples 为 0/-1（未统计）时留空，避免显示误导性的 0。
+      rows: kind !== 'view' && r.row_estimate != null && Number(r.row_estimate) > 0 ? Number(r.row_estimate) : undefined,
+      rowsEstimated: true,
       sizeBytes: r.size_bytes == null ? undefined : Number(r.size_bytes),
       updatedAt: fmtDt(r.updated_at),
     }));
@@ -908,11 +933,15 @@ export async function listObjectsMeta(connectionId: string, kind: DbMetaKind, sc
           .map((m) => `SELECT '${m.name.replace(/'/g, "''")}' AS t, COUNT(*)::bigint AS c FROM ${qid(schema)}.${qid(m.name)}`)
           .join(' UNION ALL ');
         try {
-          const cr = await pgPool.query(union);
+          const cr = await withCountTimeout(pgPool.query(union));
+          if (!cr) continue; // 超时：保留 reltuples 估算 + rowsEstimated=true
           const cnt = new Map(cr.rows.map((r: Record<string, unknown>) => [String(r.t), Number(r.c)]));
-          for (const m of batch) m.rows = cnt.get(m.name) ?? 0;
+          for (const m of batch) {
+            const n = cnt.get(m.name);
+            if (n != null) { m.rows = n; m.rowsEstimated = false; }
+          }
         } catch {
-          /* 单批失败不影响其他批 */
+          /* 单批失败：保留估算值 */
         }
       }
     }

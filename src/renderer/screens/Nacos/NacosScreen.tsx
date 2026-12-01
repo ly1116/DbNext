@@ -9,6 +9,7 @@ import { NacosHistoryDialog } from './NacosHistoryDialog';
 import { NacosServices } from './NacosServices';
 import { NacosSyncDialog } from './NacosSyncDialog';
 import { downloadText, PAGE_SIZE_OPTIONS, Splitter, fmtToneClass, inferType, useSplitter } from './nacosShared';
+import { useTabVisible } from '@renderer/utils/useTabVisible';
 import type { NacosConfigItem, NacosConfigPage, NacosNamespace } from '@shared/types';
 import { confirmDialog, promptDialog } from '@renderer/components/common/PromptDialog';
 import {
@@ -40,6 +41,8 @@ import {
  */
 
 export function NacosBrowser({ connectionId, initialNamespace }: { connectionId: string; initialNamespace?: string }) {
+  // 常驻挂载：隐藏的 Nacos tab 不响应全局「新建/刷新/同步」命令
+  const { ref: rootRef, isHidden } = useTabVisible<HTMLDivElement>();
   /** 连接信息（地址栏展示 host:port / username） */
   const conn = useConnections((s) => s.connections.find((c) => c.id === connectionId));
   const address = conn ? `http://${conn.host}:${conn.port}` : '';
@@ -256,7 +259,7 @@ export function NacosBrowser({ connectionId, initialNamespace }: { connectionId:
   const nsReady = !nsLoading && !nsError;
   useEffect(() => {
     if (!(nsReady && (namespaces.length > 0 || activeNs !== ''))) return;
-    const t = setTimeout(() => void loadConfigs(activeNs, 1, pageSize, cfgFilters), 350);
+    const t = setTimeout(() => { if (!isHidden()) void loadConfigs(activeNs, 1, pageSize, cfgFilters); }, 350);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeNs, nsReady, dataIdFilter, groupFilter, appFilter, searchScope]);
@@ -264,6 +267,7 @@ export function NacosBrowser({ connectionId, initialNamespace }: { connectionId:
   /** 顶部工具栏（WorkbenchToolbar）下发的 Nacos 动作：新建配置 / 刷新 / 配置同步 */
   useEffect(() => {
     const onNew = () => {
+      if (isHidden()) return;
       setSelected(null);
       setMode('new');
       setEdDataId('');
@@ -273,8 +277,8 @@ export function NacosBrowser({ connectionId, initialNamespace }: { connectionId:
       setEdDirty(false);
       setDetailError(null);
     };
-    const onRefresh = () => void loadConfigs(activeNs, pageNo, pageSize, cfgFilters);
-    const onSync = () => setSyncOpen(true);
+    const onRefresh = () => { if (!isHidden()) void loadConfigs(activeNs, pageNo, pageSize, cfgFilters); };
+    const onSync = () => { if (!isHidden()) setSyncOpen(true); };
     window.addEventListener('dataroost:nacos-new-config', onNew);
     window.addEventListener('dataroost:nacos-refresh', onRefresh);
     window.addEventListener('dataroost:nacos-sync', onSync);
@@ -657,7 +661,7 @@ export function NacosBrowser({ connectionId, initialNamespace }: { connectionId:
   const actionBtn = 'flex h-7 items-center gap-1.5 rounded-md border border-border bg-background px-2.5 text-[11.5px] text-muted-foreground transition-colors hover:border-primary/50 hover:text-foreground disabled:opacity-40';
 
   return (
-    <div className="relative flex h-full min-h-0 flex-col bg-background text-foreground">
+    <div ref={rootRef} className="relative flex h-full min-h-0 flex-col bg-background text-foreground">
       {/* —— 顶部一行：地址栏 + 功能按钮组 —— */}
       <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border px-4">
         <Icon name="cloud" className="h-4 w-4 shrink-0 text-primary" />

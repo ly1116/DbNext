@@ -147,8 +147,18 @@ export function TableTab({ connId, db, pgDb, table }: { connId: string; db?: str
   const columns = result?.columns ?? [];
   /** 可编辑 = 未开启全局只读模式。权限判断与主键无关；数据库会做最终权限校验 */
   const editable = !readOnlyMode;
-  /** 定位行的列：有主键用主键；无主键退化为全部列（WHERE 用原始值精确匹配，重复行有被一并修改的风险） */
-  const locatorCols = pkCols.length ? pkCols : columns.map((c) => c.name);
+  /**
+   * 定位行的列：有主键用主键；无主键退化为「值稳定的列」。
+   * 必须排除 date/time/float/json 等列——它们的驱动原始值可能是 ISO 字符串或带精度差异，
+   * 用显示字符串拼 WHERE 会匹配不到行（表现为「改了提交后值变回原样」）。
+   * 注意：无主键且所有列都是不稳定类型时只能全用，仍有重复行一并修改的风险（界面已提示）。
+   */
+  const locatorCols = pkCols.length
+    ? pkCols
+    : (() => {
+        const stable = columns.filter((c) => !/date|time|float|double|numeric|decimal|real|json|blob|text/i.test((c.dataType ?? '').trim())).map((c) => c.name);
+        return stable.length ? stable : columns.map((c) => c.name);
+      })();
   /** 字段注释映射（来自 listColumns 元数据；网格表头 / 记录视图 hover 展示，无注释的列不在映射内） */
   const colComments = useMemo(
     () => Object.fromEntries(colMeta.filter((c) => c.comment).map((c) => [c.name, c.comment as string])),
@@ -534,7 +544,22 @@ export function TableTab({ connId, db, pgDb, table }: { connId: string; db?: str
       }
       for (const sql of stmts) {
         // PG 跨库 / MySQL 多库：必须带库名选对连接池，否则 SQL 会落到连接默认库（报 relation does not exist）
-        await api.runSql(connId, sql, pgDb || undefined);
+        // 注意影响行数：UPDATE/DELETE 命中 0 行说明 WHERE 没匹配上（定位列值不对/主键未 SELECT），
+        // 静默当作成功会让界面 reload 后「值变回原样」，用户完全不知道为什么改不了。
+        // eslint-disable-next-line no-console
+        console.log('[DataRoost][tableTab] 提交 SQL:', sql, '| 主键列:', pkCols, '| 定位列:', locatorCols);
+        const r = await api.runSql(connId, sql, pgDb || undefined);
+        // eslint-disable-next-line no-console
+        console.log('[DataRoost][tableTab] 影响行数:', r.affectedRows, 'rowCount:', r.rowCount);
+        if (/^UPDATE /i.test(sql)) {
+          const n = r.affectedRows ?? r.rowCount ?? -1;
+          if (n === 0) {
+            throw new Error(`UPDATE 未命中任何行（WHERE 条件没匹配上，通常是主键列未包含在查询结果中或值被转换）。SQL：${sql}`);
+          }
+          if (n > 1 && pkCols.length === 0) {
+            throw new Error(`UPDATE 命中 ${n} 行（该表无主键，定位列无法唯一确定一行，已中止避免误改）。请给表加主键，或缩小筛选范围后重试。SQL：${sql}`);
+          }
+        }
       }
 
       // 记录被编辑行（编辑前基础行）的主键组合，用于提交后在新结果集中定位，保持高亮并滚动可见

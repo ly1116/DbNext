@@ -59,6 +59,8 @@ export interface ScriptStatementResult {
   affectedRows?: number;
   /** SELECT 类语句前 5 行样例（脚本日志里快速预览） */
   sample?: { columns: QueryColumn[]; rows: Record<string, unknown>[] };
+  /** SELECT 类语句的完整结果集（多结果集网格用；超过上限时 truncated=true） */
+  result?: { columns: QueryColumn[]; rows: Record<string, unknown>[]; truncated: boolean };
   /** 失败时的错误信息 */
   error?: string;
 }
@@ -236,8 +238,10 @@ export interface DbTrigger {
 export interface DbObjectMeta {
   name: string;
   comment?: string;
-  /** 估算行数（MySQL TABLE_ROWS / PG reltuples / Oracle NUM_ROWS，基于统计信息，非精确值） */
+  /** 行数（优先真实 COUNT(*)；大表超时/失败时回退估算值） */
   rows?: number;
+  /** rows 是否为数据库估算值（true 时 UI 显示 ~ 前缀提醒不精确） */
+  rowsEstimated?: boolean;
   /** 表数据 + 索引大小（字节；MySQL data_length+index_length / PG pg_total_relation_size） */
   sizeBytes?: number;
   /** 存储引擎（MySQL） */

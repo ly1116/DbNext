@@ -3,6 +3,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from '@renderer/components/common/icons';
 import { createPortal } from 'react-dom';
 import { errMsg } from '@renderer/utils/errMsg';
+import { useTabVisible } from '@renderer/utils/useTabVisible';
 import { Button } from '@renderer/components/ui/button';
 import type { DbColumn, DbColumnAlterSpec } from '@shared/types';
 import { ColKeyIcon } from './tableTab.colIcons';
@@ -210,6 +211,8 @@ export function ColumnsView({ meta, loading, ddlMsg, dialect, db, table, onExecD
   /** 默认值预设下拉：目标列名 + 锚点矩形（点单元格右侧 ▾ 弹出） */
   const [defMenu, setDefMenu] = useState<{ name: string; rect: { left: number; top: number; width: number } } | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  // 常驻挂载：隐藏的「列」子页不能拦截 Ctrl+S 或执行 DDL
+  const { ref: rootRef, isHidden } = useTabVisible<HTMLDivElement>();
   useEffect(() => {
     if (edit) inputRef.current?.focus();
   }, [edit]);
@@ -430,6 +433,7 @@ export function ColumnsView({ meta, loading, ddlMsg, dialect, db, table, onExecD
   useEffect(() => {
     if (changeCount === 0) return;
     const h = (e: KeyboardEvent) => {
+      if (isHidden()) return; // 常驻挂载：隐藏 tab 不拦截快捷键、不执行 DDL
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
         e.preventDefault();
         if (!confirmOpen) void tryConfirm();
@@ -478,7 +482,7 @@ export function ColumnsView({ meta, loading, ddlMsg, dialect, db, table, onExecD
     );
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-card shadow-sm">
+    <div ref={rootRef} className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-card shadow-sm">
       {/* 卡头：bar + 标题 + 列数 pill + 编辑提示 + 新增（追加末行草稿） */}
       <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border px-4">
         <span className="h-3.5 w-[3px] shrink-0 rounded-full bg-primary" />

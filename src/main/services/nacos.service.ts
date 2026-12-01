@@ -253,10 +253,20 @@ async function rawRequest(
     if (ver === 'v1') v1Auth.set(connectionId, variant);
     return { status: res.status, text: await res.text() };
   }
-  // 全部携带方式都被 403：标记穷尽，后续请求只试最后一次的方式（快速失败）
+  // 全部携带方式都被 403：
+  // 标准 Spring 403（响应体不含 authorization failed，如网关拦截 /v1/cs/*）换携带方式本来就没用，
+  // 但也不能把「最后一个失败方式」定型为永久方式——那会让后续请求（包括换 API 版本的请求）
+  // 都卡在错误方式上。保留 query 默认并清除穷尽标记，让后续 cs 版本探测仍有机会成功。
   if (ver === 'v1') {
-    v1Auth.set(connectionId, variants[variants.length - 1] ?? 'query');
-    v1AuthDead.add(connectionId);
+    if (last.text.includes('authorization failed')) {
+      // 身份有效但无权限：定型最后方式 + 穷尽，避免无意义重试风暴
+      v1Auth.set(connectionId, variants[variants.length - 1] ?? 'query');
+      v1AuthDead.add(connectionId);
+    } else {
+      // 身份/网关问题：不定型，下次请求重新遍历所有方式
+      v1Auth.delete(connectionId);
+      v1AuthDead.delete(connectionId);
+    }
   }
   return last;
 }
@@ -375,6 +385,11 @@ function rememberForbidden(connectionId: string, tenant: string): void {
   set.add(tenant);
 }
 
+/** 每次加载命名空间列表时清空该连接的 forbidden 缓存：避免误判后永久隐藏、点「重试」也没用 */
+function resetForbidden(connectionId: string): void {
+  forbiddenTenants.delete(connectionId);
+}
+
 /**
  * 配置列表探活（自动定型 cs API 版本 + 鉴权携带方式）：
  * v1 探活 403 时再用 v2 试一次——部分企业网关拦 /v1/cs/* 但放行 /v2/*；
@@ -393,7 +408,9 @@ async function csCanRead(connectionId: string, tenant: string): Promise<'ok' | '
     csFlavor.set(connectionId, 'v1');
     return 'ok';
   }
-  if (r1 === 'unknown') return 'unknown';
+  // r1 无论 forbidden 还是 unknown 都要试 v2：企业网关常拦 /v1/cs/* 放行 /v2/*；
+  // 标准 Spring 403（不含 authorization failed）也是 unknown —— 之前这里直接 return 导致
+  // 整个连接卡在 v1，所有空间探活 unknown、配置列表全 403。
   const r2 = await csProbe(connectionId, tenant, 'v2');
   if (r2 === 'ok') {
     csFlavor.set(connectionId, 'v2');
@@ -428,6 +445,7 @@ async function logServerVersion(connectionId: string): Promise<void> {
 
 /** 列出命名空间（只保留有读权限的空间；对齐官方控制台行为） */
 export async function nacosNamespaces(connectionId: string): Promise<NacosNamespace[]> {
+  resetForbidden(connectionId); // 重试时重新探活，不用旧的误判结果
   const cfg = cfgOf(connectionId);
   const ver = apiVerOf(cfg);
   let list: NacosNamespace[];
@@ -465,16 +483,27 @@ export async function nacosNamespaces(connectionId: string): Promise<NacosNamesp
       await csCanRead(connectionId, list[0].namespaceId ?? '');
       const probes = await Promise.all(list.map((ns) => csCanRead(connectionId, ns.namespaceId ?? '')));
       const okCount = probes.filter((r) => r === 'ok').length;
-      console.log(`[DataRoost][nacos] 权限探活完成：${okCount}/${probes.length} 个命名空间有读权限（鉴权方式=${v1Auth.get(connectionId) ?? '?'}，cs版本=${csFlavor.get(connectionId) ?? '?'}）`);
-      if (okCount === 0) {
-        // 登录成功但全部空间权限拒绝：给出可行动的明确提示（而不是静默展示空树）
+      const unknownCount = probes.filter((r) => r === 'unknown').length;
+      const forbiddenCount = probes.filter((r) => r === 'forbidden').length;
+      console.log(`[DataRoost][nacos] 权限探活完成：${okCount} ok / ${forbiddenCount} forbidden / ${unknownCount} unknown（共 ${probes.length}）鉴权方式=${v1Auth.get(connectionId) ?? '?'}，cs版本=${csFlavor.get(connectionId) ?? '?'}`);
+      // 输出各判定空间名（调试用：定位「明明有权限却没显示」时看它落在哪个桶）
+      if (unknownCount > 0) {
+        console.log(`[DataRoost][nacos] 探活 unknown 的空间（已保留）：${list.filter((_, i) => probes[i] === 'unknown').map((n) => `${n.namespaceId}(${n.namespaceShowName})`).slice(0, 20).join(', ')}`);
+      }
+      // 只有「全部明确 forbidden」才能断定账号无权限。unknown 只是探活失败（404/5xx/网关拦截/超时），
+      // 不代表无权限——曾导致 lcdp-prod 等有权限空间被误杀，用户看到「没有任何可读命名空间」。
+      if (okCount === 0 && forbiddenCount === probes.length) {
         throw new Error(
           `登录成功，但账号 ${cfg.username} 在该 Nacos 服务器上没有可读的命名空间（所有空间的配置读取均被服务端以 403 authorization failed 拒绝，即账号没有任何角色权限）。` +
           `请让 Nacos 管理员在控制台「权限控制」中为该账号的角色添加对应命名空间的读权限；` +
           `如果参考工具能看到配置，请核对其登录的账号/服务器是否与本连接完全一致。`,
         );
       }
-      list = list.filter((_, i) => probes[i] === 'ok');
+      // 保留 ok 与 unknown；仅丢弃明确 403 的空间。unknown 的空间用户仍可点开尝试，
+      // 真正无权限时读配置会返回 403 并在详情区显示，比直接隐藏更可诊断。
+      // 额外：服务端报告 configCount>0 的空间直接保留——有配置却无读权限不合常理，
+      // 多半是探活 API 与该空间权限模型不匹配（如自定义角色只授权了控制台 API）。
+      list = list.filter((_, i) => probes[i] !== 'forbidden' || (list[i].configCount ?? 0) > 0);
     }
   }
   return list;
