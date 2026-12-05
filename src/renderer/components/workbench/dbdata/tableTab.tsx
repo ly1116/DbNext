@@ -25,10 +25,13 @@ import {
 } from './filterBuilder';
 import { parseTableFile } from './importData';
 import { EditableGrid, RecordDetailView } from './tableTab.grid';
+import { BlobViewer } from './BlobViewer';
+import { TableInfoPanel } from './TableInfoPanel';
+import { MockDataDialog } from './MockDataDialog';
 import { ColumnsView } from './tableTab.columns';
 import { IndexListView, ForeignKeyListView, TriggerListView, DdlView, AddIndexDialog, AddForeignKeyDialog, AddTriggerDialog } from './tableTab.schema';
 
-export function TableTab({ connId, db, pgDb, table }: { connId: string; db?: string; pgDb?: string; table: string }) {
+export function TableTab({ connId, db, pgDb, table, objectKind }: { connId: string; db?: string; pgDb?: string; table: string; objectKind?: 'table' | 'view' | 'mview' }) {
   const conn = useConnections((s) => s.connections.find((c) => c.id === connId));
   /** 只读模式来自「设置 → 数据库」的全局保护开关，是权限语义；主键有无只影响定位策略 */
   const readOnlyMode = usePrefs((s) => s.prefs.readOnlyMode);
@@ -123,6 +126,18 @@ export function TableTab({ connId, db, pgDb, table }: { connId: string; db?: str
   const [addTrigOpen, setAddTrigOpen] = useState(false);
   /** 属性子页：结构操作（新增/删除字段）结果提示 */
   const [ddlMsg, setDdlMsg] = useState<string | null>(null);
+  /** 视图/物化视图的真实定义（SQL 预览页显示 CREATE VIEW，而非合成 CREATE TABLE） */
+  const [viewDdl, setViewDdl] = useState<string | null>(null);
+  /** BLOB 查看器：当前查看的单元格值 */
+  const [blobCell, setBlobCell] = useState<{ value: unknown; column: string } | null>(null);
+  /** 模拟数据生成对话框 */
+  const [mockOpen, setMockOpen] = useState(false);
+  /**
+   * 实际对象类型：优先用 tab 里带的 objectKind；旧 tab（HMR 前打开、没存 objectKind）则探测一次。
+   * 探测让旧 tab 也能在 SQL 预览页显示 CREATE VIEW 并提供编辑保存，无需关闭重开。
+   */
+  const [detectedKind, setDetectedKind] = useState<'table' | 'view' | 'mview' | null>(objectKind ?? null);
+  const effKind = objectKind ?? detectedKind;
   /** 设计子页元数据（索引/外键/触发器，懒加载） */
   const [indexes, setIndexes] = useState<DbIndex[]>([]);
   const [fks, setFks] = useState<DbForeignKey[]>([]);
@@ -335,18 +350,40 @@ export function TableTab({ connId, db, pgDb, table }: { connId: string; db?: str
     }
   };
 
+  /** 旧 tab 没带 objectKind：探测一次当前对象是表还是视图（查表/视图/物化视图清单） */
+  useEffect(() => {
+    if (objectKind || detectedKind) return;
+    void (async () => {
+      for (const k of ['table', 'view', 'mview'] as const) {
+        try {
+          const names = await api.listObjects(connId, k, db ?? '', pgDb);
+          if (names.includes(table)) { setDetectedKind(k); return; }
+        } catch { /* 探测失败继续下一种 */ }
+      }
+    })();
+    // subTab 进依赖：已打开的旧 tab 切到 SQL 预览时会再次尝试探测（HMR 后无需关 tab）
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [connId, db, table, pgDb, objectKind, subTab]);
+
   /** 切换设计子页时按需加载对应元数据；SQL 预览需全部三类 */
   useEffect(() => {
     if (subTab === 'indexes') void loadDesign('indexes');
     else if (subTab === 'foreign') void loadDesign('foreign');
     else if (subTab === 'triggers') void loadDesign('triggers');
     else if (subTab === 'ddl') {
-      void loadDesign('indexes');
-      void loadDesign('foreign');
-      void loadDesign('triggers');
+      // 视图/物化视图：SQL 预览取数据库里的真实 CREATE VIEW 定义（OR REPLACE 无法改列名时用户也能看到原文）
+      if (effKind === 'view' || effKind === 'mview') {
+        void api.getViewDefinition(connId, effKind, db ?? '', table, pgDb)
+          .then((d) => setViewDdl(d.ddl))
+          .catch((e) => setViewDdl(`/* 获取视图定义失败：${(e as Error).message} */`));
+      } else {
+        void loadDesign('indexes');
+        void loadDesign('foreign');
+        void loadDesign('triggers');
+      }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [subTab]);
+  }, [subTab, effKind]);
 
   /** Ctrl+S 提交入口：ref 指向最新 commit（键盘监听闭包不随 state 重建，避免拿到旧 edits） */
   const commitRef = useRef<(() => Promise<void>) | null>(null);
@@ -1531,6 +1568,7 @@ export function TableTab({ connId, db, pgDb, table }: { connId: string; db?: str
               )}
             </span>
             <TBtn label="刷新" onClick={() => void reload()} disabled={loading} icon={<><path d="M21 12a9 9 0 1 1-2.6-6.3M21 4v5h-5" /></>} />
+            <TBtn label="模拟数据" onClick={() => setMockOpen(true)} disabled={!editable || !colMeta.length} icon={<><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1" /></>} />
 
             {/* 编辑类操作平铺（高频操作不藏菜单） */}
             <span className="mx-0.5 h-4 w-px shrink-0 bg-border" />
@@ -1649,6 +1687,7 @@ export function TableTab({ connId, db, pgDb, table }: { connId: string; db?: str
               editable={editable}
               sort={sort}
               onCellDblClick={(ri, col) => setEditing({ ri, col })}
+              onBlobClick={(ri, col) => setBlobCell({ value: baseRows[ri]?.[col], column: col })}
               onCellChange={(ri, col, val) => setEdit(ri, col, val)}
               onEditEnd={() => setEditing(null)}
               onCommitShortcut={commitViaShortcut}
@@ -1742,10 +1781,27 @@ export function TableTab({ connId, db, pgDb, table }: { connId: string; db?: str
             onAdd={() => setAddTrigOpen(true)}
           />
         </div>
+      ) : subTab === 'info' ? (
+        /* 对象信息子页：大小/行数/引擎/字符集/列统计 */
+        <TableInfoPanel connId={connId} schema={db ?? ''} table={table} db={pgDb} kind={effKind ?? undefined} />
       ) : (
         /* SQL 预览子页（对齐「用户与权限管理」页的卡片语言） */
         <div className="flex min-h-0 flex-1 flex-col p-2.5">
-          <DdlView ddl={buildTableDdl(conn?.kind ?? 'postgres', db, table, colMeta, indexes, fks, trigs, tableComment)} loading={designLoading} error={designErr} />
+          <DdlView
+            ddl={(effKind === 'view' || effKind === 'mview') && viewDdl != null
+              ? viewDdl
+              : buildTableDdl(conn?.kind ?? 'postgres', db, table, colMeta, indexes, fks, trigs, tableComment)}
+            loading={designLoading}
+            error={designErr}
+            onSave={(effKind === 'view' || effKind === 'mview')
+              ? async (sql) => {
+                  await api.saveViewDefinition(connId, effKind, db ?? '', table, sql, pgDb);
+                  // 保存后重新取定义，DdlView 的 useEffect 会同步 draft 并退出编辑态
+                  const d = await api.getViewDefinition(connId, effKind, db ?? '', table, pgDb);
+                  setViewDdl(d.ddl);
+                }
+              : undefined}
+          />
         </div>
       )}
 
@@ -1837,7 +1893,9 @@ export function TableTab({ connId, db, pgDb, table }: { connId: string; db?: str
                     ? `${trigs.length} 个触发器`
                     : subTab === 'ddl'
                       ? 'SQL 预览'
-                      : ''}
+                      : subTab === 'info'
+                        ? '对象信息'
+                        : ''}
           </span>
         )}
       </div>
@@ -1885,6 +1943,25 @@ export function TableTab({ connId, db, pgDb, table }: { connId: string; db?: str
           }}
         />
       )}
+
+      <BlobViewer
+        open={blobCell != null}
+        onOpenChange={(v) => { if (!v) setBlobCell(null); }}
+        value={blobCell?.value}
+        column={blobCell?.column ?? ''}
+        tableName={table}
+      />
+
+      <MockDataDialog
+        open={mockOpen}
+        onOpenChange={setMockOpen}
+        connId={connId}
+        db={db}
+        table={table}
+        columns={colMeta}
+        dialect={conn?.kind}
+        onWritten={() => void reload()}
+      />
     </div>
   );
 }

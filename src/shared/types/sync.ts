@@ -158,3 +158,78 @@ export type UpdateStatus =
   | { type: 'progress'; percent: number; transferred: number; total: number }
   | { type: 'downloaded'; version: string }
   | { type: 'error'; message: string; fallbackUrl?: string };
+
+/** 表数据对比结果（Data Diff：按主键比对行增删改） */
+export interface DataDiffRequest {
+  left: { connId: string; schema: string; table: string; db?: string };
+  right: { connId: string; schema: string; table: string; db?: string };
+  /** 对比的列（不传则取左表全部列） */
+  columns?: string[];
+  /** 主键列（不传则自动从 left 表元数据推断） */
+  pkCols?: string[];
+  /** 最多拉取行数（默认 10000，防止超大表 OOM） */
+  maxRows?: number;
+}
+
+export type DataDiffRowChange =
+  | { kind: 'insert'; pk: Record<string, unknown>; row: Record<string, unknown> }
+  | { kind: 'delete'; pk: Record<string, unknown>; row: Record<string, unknown> }
+  | { kind: 'update'; pk: Record<string, unknown>; before: Record<string, unknown>; after: Record<string, unknown>; changed: string[] };
+
+export interface DataDiffItem {
+  /** 行主键的可读文本 */
+  pkLabel: string;
+  change: DataDiffRowChange;
+}
+
+export interface DataDiffResult {
+  left: { connId: string; schema: string; table: string; rowCount: number; truncated: boolean };
+  right: { connId: string; schema: string; table: string; rowCount: number; truncated: boolean };
+  pkCols: string[];
+  columns: string[];
+  items: DataDiffItem[];
+  counts: { insert: number; delete: number; update: number; same: number };
+  /** 生成把 right 同步成 left 的 SQL（INSERT/UPDATE/DELETE） */
+  syncSql: string[];
+}
+
+/** 全局跨表搜索结果 */
+export interface GlobalSearchHit {
+  schema: string;
+  table: string;
+  column: string;
+  /** 命中行数（上限 perColumnLimit） */
+  count: number;
+  /** 命中的样例值 */
+  samples: string[];
+}
+
+export interface GlobalSearchResult {
+  keyword: string;
+  hits: GlobalSearchHit[];
+  tablesScanned: number;
+  columnsScanned: number;
+  /** 表数超过上限被截断 */
+  truncated: boolean;
+}
+
+/** 整库转储请求/结果 */
+export interface DumpRequest {
+  connId: string;
+  db?: string;
+  schema?: string;
+  /** 指定表（不传=全部） */
+  tables?: string[];
+  /** schema（仅结构）/ data（仅数据）/ both */
+  include?: 'schema' | 'data' | 'both';
+  dropIfExists?: boolean;
+  includeViews?: boolean;
+  batchSize?: number;
+}
+
+export interface DumpResult {
+  sql: string;
+  tables: number;
+  rows: number;
+  warnings: string[];
+}

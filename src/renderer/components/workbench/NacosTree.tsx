@@ -299,7 +299,7 @@ export function NacosTree({ width = 252 }: { width?: number }) {
             onClick={() => void refreshAll()}
           >
             <span className={`flex ${refreshing ? 'animate-spin' : ''}`}>
-              <Icon name="refresh" className="h-3.5 w-3.5" />
+              <Icon name="refresh-4" className="h-3.5 w-3.5" />
             </span>
           </button>
           {/* 新建文件夹：树内内联命名（与数据库树 / SSH 树同一套持久化） */}

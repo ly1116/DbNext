@@ -24,6 +24,9 @@ import type {
   RoutineDebugState,
   SchemaDiffResult,
   ScriptResult,
+  SqlSnippet,
+  DataDiffRequest,
+  DumpRequest,
 } from '@shared/types';
 import { cancelActiveQuery, getOracle } from '../clients/manager';
 import {
@@ -45,11 +48,13 @@ import {
   dropColumn,
   alterColumn,
   dropObject,
+  objectDependents,
   renameObject,
   listIndexes,
   listForeignKeys,
   listTriggers,
   getViewDefinition,
+  saveViewDefinition,
   getFunctionDefinition,
   getSequenceInfo,
   listUsers,
@@ -62,6 +67,12 @@ import {
   type PgMetaKind,
 } from '../services/sql.service';
 import { runDiff, applySchemaSync, type DiffSideOptions } from '../services/diff.service';
+import { runDataDiff } from '../services/data-diff.service';
+import { globalSearch } from '../services/global-search.service';
+import { getTxStatus, beginTx, runInTx, commitTx, rollbackTx } from '../services/transaction.service';
+import { listAuditDays, readAuditDay, clearAudit } from '../services/audit.service';
+import { queryMonitor, killSql, identColumn } from '../services/monitor.service';
+import { dumpDatabase } from '../services/dump.service';
 import {
   oraGetRoutineParams,
   oraExecRoutine,
@@ -70,6 +81,8 @@ import {
   oraDebugStop,
 } from '../services/oracle.service';
 import { listScripts, saveScript, deleteScript, renameScript, revealScript, openScriptsDir } from '../services/script.service';
+import { listHistory, addHistory, setHistoryFavorite, deleteHistory, clearHistory } from '../services/history.service';
+import { listSnippets, saveSnippet, deleteSnippet } from '../services/snippet.service';
 
 /** 该连接是否为已建立的 Oracle 连接（存储过程执行/调试目前只支持 Oracle） */
 function isOracleConn(connectionId: string): boolean {
@@ -93,7 +106,8 @@ export function registerSqlIpc(): void {
   handle(IPC.SQL_OBJECTS, (_e, connectionId: string, kind: DbObjKind, schema: string, db?: string): Promise<string[]> => listObjects(connectionId, kind, schema, db));
   handle(IPC.SQL_PG_META, (_e, connectionId: string, kind: PgMetaKind, db?: string): Promise<string[]> => listPgMeta(connectionId, db, kind));
   handle(IPC.SQL_OBJECTS_META, (_e, connectionId: string, kind: DbMetaKind, schema: string, db?: string): Promise<DbObjectMeta[]> => listObjectsMeta(connectionId, kind, schema, db));
-  handle(IPC.SQL_DROP_OBJECT, (_e, connectionId: string, kind: DbObjKind, schema: string, name: string, db?: string): Promise<void> => dropObject(connectionId, kind, schema, name, db));
+  handle(IPC.SQL_DROP_OBJECT, (_e, connectionId: string, kind: DbObjKind, schema: string, name: string, db?: string, cascade?: boolean): Promise<void> => dropObject(connectionId, kind, schema, name, db, cascade));
+  handle(IPC.SQL_OBJECT_DEPENDENTS, (_e, connectionId: string, kind: DbObjKind, schema: string, name: string, db?: string): Promise<string[]> => objectDependents(connectionId, kind, schema, name, db));
   handle(IPC.SQL_RENAME_OBJECT, (_e, connectionId: string, kind: 'table' | 'view' | 'mview' | 'sequence', schema: string, name: string, newName: string, db?: string): Promise<void> => renameObject(connectionId, kind, schema, name, newName, db));
   handle(IPC.SQL_ADD_COLUMN, (_e, connectionId: string, schema: string | undefined, table: string, col: DbColumnSpec, db?: string): Promise<void> => addColumn(connectionId, schema, table, col, db));
   handle(IPC.SQL_DROP_COLUMN, (_e, connectionId: string, schema: string | undefined, table: string, column: string, db?: string): Promise<void> => dropColumn(connectionId, schema, table, column, db));
@@ -103,6 +117,7 @@ export function registerSqlIpc(): void {
   handle(IPC.SQL_FOREIGN_KEYS, (_e, connectionId: string, schema: string, table: string, db?: string): Promise<DbForeignKey[]> => listForeignKeys(connectionId, schema, table, db));
   handle(IPC.SQL_TRIGGERS, (_e, connectionId: string, schema: string, table: string, db?: string): Promise<DbTrigger[]> => listTriggers(connectionId, schema, table, db));
   handle(IPC.SQL_VIEW_DEF, (_e, connectionId: string, kind: 'view' | 'mview', schema: string, name: string, db?: string): Promise<DbObjectDef> => getViewDefinition(connectionId, kind, schema, name, db));
+  handle(IPC.SQL_SAVE_VIEW, (_e, connectionId: string, kind: 'view' | 'mview', schema: string, name: string, ddl: string, db?: string): Promise<void> => saveViewDefinition(connectionId, kind, schema, name, ddl, db));
   handle(IPC.SQL_FUNCTION_DEF, (_e, connectionId: string, schema: string, name: string, db?: string): Promise<DbObjectDef> => getFunctionDefinition(connectionId, schema, name, db));
   // —— 存储过程 / 函数：参数元数据 · 执行 · DBMS_DEBUG 调试（仅 Oracle 走 PL/SQL 语义）——
   handle(IPC.SQL_ROUTINE_PARAMS, (_e, connectionId: string, schema: string, name: string, _db?: string): Promise<RoutineParam[]> =>
@@ -128,6 +143,18 @@ export function registerSqlIpc(): void {
   // —— 取消查询（超时 / 手动停止；best-effort，底层驱动级取消）——
   handle(IPC.SQL_CANCEL, (_e, connectionId: string, db?: string) => cancelActiveQuery(connectionId, db));
 
+  // —— SQL 查询历史（落盘 JSON）——
+  handle(IPC.HISTORY_LIST, (_e, connId: string) => listHistory(connId));
+  handle(IPC.HISTORY_ADD, (_e, connId: string, sql: string, opts?: { elapsedMs?: number; ok?: boolean }) => addHistory(connId, sql, opts));
+  handle(IPC.HISTORY_FAVORITE, (_e, connId: string, id: string, favorite: boolean) => setHistoryFavorite(connId, id, favorite));
+  handle(IPC.HISTORY_DELETE, (_e, connId: string, id: string) => deleteHistory(connId, id));
+  handle(IPC.HISTORY_CLEAR, (_e, connId: string) => clearHistory(connId));
+
+  // —— SQL 片段库（落盘 JSON）——
+  handle(IPC.SNIPPET_LIST, () => listSnippets());
+  handle(IPC.SNIPPET_SAVE, (_e, input: Omit<SqlSnippet, 'id' | 'at'> & { id?: string }) => saveSnippet(input));
+  handle(IPC.SNIPPET_DELETE, (_e, id: string) => deleteSnippet(id));
+
   // —— SQL 脚本（落盘 .sql 文件）——
   handle(IPC.SCRIPT_LIST, (_e, connId: string) => listScripts(connId));
   handle(IPC.SCRIPT_SAVE, (_e, connId: string, name: string, sql: string) => saveScript(connId, name, sql));
@@ -140,4 +167,26 @@ export function registerSqlIpc(): void {
   handle(IPC.DIFF_RUN, (_e, leftId: string, rightId: string, leftOpts?: DiffSideOptions, rightOpts?: DiffSideOptions): Promise<SchemaDiffResult> => runDiff(leftId, rightId, leftOpts, rightOpts));
   handle(IPC.DIFF_APPLY_SYNC, (_e, connectionId: string, statements: string[], database?: string) =>
     applySchemaSync(connectionId, statements, database));
+  handle(IPC.DATA_DIFF_RUN, (_e, req: DataDiffRequest) => runDataDiff(req));
+  handle(IPC.GLOBAL_SEARCH, (_e, opts: Parameters<typeof globalSearch>[0]) => globalSearch(opts));
+
+  // —— SQL 编辑器手动事务控制 ——
+  handle(IPC.TX_STATUS, (_e, connId: string) => getTxStatus(connId));
+  handle(IPC.TX_BEGIN, (_e, connId: string, db?: string) => beginTx(connId, db));
+  handle(IPC.TX_RUN, (_e, connId: string, sql: string) => runInTx(connId, sql));
+  handle(IPC.TX_COMMIT, (_e, connId: string) => commitTx(connId));
+  handle(IPC.TX_ROLLBACK, (_e, connId: string) => rollbackTx(connId));
+
+  // —— 审计日志 ——
+  handle(IPC.AUDIT_DAYS, () => listAuditDays());
+  handle(IPC.AUDIT_READ, (_e, day: string) => readAuditDay(day));
+  handle(IPC.AUDIT_CLEAR, (_e, day?: string) => clearAudit(day));
+
+  // —— 服务器监控 ——
+  handle(IPC.MONITOR_QUERY, (_e, connId: string, kind: 'process' | 'lock' | 'status') => queryMonitor(connId, kind));
+  handle(IPC.MONITOR_KILL_SQL, (_e, connId: string, ident: string) => killSql(connId, ident));
+  handle(IPC.MONITOR_IDENT_COL, (_e, connId: string) => identColumn(connId));
+
+  // —— 整库 SQL 转储 ——
+  handle(IPC.DUMP_RUN, (_e, req: DumpRequest) => dumpDatabase(req));
 }

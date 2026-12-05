@@ -15,7 +15,7 @@ export const fmtNow = () => {
 export const ddlInputCls = 'w-full rounded-md border border-input bg-background px-2 py-1 text-sm shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring text-[length:calc(var(--pref-fs)*0.786)] text-foreground';
 
 /** 表标签页子页（Navicat 表设计器：数据 + 列/索引/外键/触发器/SQL 预览） */
-export type TableSubTab = 'data' | 'columns' | 'indexes' | 'foreign' | 'triggers' | 'ddl';
+export type TableSubTab = 'data' | 'columns' | 'indexes' | 'foreign' | 'triggers' | 'ddl' | 'info';
 
 /** 子页分段控件的项（表设计器顶部右侧） */
 export const SUB_TABS: { k: TableSubTab; label: string }[] = [
@@ -25,6 +25,7 @@ export const SUB_TABS: { k: TableSubTab; label: string }[] = [
   { k: 'foreign', label: '外键' },
   { k: 'triggers', label: '触发器' },
   { k: 'ddl', label: 'SQL 预览' },
+  { k: 'info', label: '信息' },
 ];
 
 /** 表数据标签页（DBeaver 风格）。PG：db=schema、pgDb=库名（跨库） */
@@ -97,6 +98,8 @@ export type GridHandlers = {
   onEditEnd: () => void;
   onCellChange: (ri: number, col: string, val: string) => void;
   onCommitShortcut: () => void;
+  /** 点击 BLOB/二进制单元格 → 打开查看器 */
+  onBlobClick?: (ri: number, col: string) => void;
 };
 
 export type StructEditField = 'name' | 'type' | 'len' | 'default' | 'comment';
@@ -284,6 +287,23 @@ export function sqlVal(dataType: string, raw: unknown, isOracle = false): string
 /** 判断列类型是否为日期/时间类（date / datetime / timestamp / time 及各方言变体） */
 export function isDateTimeType(dataType?: string): boolean {
   return /date|time/i.test((dataType ?? '').trim());
+}
+
+/** 判断列是否为二进制/BLOB 类型（bytea/blob/clob/image 等） */
+export function isBlobType(dataType?: string): boolean {
+  return /bytea|blob|binary|varbinary|image|raw|bit\b/i.test((dataType ?? '').trim());
+}
+
+/** 值是否为二进制数据（Buffer/Uint8Array/Array<number>），IPC 传输后常见形态 */
+export function isBinaryValue(v: unknown): boolean {
+  if (v == null) return false;
+  if (v instanceof Uint8Array || (typeof Buffer !== 'undefined' && Buffer.isBuffer(v))) return true;
+  // Electron IPC 可能把 Buffer 序列化成 { type: 'Buffer', data: [...] }
+  if (typeof v === 'object' && !Array.isArray(v)) {
+    const o = v as Record<string, unknown>;
+    return o.type === 'Buffer' && Array.isArray(o.data);
+  }
+  return false;
 }
 
 /** 解析常见日期时间文本（yyyy-MM-dd、yyyy-MM-dd HH:mm:ss、ISO 含 T）；无法解析返回 null */

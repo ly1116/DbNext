@@ -7,7 +7,7 @@ import { createPortal } from 'react-dom';
 import { Button } from '@renderer/components/ui/button';
 import type { QueryColumn } from '@shared/types';
 import { ColTypeIcon } from './tableTab.colIcons';
-import { fmt, cellCopyText, editInit, editChanged, isDateTimeType, parseDateTimeStr, GridHandlers } from './tableTab.utils';
+import { fmt, cellCopyText, editInit, editChanged, isDateTimeType, isBlobType, isBinaryValue, parseDateTimeStr, GridHandlers } from './tableTab.utils';
 
 export function RecordDetailView({ columns, pkCols, comments, rows, ri, edits, deleted, editable, editing, onCellDblClick, onCellChange, onEditEnd, onCommitShortcut, onBack }: {
   columns: QueryColumn[];
@@ -225,7 +225,17 @@ export const GridCell = memo(function GridCell({
       onDoubleClick={() => editable && h.onCellDblClick(ri, col)}
     >
       {/* 原内容始终渲染以撑住列宽；编辑器用绝对定位悬浮覆盖。编辑态下原内容设为 invisible（保留占位宽度） */}
-      <span className={`${isEditing ? 'invisible' : ''} ${isNull ? 'italic text-muted-foreground' : 'block truncate'}`}>{isNull ? 'NULL' : fmt(value, c.dataType)}</span>
+      {!isEditing && h.onBlobClick && !isNull && (isBlobType(c.dataType) || isBinaryValue(value)) ? (
+        <button
+          className="max-w-full truncate text-left text-primary underline decoration-dotted underline-offset-2 hover:decoration-solid"
+          title="点击查看 BLOB（十六进制 / 文本 / 图片 / 下载）"
+          onClick={(e) => { e.stopPropagation(); h.onBlobClick!(ri, col); }}
+        >
+          [BLOB 查看] {fmt(value, c.dataType).slice(0, 40)}
+        </button>
+      ) : (
+        <span className={`${isEditing ? 'invisible' : ''} ${isNull ? 'italic text-muted-foreground' : 'block truncate'}`}>{isNull ? 'NULL' : fmt(value, c.dataType)}</span>
+      )}
       {isEditing && (
         <div data-dt-cell-editor className="absolute inset-0 z-20 flex items-stretch">
           {isDateTimeType(c.dataType) ? (
@@ -333,6 +343,7 @@ export function EditableGrid({
   editable,
   sort,
   onCellDblClick,
+  onBlobClick,
   onCellChange,
   onCellContextMenu,
   onEditEnd,
@@ -388,6 +399,8 @@ export function EditableGrid({
   onGutterMouseDown: (ri: number, e: React.MouseEvent) => void;
   onGutterMouseEnter: (ri: number) => void;
   onSort: (col: string) => void;
+  /** 点击 BLOB 单元格打开查看器（不传则不显示查看入口） */
+  onBlobClick?: (ri: number, col: string) => void;
   isPg: boolean;
   /** 外层滚动容器（父级 gridWrapRef），用于行窗口化时读取 scrollTop / 视口高度 */
   scrollRef?: RefObject<HTMLElement>;
@@ -398,7 +411,7 @@ export function EditableGrid({
   handlersRef.current = {
     onCellMouseDown, onCellMouseEnter, onCellContextMenu, onCellDblClick,
     onGutterMouseDown, onGutterMouseEnter, onHeaderMouseDown, onHeaderMouseEnter,
-    onSort, onEditEnd, onCellChange, onCommitShortcut,
+    onSort, onEditEnd, onCellChange, onCommitShortcut, onBlobClick,
   };
 
   // —— 列宽：按内容自适应（表头 + 抽样数据行实测），超出 MAX_COL_W 即封顶、内容省略号截断 ——

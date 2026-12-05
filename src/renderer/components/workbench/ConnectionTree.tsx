@@ -502,7 +502,8 @@ function ConnectionRow({
         <span className="w-3 shrink-0" />
         <StatusDot status={conn.status} />
         <KindIcon kind={conn.kind} />
-        <span className={active ? 'text-foreground' : 'text-muted-foreground'}>{conn.name}</span>
+        <span className={conn.environment === 'prod' ? 'text-destructive' : conn.environment === 'staging' ? 'text-warning' : active ? 'text-foreground' : 'text-muted-foreground'}>{conn.name}</span>
+        {conn.environment === 'prod' && <span className="shrink-0 rounded-sm bg-destructive/15 px-1 text-[9px] font-semibold leading-4 text-destructive" title="生产环境：写操作请格外谨慎">PROD</span>}
       </button>
     </div>
   );
@@ -547,7 +548,7 @@ function KindIcon({ kind }: { kind: ConnectionSummary['kind'] }) {
 }
 function RefreshIcon() {
   return (
-    <Icon name="refresh-2" className="h-3.5 w-3.5"  />
+    <Icon name="refresh-4" className="h-3.5 w-3.5"  />
   );
 }
 function PlusIcon() {

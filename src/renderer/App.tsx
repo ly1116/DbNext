@@ -9,6 +9,13 @@ import { WorkbenchToolbar } from './components/shell/WorkbenchToolbar';
 import { applyUiTheme, UI_THEMES, normalizeTheme } from './theme/ui-themes';
 import { WorkbenchScreen } from './screens/Workbench/WorkbenchScreen';
 import { SchemaDiffScreen } from './screens/SchemaDiff/SchemaDiffScreen';
+import { DataDiffScreen } from './screens/DataDiff/DataDiffScreen';
+import { GlobalSearchScreen } from './screens/GlobalSearch/GlobalSearchScreen';
+import { AuditScreen } from './screens/Audit/AuditScreen';
+import { MonitorScreen } from './screens/Monitor/MonitorScreen';
+import { ErDiagramScreen } from './screens/ErDiagram/ErDiagramScreen';
+import { ImportScreen } from './screens/Import/ImportScreen';
+import { DumpScreen } from './screens/Dump/DumpScreen';
 import { SettingsModal } from './components/common/SettingsModal';
 import { AboutModal } from './components/common/AboutModal';
 import { ConnectionDialog, DEFAULT_PORT } from './components/common/ConnectionDialog';
@@ -174,7 +181,7 @@ export default function App() {
                 遮罩会让底层工具栏透出来形成两层观感（用户明确要求「不要遮罩层」）。
                 卡片外层透明承接点击 → 点空白处等同 Esc 关闭。
                 z-[100] 高于标题栏 z-50 与所有下拉 z-50。 */}
-            {(overlay?.kind === 'transfer' || overlay?.kind === 'sftpfull' || overlay?.kind === 'aitask' || overlay?.kind === 'diff') && (
+            {(overlay?.kind === 'transfer' || overlay?.kind === 'sftpfull' || overlay?.kind === 'aitask' || overlay?.kind === 'diff' || overlay?.kind === 'data-diff' || overlay?.kind === 'global-search' || overlay?.kind === 'audit' || overlay?.kind === 'monitor' || overlay?.kind === 'er-diagram' || overlay?.kind === 'import' || overlay?.kind === 'dump') && (
               <div
                 className="fixed inset-0 z-[100] flex items-center justify-center p-5"
                 onMouseDown={(e) => { if (e.target === e.currentTarget) closeOverlay(); }}
@@ -193,6 +200,13 @@ export default function App() {
                     {overlay.kind === 'sftpfull' && <SftpFullscreenScreen initialConnectionId={overlay.connectionId} />}
                     {overlay.kind === 'aitask' && <AiTaskScreen />}
                     {overlay.kind === 'diff' && <SchemaDiffScreen />}
+                    {overlay.kind === 'data-diff' && <DataDiffScreen />}
+                    {overlay.kind === 'global-search' && <GlobalSearchScreen />}
+                    {overlay.kind === 'audit' && <AuditScreen />}
+                    {overlay.kind === 'monitor' && <MonitorScreen initialConnectionId={overlay.connectionId} />}
+                    {overlay.kind === 'er-diagram' && <ErDiagramScreen initialConnectionId={overlay.connectionId} />}
+                    {overlay.kind === 'import' && <ImportScreen initialConnectionId={overlay.connectionId} />}
+                    {overlay.kind === 'dump' && <DumpScreen initialConnectionId={overlay.connectionId} />}
                   </ErrorBoundary>
                 </div>
               </div>

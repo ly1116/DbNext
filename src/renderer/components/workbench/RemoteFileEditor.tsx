@@ -3,7 +3,7 @@ import Editor, { type OnMount } from '@monaco-editor/react';
 import type { editor as MonacoEditor } from 'monaco-editor';
 import { usePrefs } from '@renderer/store/prefsStore';
 import { api } from '@renderer/api';
-import { monacoLanguageOfPath, monacoThemeOf, setupMonaco } from '@renderer/editor/monaco-setup';
+import { monacoLanguageOfPath, monacoThemeOf, setupMonaco, EDITOR_EXTRAS } from '@renderer/editor/monaco-setup';
 import { Button } from '@renderer/components/ui/button';
 import { FileIcon } from '@renderer/components/common/FileIcon';
 import { Icon } from '@renderer/components/common/icons';
@@ -182,6 +182,7 @@ export function RemoteFileEditor({
           value={content}
           onMount={handleMount}
           options={{
+            ...EDITOR_EXTRAS,
             fontFamily: '"JetBrains Mono", "SF Mono", Menlo, Consolas, monospace',
             fontSize,
             lineHeight: Math.round(fontSize * 1.45),

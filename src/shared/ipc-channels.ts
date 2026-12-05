@@ -166,6 +166,10 @@ export const IPC = {
   SQL_OBJECTS_META: 'sql:objectsMeta',
   /** 删除对象（表/视图/物化视图/序列/函数） */
   SQL_DROP_OBJECT: 'sql:dropObject',
+  /** 查询删除对象时的依赖对象（确认框提示 CASCADE 会连带删除什么） */
+  SQL_OBJECT_DEPENDENTS: 'sql:objectDependents',
+  /** 保存视图定义（PG 改列名需事务性 DROP+CREATE；OR REPLACE 不支持改列名） */
+  SQL_SAVE_VIEW: 'sql:saveView',
   /** 重命名对象（表/视图/物化视图/序列 → ALTER … RENAME TO） */
   SQL_RENAME_OBJECT: 'sql:renameObject',
   /** 新增表字段（属性页「新增字段」→ ALTER TABLE ADD COLUMN） */
@@ -215,6 +219,26 @@ export const IPC = {
   DIFF_RUN: 'diff:run',
   /** 结构同步：按对比生成的 DDL 应用到目标库（须先经用户预览确认） */
   DIFF_APPLY_SYNC: 'diff:applySync',
+  /** 表数据对比（按主键比对行增删改，生成同步 SQL） */
+  DATA_DIFF_RUN: 'dataDiff:run',
+  /** 全局跨表按值搜索 */
+  GLOBAL_SEARCH: 'globalSearch:run',
+  /** SQL 编辑器手动事务控制（独立 client + BEGIN/COMMIT/ROLLBACK） */
+  TX_STATUS: 'tx:status',
+  TX_BEGIN: 'tx:begin',
+  TX_RUN: 'tx:run',
+  TX_COMMIT: 'tx:commit',
+  TX_ROLLBACK: 'tx:rollback',
+  /** 审计日志（写操作按天落盘 JSONL） */
+  AUDIT_DAYS: 'audit:days',
+  AUDIT_READ: 'audit:read',
+  AUDIT_CLEAR: 'audit:clear',
+  /** 服务器监控（进程/锁/状态） */
+  MONITOR_QUERY: 'monitor:query',
+  MONITOR_KILL_SQL: 'monitor:killSql',
+  MONITOR_IDENT_COL: 'monitor:identCol',
+  /** 整库 SQL 转储 */
+  DUMP_RUN: 'dump:run',
 
   /** 数据传输（跨库表传输：mysql/pg/oracle 任意组合，含结构映射与数据分批拷贝） */
   DATA_TRANSFER_RUN: 'dataTransfer:run',
@@ -245,6 +269,17 @@ export const IPC = {
   SCRIPT_REVEAL: 'script:reveal',
   /** 在系统文件管理器中打开脚本目录（connId 可选，缺省打开脚本根目录） */
   SCRIPT_OPEN_FOLDER: 'script:openFolder',
+
+  /** SQL 查询历史（落盘、收藏、检索） */
+  HISTORY_LIST: 'history:list',
+  HISTORY_ADD: 'history:add',
+  HISTORY_FAVORITE: 'history:favorite',
+  HISTORY_DELETE: 'history:delete',
+  HISTORY_CLEAR: 'history:clear',
+  /** SQL 片段库（落盘 snippets.json） */
+  SNIPPET_LIST: 'snippet:list',
+  SNIPPET_SAVE: 'snippet:save',
+  SNIPPET_DELETE: 'snippet:delete',
 
   /** 本地文件系统（渲染端只读浏览，用于 SFTP 本地栏 / 传输选择本地路径） */
   FS_LOCAL_LIST: 'fs:localList',

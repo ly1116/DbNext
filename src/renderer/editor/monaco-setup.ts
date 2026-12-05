@@ -379,3 +379,26 @@ function registerPlsql(m: typeof monaco) {
     },
   });
 }
+
+/**
+ * P2 编辑器体验增强：各编辑器在 monaco.editor.create 的配置里 `...EDITOR_EXTRAS` 展开即可。
+ *
+ * - 多光标：Alt+Click 加光标、Ctrl/Cmd+D 选中下一个匹配（VSCode 同款，Monaco 原生支持）
+ * - 括号配对高亮 / 自动闭合：代码、SQL、配置都受用
+ * - 选中相同词高亮 + 缩进参考线：长文本可读性
+ * - 平滑滚动 + 光标平滑：观感
+ */
+export const EDITOR_EXTRAS = {
+  autoClosingBrackets: 'languageDefined' as const,
+  autoClosingQuotes: 'languageDefined' as const,
+  matchBrackets: 'always' as const,
+  bracketPairColorization: { enabled: true },
+  guides: { indentation: true, bracketPairs: false },
+  occurrencesHighlight: 'singleFile' as const,
+  selectionHighlight: true,
+  cursorSmoothCaretAnimation: 'on' as const,
+  roundedSelection: true,
+  scrollbar: { verticalScrollbarSize: 10, horizontalScrollbarSize: 10, useShadows: false },
+  overviewRulerLanes: 0,
+  hideCursorInOverviewRuler: true,
+};

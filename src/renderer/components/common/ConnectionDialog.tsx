@@ -124,11 +124,12 @@ export function ConnectionDialog({
   const [busy, setBusy] = useState(false);
   const [otpViews, setOtpViews] = useState<OtpEntryView[]>([]);
   const [otpMgrOpen, setOtpMgrOpen] = useState(false);
-  /** 两步流（DBeaver 式）：新建一律先选类型再填表单（SSH 主机同样走选择页）；仅编辑直达表单 */
-  const [step, setStep] = useState<'type' | 'form'>(() => (form.id ? 'form' : 'type'));
-  /** 第一步选中项（按目录 label 区分同 kind 别名，如 PostgreSQL 与 Vastbase） */
+  /** 两步流（DBeaver 式）：新建与编辑统一先选类型再填表单，视觉与交互完全一致 */
+  const [step, setStep] = useState<'type' | 'form'>('type');
+  /** 第一步选中项（按目录 label 区分同 kind 别名，如 PostgreSQL 与 Vastbase）；
+   *  编辑时以连接真实类型为准（preset.kind 是右键入口的预设，可能与实际不符） */
   const [selLabel, setSelLabel] = useState<string | null>(
-    () => CATALOG_FLAT.find((it) => it.kind === (preset?.kind ?? initial.kind))?.label ?? null,
+    () => CATALOG_FLAT.find((it) => it.kind === (form.id ? initial.kind : preset?.kind ?? initial.kind))?.label ?? null,
   );
   /** 第一步左侧分类过滤（null = 全部）与搜索关键字 */
   const [typeGroup, setTypeGroup] = useState<string | null>(null);
@@ -143,7 +144,6 @@ export function ConnectionDialog({
   const kindMeta = KINDS.find((k) => k.id === form.kind);
   /** 类型选择器可见项：有 kindScope 时仅展示范围内类型（按侧栏分类新建） */
   const scoped = !!preset?.kindScope;
-  const visibleKinds = scoped ? KINDS.filter((k) => preset!.kindScope!.includes(k.id)) : KINDS;
   /** 第一步目录：kindScope 过滤 + 左侧分类 / 搜索关键字过滤 */
   const scopeKinds = preset?.kindScope;
   const chooserGroups = TYPE_CATALOG.filter((c) => !typeGroup || c.group === typeGroup)
@@ -241,7 +241,9 @@ export function ConnectionDialog({
         <DialogHeader className="shrink-0 border-b border-border px-4 py-3">
           <DialogTitle className="text-[length:var(--fs-body)]">{form.id ? '编辑连接' : '新建连接'}</DialogTitle>
           <DialogDescription className="text-[length:var(--fs-caption)]">
-            {step === 'type' ? '选择要创建的连接类型' : '填写连接参数，保存后凭据经主进程加密存储'}
+            {step === 'type'
+              ? (form.id ? '确认连接类型（可重新选择）' : '选择要创建的连接类型')
+              : '填写连接参数，保存后凭据经主进程加密存储'}
           </DialogDescription>
         </DialogHeader>
 
@@ -351,7 +353,7 @@ export function ConnectionDialog({
                     取消
                   </Button>
                   <Button size="sm" className="h-8 text-[12px]" onClick={() => setStep('form')} disabled={!selLabel}>
-                    下一步 →
+                    {form.id ? '确认类型 →' : '下一步 →'}
                   </Button>
                 </div>
               </DialogFooter>
@@ -360,46 +362,18 @@ export function ConnectionDialog({
           ) : (
             <>
               <div className="flex min-h-0 flex-1 flex-col">
-                {/* 类型区：编辑保留宫格可换类型；新建来自第一步选择器，展示选中类型 + 重选入口 */}
-                {form.id ? (
-                  <div className="shrink-0 px-4 pt-3">
-                    <div className="mb-1.5 text-[11px] text-muted-foreground">
-                      连接类型{scoped ? '（当前栏仅可新建以下类型）' : ''}
-                    </div>
-                    <div className={`grid gap-2 ${scoped ? 'grid-cols-3' : 'grid-cols-6'}`}>
-                      {visibleKinds.map((k) => (
-                        <button
-                          key={k.id}
-                          onClick={() => switchKind(k.id)}
-                          className={`flex flex-col items-center gap-1.5 rounded-lg border px-1 py-2.5 transition-colors ${
-                            form.kind === k.id ? 'border-primary bg-secondary' : 'border-border hover:bg-secondary'
-                          }`}
-                        >
-                          <KindIcon kind={k.id} className="h-7 w-7" />
-                          <span className={`text-[10px] ${form.kind === k.id ? 'text-foreground' : 'text-muted-foreground'}`}>{k.label}</span>
-                        </button>
-                      ))}
-                      {!scoped && (
-                        <div className="flex cursor-not-allowed flex-col items-center gap-1.5 rounded-lg border border-dashed border-border px-1 py-2.5 opacity-40">
-                          <span className="flex h-7 w-7 items-center justify-center rounded-md border border-border text-[14px] text-muted-foreground">+</span>
-                          <span className="text-[10px] text-muted-foreground">更多</span>
-                        </div>
-                      )}
-                    </div>
+                {/* 类型区：新建与编辑统一为「已选类型条 + 重选类型」，二者表单页视觉完全一致 */}
+                <div className="shrink-0 px-4 pt-3">
+                  <div className="flex items-center gap-2 rounded-lg border border-border bg-muted px-3 py-2">
+                    <KindIcon kind={selIcon ?? form.kind ?? 'mysql'} className="h-5 w-5" />
+                    <span className="text-[12px] font-medium text-foreground">{selLabel ?? kindMeta?.label ?? '—'}</span>
+                    {scoped && <span className="text-[10px] text-muted-foreground">（当前栏限定了可选类型）</span>}
+                    <div className="flex-1" />
+                    <button onClick={() => setStep('type')} className="text-[11px] text-primary hover:underline">
+                      重选类型
+                    </button>
                   </div>
-                ) : (
-                  <div className="shrink-0 px-4 pt-3">
-                    <div className="flex items-center gap-2 rounded-lg border border-border bg-muted px-3 py-2">
-                      <KindIcon kind={selIcon ?? form.kind ?? 'mysql'} className="h-5 w-5" />
-                      <span className="text-[12px] font-medium text-foreground">{selLabel ?? kindMeta?.label ?? '—'}</span>
-                      {scoped && <span className="text-[10px] text-muted-foreground">（当前栏仅可新建以下类型）</span>}
-                      <div className="flex-1" />
-                      <button onClick={() => setStep('type')} className="text-[11px] text-primary hover:underline">
-                        重选类型
-                      </button>
-                    </div>
-                  </div>
-                )}
+                </div>
 
                 {/* 标签页（仅展示已真实实现的页） */}
                 <div className="mt-3 flex shrink-0 gap-4 border-b border-border px-4 text-[12px]">

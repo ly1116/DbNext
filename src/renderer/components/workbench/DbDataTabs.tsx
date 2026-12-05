@@ -36,7 +36,7 @@ export function DbDataTabs({
     // key 绑定右键刷新计数：自增时强制重挂载重新加载数据
     const reloadKey = `${t.id}:${dbTabTick[t.id] ?? 0}`;
     switch (t.type) {
-      case 'table': return <TableTab key={reloadKey} connId={t.connId} db={t.db} pgDb={t.pgDb} table={t.table} />;
+      case 'table': return <TableTab key={reloadKey} connId={t.connId} db={t.db} pgDb={t.pgDb} table={t.table} objectKind={t.objectKind} />;
       case 'objlist': return <ObjListTab key={reloadKey} tab={t} />;
       case 'def': return <DefTab key={reloadKey} connId={t.connId} kind={t.kind} pgDb={t.pgDb} schema={t.schema} name={t.name} />;
       case 'sequence': return <SequenceTab key={reloadKey} connId={t.connId} pgDb={t.pgDb} schema={t.schema} name={t.name} />;

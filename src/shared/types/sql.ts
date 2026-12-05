@@ -265,3 +265,62 @@ export interface DbObjectDef {
   /** DDL / 定义文本 */
   ddl: string;
 }
+
+/** 查询历史记录（落盘 userData/history/<connId>.json，含收藏与时间） */
+export interface QueryHistoryItem {
+  /** 唯一 id（时间戳+随机） */
+  id: string;
+  /** SQL 文本 */
+  sql: string;
+  /** 执行时间（Unix ms） */
+  at: number;
+  /** 是否收藏 */
+  favorite: boolean;
+  /** 执行耗时 ms（可选） */
+  elapsedMs?: number;
+  /** 是否成功（可选） */
+  ok?: boolean;
+}
+
+/** SQL 片段（落盘 userData/snippets.json，支持 ${变量} 占位） */
+export interface SqlSnippet {
+  id: string;
+  /** 标题 */
+  title: string;
+  /** 分类（如「常用查询」「DDL」） */
+  category: string;
+  /** SQL 模板，${name} 为占位符 */
+  sql: string;
+  /** 说明（可选） */
+  description?: string;
+  at: number;
+}
+
+/** 手动事务状态 */
+export interface TxStatus {
+  active: boolean;
+  kind?: 'pg' | 'mysql';
+  db?: string;
+  startedAt?: number;
+}
+
+/** 审计日志条目（写操作 SQL） */
+export interface AuditEntry {
+  at: number;
+  connId: string;
+  connName?: string;
+  db?: string;
+  sql: string;
+  ok: boolean;
+  elapsedMs?: number;
+  affectedRows?: number;
+  source?: string;
+}
+
+/** 服务器监控查询结果 */
+export interface MonitorResult {
+  kind: 'process' | 'lock' | 'status';
+  sql: string;
+  rows: Record<string, unknown>[];
+  elapsedMs: number;
+}

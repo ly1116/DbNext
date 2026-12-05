@@ -294,8 +294,29 @@ export async function parseTableFile(file: File): Promise<ParsedSheet> {
   if (name.endsWith('.xlsx')) {
     return parseXlsx(await file.arrayBuffer());
   }
-  if (name.endsWith('.xls')) {
-    throw new Error('暂不支持旧版 .xls，请另存为 .xlsx 或 .csv 后再导入');
+  if (name.endsWith('.json')) {
+    const text = await file.text();
+    let data: unknown;
+    try { data = JSON.parse(text); } catch (e) { throw new Error(`JSON 解析失败：${(e as Error).message}`); }
+    const arr = Array.isArray(data) ? data : (data && typeof data === 'object' ? [data] : []);
+    if (!arr.length) throw new Error('JSON 文件里没有可导入的对象数组');
+    // 取所有对象的键并集作为表头（保持首次出现顺序）
+    const headers: string[] = [];
+    for (const item of arr) {
+      if (!item || typeof item !== 'object') continue;
+      for (const k of Object.keys(item as Record<string, unknown>)) if (!headers.includes(k)) headers.push(k);
+    }
+    if (!headers.length) throw new Error('JSON 对象里没有可导入的字段');
+    const rows = arr.map((item) => headers.map((h) => {
+      const v = (item as Record<string, unknown> | null)?.[h];
+      if (v == null) return '';
+      if (typeof v === 'object') return JSON.stringify(v);
+      return String(v);
+    }));
+    return { headers, rows };
   }
-  throw new Error('不支持的文件格式，请选择 .csv / .tsv / .xlsx');
+  if (name.endsWith('.xls')) {
+    throw new Error('暂不支持旧版 .xls，请另存为 .xlsx 或 .csv 或 .json 后再导入');
+  }
+  throw new Error('不支持的文件格式，请选择 .csv / .tsv / .xlsx / .json');
 }

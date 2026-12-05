@@ -9,6 +9,7 @@ import { useAppStore } from '@renderer/store/appStore';
 import { useConnections } from '@renderer/store/connectionStore';
 import { ErrorBox } from '@renderer/components/common/States';
 import { CreateTableDialog } from '@renderer/components/common/CreateTableDialog';
+import { GenerateSqlDialog } from './GenerateSqlDialog';
 import { errMsg } from '@renderer/utils/errMsg';
 import { useTabVisible } from '@renderer/utils/useTabVisible';
 import { confirmDialog, promptDialog } from '@renderer/components/common/PromptDialog';
@@ -169,6 +170,8 @@ export function ObjListTab({ tab }: { tab: Extract<DbTab, { type: 'objlist' }> }
   const searchRef = useRef<HTMLInputElement>(null);
   /** 右键菜单：{x,y} 为屏幕坐标；item 为右键的具体对象（无则代表空白区，仅提供新建/刷新） */
   const [menu, setMenu] = useState<{ x: number; y: number; item?: DbObjectMeta } | null>(null);
+  /** 生成脚本对话框：当前对象名 */
+  const [genSqlFor, setGenSqlFor] = useState<string | null>(null);
   /** 新建/编辑表弹窗（本地渲染，创建成功后刷新清单） */
   const [createOpen, setCreateOpen] = useState(false);
   const [editName, setEditName] = useState<string | undefined>(undefined);
@@ -248,7 +251,10 @@ export function ObjListTab({ tab }: { tab: Extract<DbTab, { type: 'objlist' }> }
   const connObj = useConnections((s) => s.connections.find((c) => c.id === tab.connId));
   const dialectLabel = connObj?.kind === 'oracle' ? 'Oracle' : connObj?.kind === 'mysql' ? 'MySQL' : 'PostgreSQL';
 
-  /** 双击行 / 菜单「打开表数据」：打开表数据标签 */
+  /**
+   * 双击行 / 菜单「打开表数据」：表/视图/物化视图统一打开数据网格（可查询）。
+   * 带 objectKind 让 TableTab 在「SQL 预览」子页显示真正的 CREATE VIEW（而非合成 CREATE TABLE）。
+   */
   const openTable = (name: string) =>
     openDbTab({
       id: `t:${tab.connId}:${tab.pgDb ?? ''}:${tab.schema}:${name}`,
@@ -258,6 +264,7 @@ export function ObjListTab({ tab }: { tab: Extract<DbTab, { type: 'objlist' }> }
       pgDb: tab.pgDb,
       table: name,
       title: name,
+      objectKind: tab.kind,
     });
 
   /** 开始行内重命名 */
@@ -289,6 +296,7 @@ export function ObjListTab({ tab }: { tab: Extract<DbTab, { type: 'objlist' }> }
         { label: '打开表数据', onClick: () => openTable(item.name) },
         { separator: true, label: '' },
         { label: '编辑结构…', onClick: () => { setEditName(item.name); setCreateOpen(true); } },
+        { label: '生成脚本…', onClick: () => setGenSqlFor(item.name) },
         {
           label: `修改${kindLabel}注释…`,
           onClick: () => void (async () => {
@@ -336,9 +344,14 @@ export function ObjListTab({ tab }: { tab: Extract<DbTab, { type: 'objlist' }> }
           })(),
         }] : []),
         { label: '删除', danger: true, onClick: () => void (async () => {
-            if (!(await confirmDialog(`确认删除${kindLabel}「${item.name}」？此操作不可恢复。`))) return;
+            let deps: string[] = [];
+            try { deps = await api.objectDependents(tab.connId, tab.kind, tab.schema, item.name, tab.pgDb); } catch { /* 查询失败不影响删除 */ }
+            const desc = deps.length
+              ? `检测到 ${deps.length} 个依赖对象，CASCADE 删除会一并删除：\n${deps.slice(0, 10).join('\n')}${deps.length > 10 ? `\n… 等 ${deps.length} 个` : ''}\n\n此操作不可恢复。`
+              : '此操作不可恢复。';
+            if (!(await confirmDialog({ title: `确认删除${kindLabel}「${item.name}」？`, description: desc, okText: '删除', danger: true }))) return;
             try {
-              await api.dropObject(tab.connId, tab.kind, tab.schema, item.name, tab.pgDb);
+              await api.dropObject(tab.connId, tab.kind, tab.schema, item.name, tab.pgDb, true);
               await load();
             } catch (e) {
               setError(errMsg(e));
@@ -468,9 +481,17 @@ export function ObjListTab({ tab }: { tab: Extract<DbTab, { type: 'objlist' }> }
   const batchDelete = async () => {
     const names = [...checked].filter((n) => items?.some((x) => x.name === n));
     if (!names.length) return;
+    // 批量删也查依赖，汇总提示（避免静默 CASCADE 掉依赖对象）
+    const depSets = await Promise.all(names.map(async (n) => {
+      try { return await api.objectDependents(tab.connId, tab.kind, tab.schema, n, tab.pgDb); } catch { return []; }
+    }));
+    const allDeps = [...new Set(depSets.flat())];
+    const desc = allDeps.length
+      ? `检测到 ${allDeps.length} 个依赖对象，CASCADE 删除会一并删除：\n${allDeps.slice(0, 10).join('\n')}${allDeps.length > 10 ? `\n… 等 ${allDeps.length} 个` : ''}\n\n此操作不可恢复。`
+      : '此操作不可恢复。';
     if (!(await confirmDialog({
       title: `确认删除选中的 ${names.length} 个${kindLabel}？`,
-      description: '此操作不可恢复。',
+      description: desc,
       okText: '删除',
       danger: true,
     }))) return;
@@ -478,7 +499,7 @@ export function ObjListTab({ tab }: { tab: Extract<DbTab, { type: 'objlist' }> }
     const failed: string[] = [];
     for (const name of names) {
       try {
-        await api.dropObject(tab.connId, tab.kind, tab.schema, name, tab.pgDb);
+        await api.dropObject(tab.connId, tab.kind, tab.schema, name, tab.pgDb, true);
       } catch {
         failed.push(name);
       }
@@ -540,7 +561,7 @@ export function ObjListTab({ tab }: { tab: Extract<DbTab, { type: 'objlist' }> }
             </Button>
           )}
           <Button variant="outline" size="sm" className="h-[30px] shrink-0" onClick={() => void load()} disabled={loading} title="重新读取对象列表">
-            <Icon name="refresh-3" className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} strokeWidth={1.8} />
+            <Icon name="refresh-4" className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} strokeWidth={1.8} />
             刷新
           </Button>
           <Button size="sm" className="h-[30px] shrink-0" onClick={() => { setEditName(undefined); setCreateOpen(true); }}>
@@ -704,6 +725,17 @@ export function ObjListTab({ tab }: { tab: Extract<DbTab, { type: 'objlist' }> }
           onCreated={() => { setCreateOpen(false); setEditName(undefined); void load(); }}
         />
       )}
+
+      {/* 生成脚本：基于列元数据生成 SELECT/INSERT/UPDATE/DELETE/DDL 模板 */}
+      <GenerateSqlDialog
+        open={genSqlFor != null}
+        onOpenChange={(v) => { if (!v) setGenSqlFor(null); }}
+        connId={tab.connId}
+        schema={tab.schema}
+        table={genSqlFor ?? ''}
+        db={connObj?.kind === 'postgres' ? tab.pgDb : undefined}
+        dialect={connObj?.kind}
+      />
     </div>
   );
 }

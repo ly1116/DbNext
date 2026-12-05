@@ -555,7 +555,7 @@ export function SftpTree({ connectionId, hostLabel }: { connectionId: string | n
             <Icon name="image" className="h-3.5 w-3.5" strokeWidth={1.8} />
           </IconBtn>
           <IconBtn title="刷新" onClick={refresh}>
-            <Icon name="refresh-2" className="h-3.5 w-3.5" strokeWidth={1.8} />
+            <Icon name="refresh-4" className="h-3.5 w-3.5" strokeWidth={1.8} />
           </IconBtn>
           <IconBtn title={`粘贴（从剪贴板上传到 ${pasteDir}）`} onClick={() => void handlePaste(pasteDir)}>
             <Icon name="paste" className="h-3.5 w-3.5" strokeWidth={1.8} />

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from '@renderer/components/common/icons';
 import { ContextMenu } from '@renderer/components/common/ContextMenu';
 import { api } from '@renderer/api';
@@ -26,6 +26,8 @@ import { fmtNow, LIMITS, cellCopyText } from './tableTab.utils';
 import { FilterInput } from './filterInput';
 import { EditableGrid } from './tableTab.grid';
 import { ResultChart } from './resultChart';
+import { QueryHistoryPanel } from './QueryHistoryPanel';
+import { SnippetPanel } from './SnippetPanel';
 
 /** 自动刷新间隔（毫秒），同时用于按钮提示文案 */
 const AUTO_REFRESH_MS = 5000;
@@ -90,7 +92,6 @@ export function QueryTab({ connId, tabId, initialSql, initialDb }: { connId: str
   // SQL 持久化：脚本打开带 initialSql > 按标签 ID 恢复本标签内容 > 新标签回退到该连接上次的 SQL
   const lastSqlKey = `dataroost.qsql.conn.${connId}`;
   const tabSqlKey = `dataroost.qsql.tab.${tabId}`;
-  const histKey = `dataroost.qhist.${connId}`;
   const [initSql] = useState(() => {
     try {
       return initialSql ?? localStorage.getItem(tabSqlKey) ?? localStorage.getItem(lastSqlKey) ?? 'SELECT 1;';
@@ -99,15 +100,69 @@ export function QueryTab({ connId, tabId, initialSql, initialDb }: { connId: str
     }
   });
   const sqlRef = useRef(initSql);
-  /** 历史执行过的 SQL（按连接存最近 50 条，点击回填编辑器） */
-  const [history, setHistory] = useState<string[]>(() => {
+  /** 查询历史条数（完整记录落主进程，这里只留计数用于工具栏徽标） */
+  const [historyCount, setHistoryCount] = useState(0);
+  /** 历史面板开关 */
+  const [historyOpen, setHistoryOpen] = useState(false);
+  /** 片段面板开关 */
+  const [snippetOpen, setSnippetOpen] = useState(false);
+  /** 手动事务状态（连接级） */
+  const [tx, setTx] = useState<{ active: boolean; kind?: string; db?: string; startedAt?: number }>({ active: false });
+  const [txMsg, setTxMsg] = useState<string | null>(null);
+  /** run 是 useCallback，tx 用 ref 读最新值避免闭包过期 */
+  const txRef = useRef(false);
+  useEffect(() => { txRef.current = tx.active; }, [tx.active]);
+
+  /** 连接切换时同步事务状态 */
+  useEffect(() => {
+    void api.txStatus(connId).then((s) => { setTx(s); txRef.current = s.active; }).catch(() => { setTx({ active: false }); txRef.current = false; });
+  }, [connId]);
+
+  const doTxBegin = async () => {
+    setTxMsg(null);
     try {
-      const arr = JSON.parse(localStorage.getItem(histKey) ?? '[]');
-      return Array.isArray(arr) ? arr.filter((s) => typeof s === 'string') : [];
-    } catch {
-      return [];
-    }
-  });
+      const s = await api.txBegin(connId, activeDbRef.current ?? undefined);
+      setTx(s);
+      txRef.current = s.active;
+    } catch (e) { setTxMsg(`开启失败：${(e as Error).message}`); }
+  };
+  const doTxEnd = async (commit: boolean) => {
+    setTxMsg(null);
+    try {
+      if (commit) await api.txCommit(connId);
+      else await api.txRollback(connId);
+      setTx({ active: false });
+      txRef.current = false;
+      setTxMsg(commit ? '已提交' : '已回滚');
+      setTimeout(() => setTxMsg(null), 2000);
+    } catch (e) { setTxMsg(`${commit ? '提交' : '回滚'}失败：${(e as Error).message}`); }
+  };
+  /** 事务中执行 SQL：走独立 client，结果处理与 runText 对齐 */
+  const runInTransaction = async (text: string) => {
+    const r = await api.txRun(connId, text);
+    setColumns(r.columns);
+    setRows(r.rows);
+    setHasMore(false);
+    setElapsedMs(r.elapsedMs);
+    setFetchedAt(fmtNow());
+    setIsDml(r.affectedRows !== undefined);
+    setLastAffected(r.affectedRows);
+    setEdits({});
+    setDeleted(new Set());
+    setNewRows([]);
+    setNewRowAnchors([]);
+    setCommitMsg(null);
+    setHasRun(true);
+    lastSqlRef.current = text;
+    setQresTab(r.columns.length > 0 ? 'data' : 'summary');
+    setError(null);
+    pushHistory(text, true, r.elapsedMs);
+    highlightRef.current?.(text);
+  };
+  /** 打开面板时刷新计数 */
+  useEffect(() => {
+    void api.listHistory(connId).then((h) => setHistoryCount(h.length)).catch(() => {});
+  }, [connId, historyOpen]);
   /** 编辑器内容注入（历史回填） */
   const injectRef = useRef<((v: string) => void) | null>(null);
   /** 编辑器选中文本读取（运行选中）：selectionRef.current?.() 取当前选中，无选中返回 '' */
@@ -151,17 +206,11 @@ export function QueryTab({ connId, tabId, initialSql, initialDb }: { connId: str
       /* 忽略 */
     }
   };
-  /** 执行成功后记入历史（去重、最新在前、上限 50 条） */
-  const pushHistory = (text: string) => {
-    setHistory((h) => {
-      const next = [text, ...h.filter((s) => s !== text)].slice(0, 50);
-      try {
-        localStorage.setItem(histKey, JSON.stringify(next));
-      } catch {
-        /* 忽略 */
-      }
-      return next;
-    });
+  /** 执行成功后记入历史（落盘主进程，按 sql 去重、上限 200 条） */
+  const pushHistory = (text: string, ok = true, elapsedMs?: number) => {
+    void api.addHistory(connId, text, { ok, elapsedMs })
+      .then((h) => setHistoryCount(h.length))
+      .catch(() => {});
   };
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -480,6 +529,11 @@ export function QueryTab({ connId, tabId, initialSql, initialDb }: { connId: str
     try {
       const prefs = usePrefs.getState().prefs;
       const lim = opts?.lim ?? resLimit;
+      // 手动事务模式：走独立 client 执行，不走分页（事务内数据量可控）
+      if (txRef.current) {
+        await runInTransaction(text);
+        return;
+      }
       const r = await withTimeout(
         api.runSqlPaged(connId, text, 0, lim, conn?.kind === 'oracle' ? undefined : activeDbRef.current),
         prefs.queryTimeoutSec,
@@ -525,7 +579,7 @@ export function QueryTab({ connId, tabId, initialSql, initialDb }: { connId: str
       setSumSel(null);
       // 有数据行 → 「数据表」页；写操作/空结果 → 「结果」页（语句执行表，Navicat 式）
       setQresTab(r.result.rows.length > 0 ? 'data' : 'summary');
-      if (!opts?.noHistory) { pushHistory(text); highlightRef.current?.(text); }
+      if (!opts?.noHistory) { pushHistory(text, true, r.result.elapsedMs); highlightRef.current?.(text); }
     } catch (e) {
       setError(errMsg(e));
       setColumns(null);
@@ -533,6 +587,7 @@ export function QueryTab({ connId, tabId, initialSql, initialDb }: { connId: str
       setHasMore(false);
       setSumSel(null);
       setQresTab('summary');
+      if (!opts?.noHistory) pushHistory(text, false);
     } finally {
       busyRef.current = false;
       setLoading(false);
@@ -606,7 +661,7 @@ export function QueryTab({ connId, tabId, initialSql, initialDb }: { connId: str
       const firstData = r.statements.findIndex((s) => !!s.result);
       setMultiSel(firstData >= 0 ? firstData : null);
       setQresTab(firstData >= 0 ? 'data' : 'summary');
-      pushHistory(text.replace(/\s+/g, ' ').slice(0, 200));
+      pushHistory(text.replace(/\s+/g, ' ').slice(0, 200), true, r.totalMs);
     } catch (e) {
       setError(errMsg(e));
       setSumSel(null);
@@ -859,20 +914,36 @@ export function QueryTab({ connId, tabId, initialSql, initialDb }: { connId: str
         {conn?.kind !== 'oracle' && (
           <Button size="sm" variant="ghost" className="h-7 px-2 text-[length:calc(var(--pref-fs)*0.786)]" onClick={() => void runExplain()} disabled={loading}>解释计划</Button>
         )}
-        {history.length > 0 && (
-          <select value="" onChange={(e) => { const s = e.target.value; if (s) setEditorSql(s); e.target.value = ''; }} className="h-7 w-[104px] shrink-0 cursor-pointer rounded border border-transparent bg-transparent px-1 text-[length:calc(var(--pref-fs)*0.786)] text-muted-foreground outline-none transition-colors hover:border-border hover:bg-secondary hover:text-foreground" title="本连接最近执行过的 SQL（点击回填）">
-            <option value="">历史 ({history.length})</option>
-            {history.map((s, i) => (<option key={i} value={s}>{s.replace(/\s+/g, ' ').slice(0, 70)}</option>))}
-          </select>
-        )}
+        <Button size="sm" variant="ghost" className="h-7 px-2 text-[length:calc(var(--pref-fs)*0.786)]" onClick={() => setHistoryOpen(true)} title="查询历史（落盘、可收藏、可回放）">
+          历史{historyCount > 0 ? ` (${historyCount})` : ''}
+        </Button>
+        <Button size="sm" variant="ghost" className="h-7 px-2 text-[length:calc(var(--pref-fs)*0.786)]" onClick={() => setSnippetOpen(true)} title="SQL 片段库（变量占位、插入编辑器）">片段</Button>
         <Button size="sm" variant="ghost" className="h-7 px-2 text-[length:calc(var(--pref-fs)*0.786)]" onClick={() => setSaveDlg(true)} title="保存脚本（Ctrl/⌘+S）">保存</Button>
         <Button size="sm" variant="ghost" className="h-7 px-2 text-[length:calc(var(--pref-fs)*0.786)]" onClick={() => void importSqlFile()} title="导入 SQL 文件">导入</Button>
+        <span className="mx-1 h-4 w-px shrink-0 bg-border" />
+        {/* 手动事务控制（PG/MySQL）：关闭=自动提交；开启后所有运行走独立事务 client */}
+        {conn?.kind !== 'oracle' && (
+          <>
+            {tx.active ? (
+              <>
+                <span className="flex shrink-0 items-center gap-1 rounded bg-warning/15 px-1.5 py-0.5 text-[11px] text-warning" title={`事务开启于 ${tx.startedAt ? new Date(tx.startedAt).toLocaleTimeString('zh-CN', { hour12: false }) : ''}`}>
+                  <span className="h-1.5 w-1.5 rounded-full bg-warning" />事务中
+                </span>
+                <Button size="sm" variant="ghost" className="h-7 shrink-0 px-2 text-[length:calc(var(--pref-fs)*0.786)] text-success" onClick={() => void doTxEnd(true)} disabled={loading} title="COMMIT：提交事务中的所有改动">提交</Button>
+                <Button size="sm" variant="ghost" className="h-7 shrink-0 px-2 text-[length:calc(var(--pref-fs)*0.786)] text-destructive" onClick={() => void doTxEnd(false)} disabled={loading} title="ROLLBACK：回滚事务中的所有改动">回滚</Button>
+              </>
+            ) : (
+              <Button size="sm" variant="ghost" className="h-7 shrink-0 px-2 text-[length:calc(var(--pref-fs)*0.786)] text-muted-foreground" onClick={() => void doTxBegin()} disabled={!connId} title="开启手动事务（BEGIN）：之后的 SQL 需显式提交或回滚">开启事务</Button>
+            )}
+            {txMsg && <span className={`shrink-0 text-[11px] ${txMsg.includes('失败') ? 'text-destructive' : 'text-success'}`}>{txMsg}</span>}
+          </>
+        )}
         <span className="flex-1" />
         {/* 右侧连接信息（Navicat 式） */}
         {conn && (
           <div className="flex shrink-0 items-center gap-2 text-[length:calc(var(--pref-fs)*0.786)]">
             <span className="flex items-center gap-1 rounded border border-border bg-secondary px-1.5 py-0.5 text-foreground">
-              <Icon name="database" className="h-3.5 w-3.5" strokeWidth={1.8} />{conn.name}<span className="text-muted-foreground">∨</span>
+              <Icon name="database" className="h-3.5 w-3.5" strokeWidth={1.8} />{conn.name}
             </span>
             {dbOptions.length > 0 ? (
               <span className="flex items-center gap-1 rounded border border-border bg-secondary px-1.5 py-0.5 text-foreground">
@@ -885,10 +956,9 @@ export function QueryTab({ connId, tabId, initialSql, initialDb }: { connId: str
                     {dbOptions.map((d) => (<SelectItem key={d} value={d}>{d}</SelectItem>))}
                   </SelectContent>
                 </Select>
-                <span className="text-muted-foreground">∨</span>
               </span>
             ) : (
-              <span className="flex items-center gap-1 text-muted-foreground"><Icon name="database" className="h-3.5 w-3.5" strokeWidth={1.8} />{connKindLabel}<span>∨</span></span>
+              <span className="flex items-center gap-1 text-muted-foreground"><Icon name="database" className="h-3.5 w-3.5" strokeWidth={1.8} />{connKindLabel}</span>
             )}
           </div>
         )}
@@ -1003,21 +1073,30 @@ export function QueryTab({ connId, tabId, initialSql, initialDb }: { connId: str
                         </thead>
                         <tbody>
                           {summaryRows.map((s) => (
-                            <tr key={s.index} className={`cursor-pointer border-b border-border/50 transition-colors hover:bg-secondary/60 ${sumSel === s.index ? 'bg-secondary' : ''}`} onClick={() => {
-                              setSumSel(s.index);
-                              // 脚本模式：点有结果集的 SELECT 行 → 跳到多结果集标签；单语句模式 → 普通数据页
-                              const si = scriptResult?.statements.findIndex((x) => x.index === s.index) ?? -1;
-                              if (scriptResult && si >= 0 && scriptResult.statements[si].result) {
-                                setMultiSel(si);
-                                setQresTab('data');
-                              } else if (s.ok && !scriptResult) setQresTab('data');
-                            }}>
-                              <td className="px-2 py-1 tabular-nums text-muted-foreground">{s.index}</td>
-                              <td className="max-w-[420px] truncate px-2 py-1 font-mono" title={s.sql}>{s.sql.replace(/\s+/g, ' ').slice(0, 90)}</td>
-                              <td className="px-2 py-1">{s.ok ? <span className="text-success">成功</span> : <span className="text-destructive" title={s.error}>失败</span>}</td>
-                              <td className="px-2 py-1 text-right tabular-nums">{s.rows ?? '-'}</td>
-                              <td className="px-2 py-1 text-right tabular-nums">{s.ms} ms</td>
-                            </tr>
+                            <Fragment key={s.index}>
+                              <tr className={`cursor-pointer border-b border-border/50 transition-colors hover:bg-secondary/60 ${sumSel === s.index ? 'bg-secondary' : ''}`} onClick={() => {
+                                setSumSel(s.index);
+                                // 脚本模式：点有结果集的 SELECT 行 → 跳到多结果集标签；单语句模式 → 普通数据页
+                                const si = scriptResult?.statements.findIndex((x) => x.index === s.index) ?? -1;
+                                if (scriptResult && si >= 0 && scriptResult.statements[si].result) {
+                                  setMultiSel(si);
+                                  setQresTab('data');
+                                } else if (s.ok && !scriptResult) setQresTab('data');
+                              }}>
+                                <td className="px-2 py-1 tabular-nums text-muted-foreground">{s.index}</td>
+                                <td className="max-w-[420px] truncate px-2 py-1 font-mono" title={s.sql}>{s.sql.replace(/\s+/g, ' ').slice(0, 90)}</td>
+                                <td className="px-2 py-1">{s.ok ? <span className="text-success">成功</span> : <span className="text-destructive">失败</span>}</td>
+                                <td className="px-2 py-1 text-right tabular-nums">{s.rows ?? '-'}</td>
+                                <td className="px-2 py-1 text-right tabular-nums">{s.ms} ms</td>
+                              </tr>
+                              {!s.ok && s.error && (
+                                <tr className="border-b border-border/50 bg-destructive/5">
+                                  <td colSpan={5} className="px-2 py-1.5 font-mono text-[length:calc(var(--pref-fs)*0.75)] leading-relaxed text-destructive">
+                                    <span className="mr-1 select-none opacity-60">↳</span>{s.error}
+                                  </td>
+                                </tr>
+                              )}
+                            </Fragment>
                           ))}
                         </tbody>
                       </table>
@@ -1145,6 +1224,14 @@ export function QueryTab({ connId, tabId, initialSql, initialDb }: { connId: str
           </div>
         </div>
       )}
+
+      <QueryHistoryPanel
+        open={historyOpen}
+        onOpenChange={setHistoryOpen}
+        connId={connId}
+        onPick={(sql) => setEditorSql(sql)}
+      />
+      <SnippetPanel open={snippetOpen} onOpenChange={setSnippetOpen} onInsert={(sql) => setEditorSql(sql)} />
     </div>
   );
 }

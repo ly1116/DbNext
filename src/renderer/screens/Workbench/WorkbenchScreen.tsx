@@ -3,6 +3,7 @@ import { DbTree } from '@renderer/components/workbench/DbTree';
 import { ConnectionTree } from '@renderer/components/workbench/ConnectionTree';
 import { DbDataTabs } from '@renderer/components/workbench/DbDataTabs';
 import { TerminalPane } from '@renderer/components/workbench/TerminalPane';
+import { QuickCommandsDialog } from '@renderer/components/workbench/QuickCommandsDialog';
 import { RemoteFileEditor } from '@renderer/components/workbench/RemoteFileEditor';
 import { SftpTree } from '@renderer/components/workbench/SftpTree';
 import { NacosTree } from '@renderer/components/workbench/NacosTree';
@@ -52,6 +53,13 @@ export function WorkbenchScreen() {
   const setActiveTerm = useAppStore((s) => s.setActiveTerm);
   const closeTerminal = useAppStore((s) => s.closeTerminal);
   const openTerminal = useAppStore((s) => s.openTerminal);
+  const splitTerminal = useAppStore((s) => s.splitTerminal);
+  const closeTermPane = useAppStore((s) => s.closeTermPane);
+  const setActiveTermPane = useAppStore((s) => s.setActiveTermPane);
+  /** 快捷命令对话框（终端工具栏打开） */
+  const [quickOpen, setQuickOpen] = useState(false);
+  const [quickConnId, setQuickConnId] = useState<string | null>(null);
+  const [quickSessions, setQuickSessions] = useState<string[]>([]);
   /** 远端文件编辑标签（SFTP 打开的文件） */
   const editorTabs = useAppStore((s) => s.editorTabs);
   const closeEditor = useAppStore((s) => s.closeEditor);
@@ -423,14 +431,37 @@ export function WorkbenchScreen() {
                         onReconnect={() => setTermRefresh((m) => ({ ...m, [t.id]: (m[t.id] ?? 0) + 1 }))}
                         onNewTab={() => openTerminal(t.connId)}
                         onCloseTab={() => closeTerminal(t.id)}
+                        onSplitH={() => splitTerminal(t.id, 'h')}
+                        onSplitV={() => splitTerminal(t.id, 'v')}
+                        onQuickCommands={() => {
+                          setQuickConnId(t.connId);
+                          setQuickSessions((t.panes ?? []).map((p) => p.sessionKey).filter(Boolean));
+                          setQuickOpen(true);
+                        }}
                       />
-                      <div className="flex min-h-0 flex-1">
-                        <TerminalPane
-                          key={`tp:${t.id}:${termRefresh[t.id] ?? 0}:v${TERM_LOGIC_V}`}
-                          connectionId={t.connId}
-                          hostLabel={c?.name}
-                          active={!activeEditor && wbSidebar === 'ssh' && activeTermTab?.id === t.id}
-                        />
+                      <div className={`flex min-h-0 flex-1 ${t.panes && t.panes.length > 1 ? (t.split === 'h' ? 'flex-row' : 'flex-col') : ''}`}>
+                        {(t.panes ?? [{ id: 'default', sessionKey: '' }]).map((p, pi) => (
+                          <div
+                            key={p.id}
+                            onMouseDown={() => { if (t.panes && t.panes.length > 1) setActiveTermPane(t.id, p.id); }}
+                            className={`relative flex min-h-0 min-w-0 flex-1 ${pi > 0 ? (t.split === 'h' ? 'border-l border-border' : 'border-t border-border') : ''}`}
+                          >
+                            <TerminalPane
+                              key={`tp:${t.id}:${p.id}:${termRefresh[t.id] ?? 0}:v${TERM_LOGIC_V}`}
+                              connectionId={t.connId}
+                              hostLabel={c?.name}
+                              sessionKey={p.sessionKey || undefined}
+                              active={!activeEditor && wbSidebar === 'ssh' && activeTermTab?.id === t.id && (!t.activePane || t.activePane === p.id)}
+                            />
+                            {t.panes && t.panes.length > 1 && (
+                              <button
+                                className="absolute right-2 top-1 z-10 rounded px-1 text-[10px] text-muted-foreground opacity-40 hover:bg-destructive/20 hover:text-destructive hover:opacity-100"
+                                title="关闭此窗格"
+                                onClick={() => closeTermPane(t.id, p.id)}
+                              >✕</button>
+                            )}
+                          </div>
+                        ))}
                       </div>
                     </div>
                   );
@@ -631,6 +662,13 @@ export function WorkbenchScreen() {
 
       {/* 底部状态栏：连接上下文跟随激活标签（v4 核心原则） */}
       <WorkbenchStatusBar />
+
+      <QuickCommandsDialog
+        open={quickOpen}
+        onOpenChange={setQuickOpen}
+        connId={quickConnId}
+        sessionKeys={quickSessions}
+      />
     </div>
   );
 }
@@ -799,6 +837,9 @@ function TerminalToolbar({
   onReconnect,
   onNewTab,
   onCloseTab,
+  onSplitH,
+  onSplitV,
+  onQuickCommands,
 }: {
   tab: TermTab;
   hostLabel?: string;
@@ -810,6 +851,9 @@ function TerminalToolbar({
   onReconnect: () => void;
   onNewTab: () => void;
   onCloseTab: () => void;
+  onSplitH: () => void;
+  onSplitV: () => void;
+  onQuickCommands: () => void;
 }) {
   const [infoOpen, setInfoOpen] = useState(false);
   const clear = () => window.dispatchEvent(new CustomEvent('dataroost:term-clear', { detail: tab.connId }));
@@ -857,12 +901,21 @@ function TerminalToolbar({
           <Icon name="clear" className="h-3.5 w-3.5" />
         </ToolBtn>
         <ToolBtn title="断开并重新连接" onClick={onReconnect}>
-          <Icon name="refresh" className="h-3.5 w-3.5" />
+          <Icon name="refresh-4" className="h-3.5 w-3.5" />
         </ToolBtn>
         <ToolBtn title="切换 SFTP 文件面板" active={sftpOpen} onClick={onToggleSftp}>
           <Icon name="folder" className="h-3.5 w-3.5" />
         </ToolBtn>
         <span className="mx-0.5 h-4 w-px bg-border" />
+        <ToolBtn title="左右分屏（新开独立 shell）" onClick={onSplitH}>
+          <span className="text-[14px] leading-none">⇥</span>
+        </ToolBtn>
+        <ToolBtn title="上下分屏（新开独立 shell）" onClick={onSplitV}>
+          <span className="text-[14px] leading-none">⇣</span>
+        </ToolBtn>
+        <ToolBtn title="快捷命令（一键发送 / 广播到所有窗格）" onClick={onQuickCommands}>
+          <span className="text-[13px] leading-none">⌘</span>
+        </ToolBtn>
         <ToolBtn title="新终端标签（同一主机可开多个）" onClick={onNewTab}>
           <Icon name="plus" className="h-3.5 w-3.5" />
         </ToolBtn>
@@ -883,6 +936,7 @@ function TerminalToolbar({
           </div>
         </>
       )}
+
     </div>
   );
 }

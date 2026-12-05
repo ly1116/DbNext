@@ -810,7 +810,7 @@ export function NacosBrowser({ connectionId, initialNamespace }: { connectionId:
                   className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
                   title="刷新（按当前搜索条件重新查询）"
                 >
-                  <Icon name="refresh" className="h-3.5 w-3.5" />
+                  <Icon name="refresh-4" className="h-3.5 w-3.5" />
                 </button>
                 <Button
                   size="sm"

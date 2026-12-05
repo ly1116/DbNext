@@ -37,6 +37,8 @@ import type {
   OtpEntryView,
   OtpPreview,
   QueryResult,
+  QueryHistoryItem,
+  SqlSnippet,
   RoutineParam,
   RoutineExecResult,
   RoutineDebugState,
@@ -45,6 +47,14 @@ import type {
   ScriptResult,
   RedisEntry,
   SchemaDiffResult,
+  DataDiffRequest,
+  DataDiffResult,
+  GlobalSearchResult,
+  TxStatus,
+  AuditEntry,
+  MonitorResult,
+  DumpRequest,
+  DumpResult,
   SshInputRequest,
   SyncConfigView,
   SyncAutoPush,
@@ -289,6 +299,16 @@ export interface DataroostApi {
   revealScript(connId: string, name: string): Promise<void>;
   /** 在系统文件管理器中打开脚本目录（connId 缺省打开脚本根目录） */
   openScriptsFolder(connId?: string): Promise<void>;
+  /** SQL 查询历史（落盘、收藏） */
+  listHistory(connId: string): Promise<QueryHistoryItem[]>;
+  addHistory(connId: string, sql: string, opts?: { elapsedMs?: number; ok?: boolean }): Promise<QueryHistoryItem[]>;
+  setHistoryFavorite(connId: string, id: string, favorite: boolean): Promise<QueryHistoryItem[]>;
+  deleteHistory(connId: string, id: string): Promise<QueryHistoryItem[]>;
+  clearHistory(connId: string): Promise<QueryHistoryItem[]>;
+  /** SQL 片段库 */
+  listSnippets(): Promise<SqlSnippet[]>;
+  saveSnippet(input: Omit<SqlSnippet, 'id' | 'at'> & { id?: string }): Promise<SqlSnippet[]>;
+  deleteSnippet(id: string): Promise<SqlSnippet[]>;
   /** 预览表数据（PG：schema=模式、db=库名可跨库） */
   tableData(connectionId: string, schema: string | undefined, table: string, limit?: number, db?: string, offset?: number, filter?: { where?: string; orderBy?: string }): Promise<QueryResult>;
   /** 列出库内模式（PG 专有层级：库 → 模式；MySQL 返回空数组；db 指定跨库目标） */
@@ -297,8 +317,12 @@ export interface DataroostApi {
   listObjects(connectionId: string, kind: 'table' | 'view' | 'mview' | 'sequence' | 'function' | 'procedure', schema: string, db?: string): Promise<string[]>;
   /** 按模式 + 类型列出对象并附注释（表/视图清单页；db 指定跨库目标） */
   listObjectsMeta(connectionId: string, kind: 'table' | 'view' | 'mview', schema: string, db?: string): Promise<DbObjectMeta[]>;
-  /** 删除对象（表/视图/物化视图/序列/函数） */
-  dropObject(connectionId: string, kind: 'table' | 'view' | 'mview' | 'sequence' | 'function' | 'procedure', schema: string, name: string, db?: string): Promise<void>;
+  /** 删除对象（表/视图/物化视图/序列/函数）；cascade=true 时连带删除依赖对象 */
+  dropObject(connectionId: string, kind: 'table' | 'view' | 'mview' | 'sequence' | 'function' | 'procedure', schema: string, name: string, db?: string, cascade?: boolean): Promise<void>;
+  /** 查询删除对象会连带影响的依赖对象（用于确认框提示） */
+  objectDependents(connectionId: string, kind: 'table' | 'view' | 'mview' | 'sequence' | 'function' | 'procedure', schema: string, name: string, db?: string): Promise<string[]>;
+  /** 保存视图定义（PG 事务性 DROP+CREATE 以支持改列名；其余方言直接 OR REPLACE） */
+  saveViewDefinition(connectionId: string, kind: 'view' | 'mview', schema: string, name: string, ddl: string, db?: string): Promise<void>;
   /** 重命名对象（表/视图/物化视图/序列；MySQL 用 RENAME TABLE，PG 用 ALTER … RENAME TO） */
   renameObject(connectionId: string, kind: 'table' | 'view' | 'mview' | 'sequence', schema: string, name: string, newName: string, db?: string): Promise<void>;
   /** PG 库节点元数据分类（事件触发器/扩展/存储/角色/系统信息） */
@@ -308,6 +332,26 @@ export interface DataroostApi {
   runDiff(leftId: string, rightId: string, leftOpts?: { database?: string; schema?: string }, rightOpts?: { database?: string; schema?: string }): Promise<SchemaDiffResult>;
   /** 结构同步：按预览确认的 DDL 应用到目标库 */
   applySchemaSync(connectionId: string, statements: string[], database?: string): Promise<{ executed: number; total: number; error?: string }>;
+  /** 表数据对比：按主键比对两侧行差异，返回差异清单与同步 SQL */
+  runDataDiff(req: DataDiffRequest): Promise<DataDiffResult>;
+  /** 全局跨表按值搜索 */
+  globalSearch(opts: { connId: string; keyword: string; schema?: string; db?: string; maxTables?: number; perColumnLimit?: number }): Promise<GlobalSearchResult>;
+  /** 手动事务控制 */
+  txStatus(connId: string): Promise<TxStatus>;
+  txBegin(connId: string, db?: string): Promise<TxStatus>;
+  txRun(connId: string, sql: string): Promise<QueryResult>;
+  txCommit(connId: string): Promise<void>;
+  txRollback(connId: string): Promise<void>;
+  /** 审计日志（写操作按天落盘） */
+  listAuditDays(): Promise<string[]>;
+  readAuditDay(day: string): Promise<AuditEntry[]>;
+  clearAudit(day?: string): Promise<void>;
+  /** 服务器监控：进程/锁/状态 */
+  monitorQuery(connId: string, kind: 'process' | 'lock' | 'status'): Promise<MonitorResult>;
+  monitorKillSql(connId: string, ident: string): Promise<string>;
+  monitorIdentColumn(connId: string): Promise<string>;
+  /** 整库 SQL 转储 */
+  dumpDatabase(req: DumpRequest): Promise<DumpResult>;
 
   /** 数据传输：执行一次跨库表传输（进度经 onDataTransferProgress 推送；taskId 由主进程生成并回填事件） */
   dataTransferRun(spec: DataTransferSpec, taskIdHint?: string): Promise<{ tables: number; rows: number; errors: string[] }>;

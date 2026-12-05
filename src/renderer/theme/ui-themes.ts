@@ -208,15 +208,18 @@ export function applyUiTheme(theme: ThemeName, fontSize: number): void {
   });
   // 数据库区基准字号：设置「字体大小」整体放大 10%（用户反馈数据库区字号偏小）
   root.style.setProperty('--pref-fs', `${fontSize}px`);
-  // 全局尺度：玻璃态略增圆角，更契合磨砂面板的厚度感；深浅主题保持克制
+  // 全局尺度（现代轻量 SaaS 风）：圆角更饱满、卡片与控件层次更柔和。
+  // Tailwind 的 rounded/sm/md/lg/xl/2xl 均映射到这两个变量，改这里即可全局统一。
   const isGlass = theme === 'glass';
-  root.style.setProperty('--c-radius', isGlass ? '10px' : '8px');
-  root.style.setProperty('--c-radius-lg', isGlass ? '14px' : '12px');
-  // 阴影：浅色用极淡双层投影；深色用低透明黑柔光；玻璃用更柔更散的投影（内高光由 CSS 玻璃层补）
+  root.style.setProperty('--c-radius', isGlass ? '12px' : '10px');
+  root.style.setProperty('--c-radius-lg', isGlass ? '18px' : '16px');
+  // shadcn 的 --radius 同步（部分组件直接读它，如 accordion/alert 的圆角）
+  root.style.setProperty('--radius', isGlass ? '0.75rem' : '0.625rem');
+  // 阴影：浅色用极淡多层柔光（轻量感）；深色用低透明扩散投影；玻璃更散。
   const shadow = theme === 'light'
-    ? '0 1px 2px rgb(16 24 40 / .05), 0 6px 18px rgb(16 24 40 / .08)'
+    ? '0 1px 2px rgb(16 24 40 / .04), 0 4px 12px rgb(16 24 40 / .05), 0 12px 32px rgb(16 24 40 / .04)'
     : isGlass
-      ? '0 8px 32px rgb(0 0 0 / .40)'
-      : '0 1px 2px rgb(0 0 0 / .35), 0 8px 24px rgb(0 0 0 / .35)';
+      ? '0 8px 36px rgb(0 0 0 / .38)'
+      : '0 1px 2px rgb(0 0 0 / .22), 0 6px 20px rgb(0 0 0 / .26)';
   root.style.setProperty('--c-shadow', shadow);
 }

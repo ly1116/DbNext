@@ -2,6 +2,7 @@ import { app, BrowserWindow, Tray, Menu, nativeImage, ipcMain } from 'electron';
 import { join } from 'node:path';
 import { existsSync } from 'node:fs';
 import { registerIpc } from './ipc';
+import { pruneAudit } from './services/audit.service';
 import { initAutoUpdater } from './auto-update';
 import { startAutoSync } from './services/sync.service';
 import { disposeAll } from './clients/manager';
@@ -312,6 +313,7 @@ app.on('quit', (_event, exitCode) => {
 // 应用就绪后启动
 app.whenReady().then(() => {
   registerIpc();
+  pruneAudit();
   // 渲染层首屏挂载完成 → 显示主窗口（启动期间只有透明启动页可见）
   ipcMain.on(IPC.APP_RENDERER_READY, () => {
     logger.info('收到渲染层就绪信号');

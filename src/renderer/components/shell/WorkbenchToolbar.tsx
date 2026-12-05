@@ -190,9 +190,14 @@ export function WorkbenchToolbar() {
               <>
                 <Item icon={<UsersGlyph />} label="用户管理" onClick={() => { openUsers(); close(); }} />
                 <Item icon={<DiffGlyph />} label="结构同步" onClick={() => { openDiff(); close(); }} />
+                <Item icon={<DiffGlyph />} label="数据对比" onClick={() => { openOverlay({ kind: 'data-diff', connectionId: selectedId ?? undefined }); close(); }} />
+                <Item icon={<DiffGlyph />} label="全局搜索" onClick={() => { openOverlay({ kind: 'global-search', connectionId: selectedId ?? undefined }); close(); }} />
+                <Item icon={<DiffGlyph />} label="审计日志" onClick={() => { openOverlay({ kind: 'audit' }); close(); }} />
+                <Item icon={<DiffGlyph />} label="服务器监控" onClick={() => { openOverlay({ kind: 'monitor', connectionId: selectedId ?? undefined }); close(); }} />
+                <Item icon={<DiffGlyph />} label="ER 关系图" onClick={() => { openOverlay({ kind: 'er-diagram', connectionId: selectedId ?? undefined }); close(); }} />
                 <Item icon={<TransferGlyph />} label="数据传输" onClick={() => { openTransfer(); close(); }} />
-                <Item icon={<ImportGlyph />} label="导入" onClick={() => { setInfo('导入向导（CSV / SQL）后续版本提供。'); close(); }} />
-                <Item icon={<ExportGlyph />} label="导出" onClick={() => { setInfo('在查询结果区使用「导出 CSV」即可导出当前结果集。'); close(); }} />
+                <Item icon={<ImportGlyph />} label="导入向导" onClick={() => { openOverlay({ kind: 'import', connectionId: selectedId ?? undefined }); close(); }} />
+                <Item icon={<ExportGlyph />} label="整库转储" onClick={() => { openOverlay({ kind: 'dump', connectionId: selectedId ?? undefined }); close(); }} />
               </>
             ) : isNacos ? (
               <>
@@ -371,7 +376,7 @@ function ExportGlyph() {
   return <Icon name="arrowUp" className="h-4 w-4" strokeWidth={1.7} />;
 }
 function RefreshIcon() {
-  return <Icon name="refresh" className="h-4 w-4"  />;
+  return <Icon name="refresh-4" className="h-4 w-4"  />;
 }
 function ConnectGlyph() {
   return <Icon name="arrowRight" className="h-4 w-4" strokeWidth={1.8} />;
@@ -392,7 +397,7 @@ function GlobeGlyph() {
   return <Icon name="globe" className="h-4 w-4" strokeWidth={1.7} />;
 }
 function SyncGlyph() {
-  return <Icon name="refresh-cw" className="h-4 w-4" strokeWidth={1.7} />;
+  return <Icon name="sync" className="h-4 w-4" strokeWidth={1.7} />;
 }
 function SshGlyph() {
   return <Icon name="terminal" className="h-4 w-4" strokeWidth={1.7} />;

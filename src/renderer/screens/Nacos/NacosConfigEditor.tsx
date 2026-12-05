@@ -2,7 +2,7 @@ import { useCallback, useRef } from 'react';
 import Editor, { type OnMount } from '@monaco-editor/react';
 import type { editor } from 'monaco-editor';
 import { usePrefs } from '@renderer/store/prefsStore';
-import { monacoLanguageOf, monacoThemeOf, setupMonaco } from '@renderer/editor/monaco-setup';
+import { monacoLanguageOf, monacoThemeOf, setupMonaco, EDITOR_EXTRAS } from '@renderer/editor/monaco-setup';
 
 // 模块加载即初始化 worker / loader / 语言 / 主题（只执行一次）
 setupMonaco();
@@ -56,6 +56,7 @@ export function NacosConfigEditor({ value, type, dataId, readOnly, onChange, onS
           if (!readOnly) onChangeRef.current?.(v ?? '');
         }}
         options={{
+          ...EDITOR_EXTRAS,
           readOnly: !!readOnly,
           domReadOnly: !!readOnly,
           automaticLayout: true,

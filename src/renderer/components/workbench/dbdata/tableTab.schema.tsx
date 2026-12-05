@@ -268,10 +268,34 @@ export function highlightSql(code: string): React.ReactNode[] {
   return out;
 }
 
-/** 表设计器「SQL 预览」子页：展示由元数据合成的 CREATE TABLE + 索引/外键/触发器（行号 + SQL 语法高亮，对齐「用户与权限管理」页卡片语言） */
-export function DdlView({ ddl, loading, error }: { ddl: string; loading: boolean; error: string | null }) {
+/**
+ * 表设计器「SQL 预览」子页：展示由元数据合成的 CREATE TABLE + 索引/外键/触发器（行号 + SQL 语法高亮）。
+ * 传入 onSave 时（视图/物化视图）额外提供「编辑 / 保存」——视图的真实 CREATE VIEW 定义可直接改并保存。
+ */
+export function DdlView({ ddl, loading, error, onSave }: { ddl: string; loading: boolean; error: string | null; onSave?: (sql: string) => Promise<void> }) {
   const [copied, setCopied] = useState(false);
   const [hideSchema, setHideSchema] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [saveMsg, setSaveMsg] = useState<string | null>(null);
+  /** 外部 ddl 更新时（如保存后重新加载）同步退出编辑态 */
+  useEffect(() => { if (!editing) setDraft(ddl ?? ''); }, [ddl, editing]);
+
+  const doSave = async () => {
+    if (!onSave || saving) return;
+    setSaving(true);
+    setSaveMsg(null);
+    try {
+      await onSave(draft);
+      setEditing(false);
+      setSaveMsg('已保存（视图已重建）');
+    } catch (e) {
+      setSaveMsg(`保存失败：${(e as Error).message}`);
+    } finally {
+      setSaving(false);
+    }
+  };
 
   /**
    * 隐藏 Schema 前缀：把 `"pdpi".table` / `pdpi.table` 简化成 `table`，SQL 更简洁。
@@ -316,7 +340,19 @@ export function DdlView({ ddl, loading, error }: { ddl: string; loading: boolean
           <Checkbox checked={hideSchema} onCheckedChange={(v) => setHideSchema(v === true)} className="h-3.5 w-3.5" />
           隐藏 Schema
         </label>
-        <span className="min-w-0 flex-1 truncate text-[length:calc(var(--pref-fs)*0.714)] text-muted-foreground">建表 DDL（由内省元数据合成）</span>
+        <span className="min-w-0 flex-1 truncate text-[length:calc(var(--pref-fs)*0.714)] text-muted-foreground">
+          {onSave ? '视图定义（可直接编辑并保存）' : '建表 DDL（由内省元数据合成）'}
+        </span>
+        {saveMsg && <span className={`shrink-0 text-[length:calc(var(--pref-fs)*0.714)] ${saveMsg.startsWith('保存失败') ? 'text-destructive' : 'text-success'}`} title={saveMsg}>{saveMsg.slice(0, 12)}</span>}
+        {editing && onSave && (
+          <>
+            <Button variant="outline" size="sm" className="h-6 shrink-0 px-2 text-[length:calc(var(--pref-fs)*0.786)]" onClick={() => { setEditing(false); setDraft(ddl ?? ''); setSaveMsg(null); }} disabled={saving}>取消</Button>
+            <Button size="sm" className="h-6 shrink-0 px-2 text-[length:calc(var(--pref-fs)*0.786)]" onClick={() => void doSave()} disabled={saving}>{saving ? '保存中…' : '保存'}</Button>
+          </>
+        )}
+        {!editing && onSave && (
+          <Button variant="outline" size="sm" className="h-6 shrink-0 px-2 text-[length:calc(var(--pref-fs)*0.786)]" onClick={() => { setDraft(ddl ?? ''); setSaveMsg(null); setEditing(true); }}>编辑</Button>
+        )}
         <Button
           variant="link"
           size="sm"
@@ -327,19 +363,29 @@ export function DdlView({ ddl, loading, error }: { ddl: string; loading: boolean
           {copied ? '已复制' : '复制'}
         </Button>
       </div>
-      {/* 代码区：行号列（横向滚动时吸附左侧）+ 不换行高亮代码 */}
-      <div className="flex min-h-0 flex-1 overflow-auto bg-background font-mono text-[length:calc(var(--pref-fs)*0.786)] leading-5">
-        {!error && !loading && (
-          <div className="sticky left-0 z-10 shrink-0 select-none border-r border-border bg-background px-2 py-3 text-right text-muted-foreground tabular-nums">
-            {lines.map((_, i) => (
-              <div key={i}>{i + 1}</div>
-            ))}
-          </div>
-        )}
-        <pre className="min-w-0 flex-1 whitespace-pre p-3 text-foreground">
-          {error ? <span className="text-destructive">加载失败：{error}</span> : loading ? '生成中…' : highlightSql(displayDdl)}
-        </pre>
-      </div>
+      {/* 代码区：编辑态用 Textarea（可改并保存）；否则行号列 + 不换行高亮代码 */}
+      {editing && onSave ? (
+        <Textarea
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          spellCheck={false}
+          className="min-h-0 flex-1 resize-none rounded-none border-0 bg-background p-3 font-mono text-[length:calc(var(--pref-fs)*0.786)] leading-5 text-foreground shadow-none focus-visible:ring-0"
+          aria-label="视图定义 SQL"
+        />
+      ) : (
+        <div className="flex min-h-0 flex-1 overflow-auto bg-background font-mono text-[length:calc(var(--pref-fs)*0.786)] leading-5">
+          {!error && !loading && (
+            <div className="sticky left-0 z-10 shrink-0 select-none border-r border-border bg-background px-2 py-3 text-right text-muted-foreground tabular-nums">
+              {lines.map((_, i) => (
+                <div key={i}>{i + 1}</div>
+              ))}
+            </div>
+          )}
+          <pre className="min-w-0 flex-1 whitespace-pre p-3 text-foreground">
+            {error ? <span className="text-destructive">加载失败：{error}</span> : loading ? '生成中…' : highlightSql(displayDdl)}
+          </pre>
+        </div>
+      )}
     </div>
   );
 }

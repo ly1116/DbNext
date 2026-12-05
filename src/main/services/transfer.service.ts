@@ -49,10 +49,16 @@ export function abortSftp(sftp: import('ssh2').SFTPWrapper): void {
   (sftp as unknown as { abort: () => void }).abort();
 }
 
+/**
+ * 传输块大小：默认 64KB 在高延迟链路上吞吐 = 64KB/RTT（跨地域/ VPN 只有 1MB/s 级别）。
+ * 加大到 1MB 让 ssh2 一次写更大的 packet，减少 ACK 往返；对低延迟链路也无害。
+ */
+const TX_CHUNK = 1024 * 1024;
+
 /** 可取消的流式传输所需方法（@types/ssh2 未声明，运行时存在） */
 interface SftpStreams {
-  createReadStream(path: string): NodeJS.ReadableStream & { destroy: () => void };
-  createWriteStream(path: string): NodeJS.WritableStream & { destroy: () => void };
+  createReadStream(path: string, opts?: { highWaterMark?: number }): NodeJS.ReadableStream & { destroy: () => void };
+  createWriteStream(path: string, opts?: { highWaterMark?: number }): NodeJS.WritableStream & { destroy: () => void };
 }
 
 /** 取 sftp 的流方法（类型断言收敛，避免调用方重复） */
@@ -167,7 +173,7 @@ export async function upload(
       probe.once('error', (e) => { if (!opened) { probe.destroy(); reject(new Error(`本地文件无法打开：${localPath}（${e.message}）。如文件来自照片图库/云盘占位文件，请先导出到普通文件夹再上传。`)); } });
     });
     await streamTransfer(
-      () => [createReadStream(localPath), streamsOf(sftp).createWriteStream(remotePath)],
+      () => [createReadStream(localPath, { highWaterMark: TX_CHUNK }), streamsOf(sftp).createWriteStream(remotePath, { highWaterMark: TX_CHUNK })],
       total,
       onProgress,
       ctl,
@@ -197,7 +203,7 @@ export async function download(
     );
     const total = (attrs.size as number) ?? 0;
     await streamTransfer(
-      () => [streamsOf(sftp).createReadStream(remotePath), createWriteStream(localPath)],
+      () => [streamsOf(sftp).createReadStream(remotePath, { highWaterMark: TX_CHUNK }), createWriteStream(localPath, { highWaterMark: TX_CHUNK })],
       total,
       onProgress,
       ctl,
@@ -289,7 +295,7 @@ export async function uploadDir(
         if (parent) await mkdirp(sftp, parent);
         progress.begin(i);
         await streamTransfer(
-          () => [createReadStream(f.local), streamsOf(sftp).createWriteStream(remote)],
+          () => [createReadStream(f.local, { highWaterMark: TX_CHUNK }), streamsOf(sftp).createWriteStream(remote, { highWaterMark: TX_CHUNK })],
           f.size,
           (t) => progress.step(i, t),
           ctl,
@@ -364,7 +370,7 @@ export async function downloadDir(
           mkdirSync(dirname(local), { recursive: true });
           progress.begin(i);
           await streamTransfer(
-            () => [streamsOf(wsftp).createReadStream(f.remote), createWriteStream(local)],
+            () => [streamsOf(wsftp).createReadStream(f.remote, { highWaterMark: TX_CHUNK }), createWriteStream(local, { highWaterMark: TX_CHUNK })],
             f.size,
             (t) => progress.step(i, t),
             ctl,

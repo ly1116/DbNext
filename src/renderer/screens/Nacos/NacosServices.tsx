@@ -397,7 +397,7 @@ export function NacosServices({ connectionId, tenant, collapsed, showToast }: {
               服务
             </button>
             <button onClick={() => void load(pageNo)} className={svcBtn} title="加载服务列表">
-              <Icon name="refresh" className="h-3 w-3" />
+              <Icon name="refresh-4" className="h-3 w-3" />
               加载
             </button>
           </div>
@@ -489,7 +489,7 @@ export function NacosServices({ connectionId, tenant, collapsed, showToast }: {
                   className="flex h-7 shrink-0 items-center gap-1.5 rounded-md border border-border bg-background px-2.5 text-[11.5px] text-muted-foreground transition-colors hover:border-primary/50 hover:text-foreground"
                   title="刷新服务数据"
                 >
-                  <Icon name="refresh" className="h-3 w-3" />
+                  <Icon name="refresh-4" className="h-3 w-3" />
                   刷新
                 </button>
               </div>

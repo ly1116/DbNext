@@ -295,8 +295,23 @@ const HL_DARK = { ip: '94', value: '93', label: '92', path: '96' } as const;
  * - IP 放最前：`\b\d{1,3}(\.\d{1,3}){3}\b` 优先整块匹配，数值规则就不会拆它。
  * - 标签限定行首（`^` + m 标志）且以冒号收尾，匹配 "System load:" / "IP address:" 这类。
  * - 路径匹配以 / 或 ~/ 开头的片段。
+ *
+ * P2 精细化：正则只做「宽松候选」筛选，真正的噪声排除放在 replace 回调里按上下文判断
+ * （比堆叠 lookbehind 更可读、可控）。见 highlightPlainText 内的 isValidIp / 上下文守卫。
  */
 const SMART_RE = /(\b\d{1,3}(?:\.\d{1,3}){3}\b)|(\b\d+\.\d+%?(?!\w)|\b\d+%(?!\w))|(^\s*[A-Za-z][A-Za-z ]*:(?=\s|$))|((?:~\/|\/)[\w./~*+-]+)/gm;
+
+/** 日志级别前缀：这类行首标签不该染绿（属于噪声），真正的系统状态标签才染 */
+const LOG_LEVELS = /^(?:info|warn|warning|error|debug|trace|fatal|notice|verbose|critical|alert|emerg)[:\s]/i;
+
+/** 四段点分数字是否为合法 IP（每段 0-255） */
+function isValidIp(s: string): boolean {
+  const parts = s.split('.');
+  return parts.length === 4 && parts.every((p) => {
+    const n = Number(p);
+    return p.length > 0 && n >= 0 && n <= 255 && String(n) === p.replace(/^0+(?=\d)/, '');
+  });
+}
 
 /**
  * 对纯文本做智能高亮，返回带 ANSI 色码的字符串。
@@ -311,12 +326,34 @@ export function highlightPlainText(text: string, bright: boolean): string {
   const lines = text.split(/(?<=\n)/);
   return lines.map((line) => {
     if (line.includes('\x1b')) return line; // 远端已上色 / 控制序列行，原样
-    const changed = line.replace(SMART_RE, (m, ip, value, label, path) => {
-      if (ip) return `\x1b[${c.ip}m${m}\x1b[39m`;
-      if (label) return `\x1b[${c.label}m${m}\x1b[39m`;
-      if (path) return `\x1b[${c.path}m${m}\x1b[39m`;
+    const changed = line.replace(SMART_RE, (m, ip, value, label, path, offset: number) => {
+      if (ip) {
+        // 非法 IP（段 >255）或版本号（前面紧贴字母/v，如 v1.2.3.4）不染
+        if (!isValidIp(ip)) return m;
+        const prev = offset > 0 ? line[offset - 1] : '';
+        if (/[A-Za-z0-9]/.test(prev)) return m;
+        return `\x1b[${c.ip}m${m}\x1b[39m`;
+      }
+      if (label) {
+        // 排除 INFO:/WARN: 等日志级别前缀，以及 "first part Status:" 这种过长贪婪匹配
+        const bare = label.trim();
+        if (LOG_LEVELS.test(bare) || bare.length > 20 || /\s/.test(bare)) return m;
+        return `\x1b[${c.label}m${m}\x1b[39m`;
+      }
+      if (path) {
+        // 排除 URL（//host）、斜杠日期（12/11/2026）：路径必须以单个 / 或 ~/ 开头且后不接 /
+        const prev = offset > 0 ? line[offset - 1] : '';
+        if (path.startsWith('//')) return m;
+        if (/\d/.test(prev) && /^\/\d/.test(path)) return m;
+        return `\x1b[${c.path}m${m}\x1b[39m`;
+      }
       if (value) {
-        // 行首的纯数字（如列表序号 "1"）也上色无妨；但跳过紧邻字母的编号（如 ueL20 里的 20）
+        // 时间戳毫秒（10:00:00.123 的 00.123）、版本号（v1.2.3 的 1.2）、日期（2026.11.27）不染
+        const prev = offset > 0 ? line[offset - 1] : '';
+        if (/[:.\w]/.test(prev)) return m;
+        const nextIdx = offset + m.length;
+        const next = nextIdx < line.length ? line[nextIdx] : '';
+        if (next === '.') return m;
         return `\x1b[${c.value}m${m}\x1b[39m`;
       }
       return m;

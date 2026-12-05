@@ -137,7 +137,7 @@ interface CtxMenu {
  *
  * @since 0.1.0
  */
-export function TerminalPane({ connectionId, active }: { connectionId: string | null; hostLabel?: string; active?: boolean }) {
+export function TerminalPane({ connectionId, active, sessionKey: externalSessionKey }: { connectionId: string | null; hostLabel?: string; active?: boolean; sessionKey?: string }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<Terminal | null>(null);
   const fitRef = useRef<FitAddon | null>(null);
@@ -213,7 +213,7 @@ export function TerminalPane({ connectionId, active }: { connectionId: string | 
         focusTerm();
         term.write(`\r\n\x1b[31m重连失败：${(e as Error).message}\x1b[0m`);
       });
-  }, [connectionId]);
+  }, [connectionId, externalSessionKey]);
 
   useEffect(() => {
     if (!connectionId || !containerRef.current) return;
@@ -272,7 +272,7 @@ export function TerminalPane({ connectionId, active }: { connectionId: string | 
     const cols = term.cols;
     const rows = term.rows;
     // 本实例专属会话键：write/resize/exit/数据过滤都按它精确路由
-    const sessionKey = `p${++paneSeq}`;
+    const sessionKey = externalSessionKey ?? `p${++paneSeq}`;
     sessionKeyRef.current = sessionKey;
     /**
      * 智能高亮：实时读 prefs（开关/主题），不捕获闭包旧值 —— 用户在设置里切换开关
@@ -802,7 +802,7 @@ export function TerminalPane({ connectionId, active }: { connectionId: string | 
               onClick={reconnectFromOverlay}
               className="inline-flex items-center gap-1 rounded-md border border-border bg-secondary px-3 py-1.5 text-[12px] text-foreground transition-colors hover:bg-sel"
             >
-              <Icon name="refresh" className="h-3.5 w-3.5" />
+              <Icon name="refresh-4" className="h-3.5 w-3.5" />
               重新连接
             </button>
           </div>

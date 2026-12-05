@@ -394,7 +394,8 @@ async function srcTableComment(d: Dialect, connId: string, schema: string | unde
     if (d === 'pg') {
       const pool = await getPgPool(connId, db);
       const r = await pool.query(
-        `SELECT obj_description(to_regclass(format('%I.%I', $1, $2)), 'pg_class') AS c`,
+        // format() 是 variadic any，PG 无法推断 $1/$2 类型 → 显式 cast 为 text
+        `SELECT obj_description(to_regclass(format('%I.%I', $1::text, $2::text)), 'pg_class') AS c`,
         [schema || 'public', table],
       );
       return String(r.rows[0]?.c ?? '').trim() || null;

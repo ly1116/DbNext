@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import type * as Monaco from 'monaco-editor';
-import { setupMonaco, monacoThemeOf } from '@renderer/editor/monaco-setup';
+import { setupMonaco, monacoThemeOf, EDITOR_EXTRAS } from '@renderer/editor/monaco-setup';
 import { makeMonacoSqlItems } from '@renderer/editor/sql-completion';
 import { usePrefs } from '@renderer/store/prefsStore';
 
@@ -102,6 +102,7 @@ export function SqlEditor({
     const host = hostRef.current;
     if (!host || editorRef.current) return;
     const ed = monaco.editor.create(host, {
+      ...EDITOR_EXTRAS,
       value: initialValue ?? '',
       language: 'sql',
       theme: monacoThemeOf(usePrefs.getState().prefs.theme),

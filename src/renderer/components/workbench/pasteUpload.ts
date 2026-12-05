@@ -96,9 +96,9 @@ export async function runUploadWithConflict(items: UploadItem[], dir: string, ho
 
   // applyAll 仅在「覆盖/跳过」时可批量；重命名不支持批量（名称需唯一）
   let applyAll: 'overwrite' | 'skip' | null = null;
-  let succeeded = 0;
-  let failed = 0;
   let skipped = 0;
+  /** 第一阶段：串行处理冲突对话框，收集最终待上传任务（不在这里 await 上传） */
+  const toUpload: { item: UploadItem; remotePath: string }[] = [];
 
   for (let i = 0; i < items.length; i++) {
     const it = items[i];
@@ -131,17 +131,32 @@ export async function runUploadWithConflict(items: UploadItem[], dir: string, ho
     if (action === 'skip') { skipped++; continue; }
 
     const finalName = action === 'rename' && newName ? newName : it.name;
-    const remotePath = `${dir === '/' ? '' : dir}/${finalName}`;
-    const task = it.isDir
-      ? api.uploadDir(hooks.connectionId, it.path, remotePath)
-      : api.upload(hooks.connectionId, it.path, remotePath);
-    const ok = await task
-      .then(() => true)
-      .catch((e) => { hooks.onError(`上传失败：${(e as Error).message}`); return false; });
-    if (ok) succeeded++; else failed++;
+    toUpload.push({ item: it, remotePath: `${dir === '/' ? '' : dir}/${finalName}` });
     // 选了重命名后，把新名纳入 existing，避免后续同名项误判为仍冲突
     if (action === 'rename' && newName) existing.add(newName);
   }
+
+  /** 第二阶段：并发上传（上限 4，与目录上传 DIR_TRANSFER_CONCURRENCY 一致）。
+   *  api.upload 是 ipcRenderer.invoke 会等主进程传完才 resolve，
+   *  串行 await 会让多文件一个传完才传下一个；用并发池同时传多个。 */
+  const CONCURRENCY = 4;
+  let succeeded = 0;
+  let failed = 0;
+  let cursor = 0;
+  const worker = async () => {
+    while (cursor < toUpload.length) {
+      const task = toUpload[cursor++];
+      const it = task.item;
+      const run = it.isDir
+        ? api.uploadDir(hooks.connectionId, it.path, task.remotePath)
+        : api.upload(hooks.connectionId, it.path, task.remotePath);
+      const ok = await run
+        .then(() => true)
+        .catch((e) => { hooks.onError(`上传失败：${(e as Error).message}`); return false; });
+      if (ok) succeeded++; else failed++;
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(CONCURRENCY, toUpload.length) }, () => worker()));
 
   hooks.onDone(dir);
   const parts = [`已上传 ${succeeded} 项`];

@@ -256,7 +256,7 @@ export function NacosHistoryDialog({ connectionId, tenant, item, showToast, onCl
                                 onClick={() => void rollbackRow(row)}
                                 title="用该版本内容覆盖当前配置"
                               >
-                                <Icon name="refresh-2" className="h-3 w-3" />
+                                <Icon name="refresh-4" className="h-3 w-3" />
                                 {rollbackId === row.id ? '回滚中…' : '回滚'}
                               </button>
                             </div>

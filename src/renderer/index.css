@@ -47,9 +47,9 @@
   --c-warn-bg: 51 35 18;
   --c-prod-bg: 57 26 25;
   /* 全局尺度（深浅主题一致，applyUiTheme 写入；此处为默认值） */
-  --c-radius: 8px;
-  --c-radius-lg: 12px;
-  --c-shadow: 0 1px 2px rgb(0 0 0 / .35), 0 8px 24px rgb(0 0 0 / .35);
+  --c-radius: 10px;
+  --c-radius-lg: 16px;
+  --c-shadow: 0 1px 2px rgb(0 0 0 / .22), 0 6px 20px rgb(0 0 0 / .26);
   /* 数据库区基准字号（设置「字体大小」+ 10% 放大），由 applyUiTheme 写入 */
   --pref-fs: 14px;
   /* 全局统一字体：JetBrains Mono（终端同款，字形饱满、英文等宽清晰）。

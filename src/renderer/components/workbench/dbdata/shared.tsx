@@ -43,8 +43,8 @@ export const EMPTY_SET_NUM = new Set<number>();
 export const EMPTY_SET_STR = new Set<string>();
 
 /** 触发浏览器下载（查询结果 / 表数据导出共用） */
-export function downloadFile(filename: string, mime: string, content: string) {
-  const blob = new Blob([content], { type: mime });
+export function downloadFile(filename: string, mime: string, content: string | Uint8Array) {
+  const blob = new Blob([content as BlobPart], { type: mime });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;

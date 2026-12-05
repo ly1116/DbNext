@@ -31,16 +31,30 @@ export type WbSidebar = 'ssh' | 'db' | 'nacos';
  * `id` 全局唯一：**同一主机可以开多个终端标签**（各自独立 shell 会话，互不干扰）；
  * `connId` 只表示这个标签连到哪台主机。
  */
+/** 终端标签内的一个窗格（分屏用）：每个 pane 一个独立 shell 会话 */
+export interface TermPane {
+  /** pane 唯一 id（用于 React key 与 sessionKey） */
+  id: string;
+  /** 传给终端 IPC 的会话键（每 pane 独立，避免串台） */
+  sessionKey: string;
+}
+
 export interface TermTab {
   /** 标签唯一 id（`term:<connId>:<序号>`） */
   id: string;
   /** 所属 SSH / 堡垒机连接 id */
   connId: string;
+  /** 窗格列表（单窗格=未分屏；分屏时多个）。旧标签兼容：undefined 视为单窗格 */
+  panes?: TermPane[];
+  /** 布局方向：左右 / 上下（仅多 pane 时生效） */
+  split?: 'h' | 'v';
+  /** 当前激活的 pane id */
+  activePane?: string;
 }
 
 /** 数据库数据标签页（工作台中间区域，与终端标签并列）。PG：db=模式(schema)，pgDb=实际库名（跨库内省/预览用） */
 export type DbTab =
-  | { id: string; connId: string; type: 'table'; db?: string; pgDb?: string; table: string; title: string }
+  | { id: string; connId: string; type: 'table'; db?: string; pgDb?: string; table: string; title: string; objectKind?: 'table' | 'view' | 'mview' }
   | { id: string; connId: string; type: 'objlist'; db?: string; pgDb?: string; schema: string; kind: 'table' | 'view' | 'mview'; title: string }
   | { id: string; connId: string; type: 'def'; kind: 'view' | 'mview' | 'function' | 'procedure'; db?: string; pgDb?: string; schema: string; name: string; title: string }
   | { id: string; connId: string; type: 'sequence'; db?: string; pgDb?: string; schema: string; name: string; title: string }
@@ -85,7 +99,7 @@ export const NAV_ITEMS: NavItem[] = [
 ];
 
 /** 全局弹层种类（模态覆盖层，非屏幕跳转） */
-export type OverlayKind = 'settings' | 'about' | 'transfer' | 'sftpfull' | 'aitask' | 'diff' | 'connection-edit' | 'create-table';
+export type OverlayKind = 'settings' | 'about' | 'transfer' | 'sftpfull' | 'aitask' | 'diff' | 'data-diff' | 'global-search' | 'audit' | 'monitor' | 'er-diagram' | 'import' | 'dump' | 'connection-edit' | 'create-table';
 
 /** 打开的弹层；connectionId 为可选上下文（如右键某条连接触发的传输/全屏/编辑） */
 export interface Overlay {
@@ -176,6 +190,12 @@ interface AppState {
   closeTerminal: (id: string) => void;
   /** 激活指定终端标签（按标签 id） */
   setActiveTerm: (id: string | null) => void;
+  /** 终端分屏：在指定标签中新增一个窗格（dir=左右/上下） */
+  splitTerminal: (tabId: string, dir: 'h' | 'v') => void;
+  /** 关闭终端标签中的指定窗格（最后一个 pane 时关闭整个标签） */
+  closeTermPane: (tabId: string, paneId: string) => void;
+  /** 激活终端标签中的指定窗格 */
+  setActiveTermPane: (tabId: string, paneId: string) => void;
   /** 打开/聚焦数据库标签页（同 id 幂等） */
   openDbTab: (t: DbTab) => void;
   /** 打开/聚焦 Nacos 配置中心标签（**每个命名空间独立标签页**，同 id 幂等；侧栏切到「注册与配置」） */
@@ -326,8 +346,9 @@ export const useAppStore = create<AppState>((set) => ({
     set((s) => {
       // 总是新开标签：同一主机可同时开多个终端，每个标签一个独立 shell 会话
       const id = `term:${connId}:${++termSeq}`;
+      const paneId = `p${++termSeq}`;
       return {
-        termTabs: [...s.termTabs, { id, connId }],
+        termTabs: [...s.termTabs, { id, connId, panes: [{ id: paneId, sessionKey: paneId }], activePane: paneId }],
         activeTerm: id,
         activeEditor: null,
         activeDbTab: null,
@@ -350,6 +371,37 @@ export const useAppStore = create<AppState>((set) => ({
       activeEditor: id ? null : s.activeEditor,
       activeDbTab: null,
       wbSidebar: id ? 'ssh' : s.wbSidebar,
+    })),
+
+  splitTerminal: (tabId, dir) =>
+    set((s) => ({
+      termTabs: s.termTabs.map((t) => {
+        if (t.id !== tabId) return t;
+        const paneId = `p${++termSeq}`;
+        const panes = [...(t.panes ?? [{ id: 'p0', sessionKey: 'p0' }]), { id: paneId, sessionKey: paneId }];
+        return { ...t, panes, split: dir, activePane: paneId };
+      }),
+    })),
+
+  closeTermPane: (tabId, paneId) =>
+    set((s) => {
+      const tab = s.termTabs.find((t) => t.id === tabId);
+      if (!tab) return s;
+      const panes = (tab.panes ?? []).filter((p) => p.id !== paneId);
+      if (panes.length === 0) {
+        const tabs = s.termTabs.filter((t) => t.id !== tabId);
+        return { termTabs: tabs, activeTerm: s.activeTerm === tabId ? (tabs[tabs.length - 1]?.id ?? null) : s.activeTerm } as typeof s;
+      }
+      return {
+        termTabs: s.termTabs.map((t) => t.id === tabId
+          ? { ...t, panes, activePane: t.activePane === paneId ? panes[panes.length - 1].id : t.activePane }
+          : t),
+      };
+    }),
+
+  setActiveTermPane: (tabId, paneId) =>
+    set((s) => ({
+      termTabs: s.termTabs.map((t) => t.id === tabId ? { ...t, activePane: paneId } : t),
     })),
 
   openEditor: ({ connId, path, title, preview }) =>

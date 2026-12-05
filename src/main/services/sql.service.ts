@@ -1,5 +1,6 @@
 import type { DbColumn, DbColumnAlterSpec, DbColumnSpec, DbCreateOptions, DbCreateSpec, DbForeignKey, DbIndex, DbObjectDef, DbObjectMeta, DbSequenceInfo, DbTrigger, DbUser, DbUserPrivEdit, DbUserPrivilege, DbUserSpec, PagedSqlResult, QueryColumn, QueryResult, ScriptResult, ScriptStatementResult } from '@shared/types';
 import { getMysql, getPg, getPgPool, getMysqlPool, getOracle, getConnDatabase, registerActiveQuery, clearActiveQuery } from '../clients/manager';
+import { audit, isWriteSql } from './audit.service';
 import {
   oraRunSql,
   oraDataType,
@@ -62,7 +63,7 @@ function fmtDt(v: unknown): string | undefined {
  */
 
 /** 把字段名（可能是 Buffer）转字符串 */
-function colName(n: unknown): string {
+export function colName(n: unknown): string {
   return Buffer.isBuffer(n as Buffer) ? (n as Buffer).toString('utf-8') : String(n ?? '?');
 }
 
@@ -81,7 +82,7 @@ const MYSQL_COL_TYPE: Record<number, string> = {
   253: 'varchar', 254: 'char', 255: 'geometry',
 };
 /** 取 mysql 字段的 SQL 类型名：columnType 编号优先映射；已是类型名/未知值原样透出，空则空串 */
-const mysqlColType = (f: Record<string, unknown>): string => {
+export const mysqlColType = (f: Record<string, unknown>): string => {
   const raw = f.columnType;
   if (typeof raw === 'number') return MYSQL_COL_TYPE[raw] ?? String(raw);
   if (typeof raw === 'string') return /^\d+$/.test(raw) ? (MYSQL_COL_TYPE[Number(raw)] ?? raw) : raw;
@@ -89,7 +90,7 @@ const mysqlColType = (f: Record<string, unknown>): string => {
 };
 
 /** 执行任意 SQL，返回真实结果集。MySQL / PG 传 db 时路由到对应库的连接池 */
-export async function runSql(connectionId: string, sql: string, db?: string): Promise<QueryResult> {
+async function runSqlInner(connectionId: string, sql: string, db?: string): Promise<QueryResult> {
   const start = Date.now();
   const sqlText = (sql || '').trim();
   if (!sqlText) throw new Error('SQL 为空');
@@ -157,6 +158,20 @@ export async function runSql(connectionId: string, sql: string, db?: string): Pr
     }
   } catch (err) {
     throw new Error(`SQL 执行失败: ${(err as Error).message}`);
+  }
+}
+
+/** 写操作审计包装：只记非 SELECT，失败也记（ok=false），审计失败不影响 SQL 主流程 */
+export async function runSql(connectionId: string, sql: string, db?: string): Promise<QueryResult> {
+  const write = isWriteSql(sql);
+  const start = Date.now();
+  try {
+    const r = await runSqlInner(connectionId, sql, db);
+    if (write) audit({ connId: connectionId, db, sql, ok: true, elapsedMs: Date.now() - start, affectedRows: r.affectedRows, source: 'sql' });
+    return r;
+  } catch (e) {
+    if (write) audit({ connId: connectionId, db, sql, ok: false, elapsedMs: Date.now() - start, source: 'sql' });
+    throw e;
   }
 }
 
@@ -437,15 +452,20 @@ export async function listSchemaColumns(connectionId: string, db?: string): Prom
 }
 
 /** 把 node-postgres 结果映射为统一 QueryResult（runSql / tableData 共用） */
-function mapPgResult(res: { fields: Array<{ name: string; dataTypeID: number }>; rows: Record<string, unknown>[]; rowCount?: number | null }, sqlText: string, start: number): QueryResult {
-  const columns: QueryColumn[] = res.fields.map((f) => ({
+export function mapPgResult(res: { fields?: Array<{ name: string; dataTypeID: number }> | null; rows?: Record<string, unknown>[] | null; rowCount?: number | null }, sqlText: string, start: number): QueryResult {
+  // DDL/DML（CREATE/INSERT/UPDATE…）成功后 pg 驱动返回的 fields/rows 是 undefined/null，
+  // 不是空数组——直接 .map() 会抛 "Cannot read properties of undefined (reading 'map')"，
+  // 把已成功的语句误报成「SQL 执行失败」。
+  const fields = res.fields ?? [];
+  const rows = res.rows ?? [];
+  const columns: QueryColumn[] = fields.map((f) => ({
     name: f.name,
     dataType: PG_OID[f.dataTypeID] ?? `oid:${f.dataTypeID}`,
   }));
   return {
     columns,
-    rows: res.rows,
-    rowCount: res.rowCount ?? res.rows.length,
+    rows,
+    rowCount: res.rowCount ?? rows.length,
     elapsedMs: Date.now() - start,
     sql: sqlText,
     affectedRows: res.rowCount ?? undefined,
@@ -1313,7 +1333,8 @@ export async function dropObject(
   kind: 'table' | 'view' | 'mview' | 'sequence' | 'function' | 'procedure',
   schema: string,
   name: string,
-  db?: string
+  db?: string,
+  cascade = false
 ): Promise<void> {
   const n = (name || '').trim();
   if (!n) throw new Error('对象名不能为空');
@@ -1331,17 +1352,18 @@ export async function dropObject(
   if (pgPool) {
     const qName = quoteIdent(n);
     const qSchema = quoteIdent(schema);
-    if (kind === 'table') await pgPool.query(`DROP TABLE ${qSchema}.${qName}`);
-    else if (kind === 'view') await pgPool.query(`DROP VIEW ${qSchema}.${qName}`);
-    else if (kind === 'mview') await pgPool.query(`DROP MATERIALIZED VIEW ${qSchema}.${qName}`);
-    else if (kind === 'sequence') await pgPool.query(`DROP SEQUENCE ${qSchema}.${qName}`);
-    else if (kind === 'function') await pgPool.query(`DROP FUNCTION ${qSchema}.${qName}`);
-    else if (kind === 'procedure') await pgPool.query(`DROP PROCEDURE ${qSchema}.${quoteIdent(n.replace(/\s*\(.*\)\s*$/, ''))}`);
+    const cs = cascade ? ' CASCADE' : '';
+    if (kind === 'table') await pgPool.query(`DROP TABLE ${qSchema}.${qName}${cs}`);
+    else if (kind === 'view') await pgPool.query(`DROP VIEW ${qSchema}.${qName}${cs}`);
+    else if (kind === 'mview') await pgPool.query(`DROP MATERIALIZED VIEW ${qSchema}.${qName}${cs}`);
+    else if (kind === 'sequence') await pgPool.query(`DROP SEQUENCE ${qSchema}.${qName}${cs}`);
+    else if (kind === 'function') await pgPool.query(`DROP FUNCTION ${qSchema}.${qName}${cs}`);
+    else if (kind === 'procedure') await pgPool.query(`DROP PROCEDURE ${qSchema}.${quoteIdent(n.replace(/\s*\(.*\)\s*$/, ''))}${cs}`);
     else throw new Error(`PG 不支持删除 ${kind}`);
     return;
   }
   if (getOracle(connectionId)) {
-    if (kind === 'table') await oraRunSql(connectionId, `DROP TABLE "${schema}"."${n}"`);
+    if (kind === 'table') await oraRunSql(connectionId, `DROP TABLE "${schema}"."${n}"${cascade ? ' CASCADE CONSTRAINTS' : ''}`);
     else if (kind === 'view') await oraRunSql(connectionId, `DROP VIEW "${schema}"."${n}"`);
     else if (kind === 'mview') await oraRunSql(connectionId, `DROP MATERIALIZED VIEW "${schema}"."${n}"`);
     else if (kind === 'sequence') await oraRunSql(connectionId, `DROP SEQUENCE "${schema}"."${n}"`);
@@ -1351,6 +1373,72 @@ export async function dropObject(
     return;
   }
   throw new Error('该连接不是数据库类型或未建立连接');
+}
+
+/**
+ * 查询删除对象时会被 CASCADE 连带删除的依赖对象（用于确认框提示）。
+ *
+ * PG 用 pg_depend + pg_class（标准系统表，openGauss/Vastbase 兼容）；
+ * 查询失败（权限/方言差异）时返回空数组——最坏情况是不提示依赖，不影响删除本身。
+ */
+export async function objectDependents(
+  connectionId: string,
+  kind: 'table' | 'view' | 'mview' | 'sequence' | 'function' | 'procedure',
+  schema: string,
+  name: string,
+  db?: string,
+): Promise<string[]> {
+  const n = (name || '').trim();
+  if (!n) return [];
+  const pgPool = getPg(connectionId) ? await getPgPool(connectionId, db) : undefined;
+  if (pgPool) {
+    try {
+      const bare = kind === 'function' || kind === 'procedure' ? n.replace(/\s*\(.*\)\s*$/, '') : n;
+      // 视图/物化视图依赖目标表：objid → pg_rewrite.ev_class（视图的 rule 引用表）
+      // 序列依赖：objid → pg_class（sequence 的 owned by 列引用表）
+      // 外键依赖：objid → pg_constraint（子表的外键引用父表）
+      const sql = `
+        SELECT DISTINCT depns.nspname AS schema, dep.relname AS name, dep.relkind AS rk
+        FROM (
+          SELECT rw.ev_class AS oid FROM pg_depend d JOIN pg_rewrite rw ON rw.oid = d.objid
+            JOIN pg_class t ON t.oid = d.refobjid JOIN pg_namespace tn ON tn.oid = t.relnamespace
+            WHERE tn.nspname = $1 AND t.relname = $2
+              AND d.classid = (SELECT oid FROM pg_class WHERE relname = 'pg_rewrite' LIMIT 1)
+          UNION ALL
+          SELECT s.oid FROM pg_depend d JOIN pg_class s ON s.oid = d.objid AND s.relkind = 'S'
+            JOIN pg_class t ON t.oid = d.refobjid JOIN pg_namespace tn ON tn.oid = t.relnamespace
+            WHERE tn.nspname = $1 AND t.relname = $2
+          UNION ALL
+          SELECT fk.conrelid FROM pg_constraint fk JOIN pg_class t ON t.oid = fk.confrelid
+            JOIN pg_namespace tn ON tn.oid = t.relnamespace
+            WHERE tn.nspname = $1 AND t.relname = $2 AND fk.contype = 'f'
+        ) x
+        JOIN pg_class dep ON dep.oid = x.oid
+        JOIN pg_namespace depns ON depns.oid = dep.relnamespace
+        WHERE depns.nspname <> $1 OR dep.relname <> $2
+        ORDER BY 1, 2`;
+      const r = await pgPool.query(sql, [schema, bare]);
+      const kindOf = (rk: string) => rk === 'v' ? 'view' : rk === 'm' ? 'mview' : rk === 'S' ? 'sequence' : 'table';
+      return r.rows.map((x: Record<string, unknown>) => `${x.schema}.${x.name}（${kindOf(String(x.rk))}）`);
+    } catch {
+      return [];
+    }
+  }
+  if (getMysql(connectionId)) {
+    // MySQL 的视图依赖在 information_schema.views 里，外键在 KEY_COLUMN_USAGE
+    try {
+      const pool = db ? await getMysqlPool(connectionId, db) : getMysql(connectionId)!;
+      const dbName = schema || getConnDatabase(connectionId);
+      const [rows] = (await pool.query(
+        `SELECT table_name AS name FROM information_schema.views WHERE table_schema = ? AND view_definition LIKE ?`,
+        [dbName, `%${n}%`],
+      )) as [Record<string, unknown>[], unknown[]];
+      return rows.map((r) => `${dbName}.${r.name}（view）`);
+    } catch {
+      return [];
+    }
+  }
+  return [];
 }
 
 /** 重命名对象（表/视图/物化视图/序列：MySQL 用 RENAME TABLE（对视图同样生效），PG 用 ALTER … RENAME TO，Oracle 仅支持表） */
@@ -1575,14 +1663,64 @@ export async function getViewDefinition(connectionId: string, kind: 'view' | 'mv
   }
   const pgPool = getPg(connectionId) ? await getPgPool(connectionId, db) : undefined;
   if (pgPool) {
+    // format() 是 variadic "any"， PG 无法推断 $1/$2 类型 → 报 "could not determine data type of parameter $1"。
+    // 显式 cast 为 text；同时用 pg_class 关联避免 regclass 强转在对象不存在时抛错。
     const def = (
-      await pgPool.query(`SELECT pg_get_viewdef(format('%I.%I', $1, $2)::regclass, true) AS def`, [schema, name])
+      await pgPool.query(
+        `SELECT pg_get_viewdef(c.oid, true) AS def
+         FROM pg_class c
+         JOIN pg_namespace n ON n.oid = c.relnamespace
+         WHERE n.nspname = $1::text AND c.relname = $2::text AND c.relkind IN ('v','m')`,
+        [schema, name],
+      )
     ).rows[0]?.def as string | null;
     const head = kind === 'mview' ? `CREATE OR REPLACE MATERIALIZED VIEW ${quoteIdent(schema)}.${quoteIdent(name)} AS` : `CREATE OR REPLACE VIEW ${quoteIdent(schema)}.${quoteIdent(name)} AS`;
     return { name, kind, ddl: def ? `${head}\n${String(def)}` : head };
   }
   if (getOracle(connectionId)) return oraGetViewDef(connectionId, kind, schema, name);
   throw new Error('该连接不是数据库类型或未建立连接');
+}
+
+/**
+ * 保存视图定义。
+ *
+ * PG 的 CREATE OR REPLACE VIEW 不允许改列名/删列（只能加列或改兼容类型）——
+ * 用户把 file_no 改成 file_code 时服务端报 "cannot change name of view column"。
+ * 因此 PG 用事务性重建：BEGIN → DROP VIEW → CREATE VIEW → COMMIT，失败 ROLLBACK。
+ * MySQL / Oracle 的 CREATE OR REPLACE VIEW 支持改列名，直接执行用户 DDL。
+ */
+export async function saveViewDefinition(
+  connectionId: string,
+  kind: 'view' | 'mview',
+  schema: string,
+  name: string,
+  ddl: string,
+  db?: string,
+): Promise<void> {
+  const text = (ddl || '').trim().replace(/;+\s*$/, '');
+  if (!text) throw new Error('视图定义为空');
+  const pgPool = getPg(connectionId) ? await getPgPool(connectionId, db) : undefined;
+  if (pgPool) {
+    const client = await pgPool.connect();
+    try {
+      await client.query('BEGIN');
+      const obj = kind === 'mview' ? `MATERIALIZED VIEW ${quoteIdent(schema)}.${quoteIdent(name)}` : `VIEW ${quoteIdent(schema)}.${quoteIdent(name)}`;
+      await client.query(`DROP ${obj}`);
+      // 用户 DDL 通常是 CREATE OR REPLACE VIEW；DROP 后 OR REPLACE 也能建，但统一改成 CREATE 更干净。
+      // 仅替换开头的 CREATE OR REPLACE，避免动到定义体里可能出现的同名文本。
+      const createSql = text.replace(/^CREATE\s+OR\s+REPLACE\s+/i, 'CREATE ');
+      await client.query(createSql);
+      await client.query('COMMIT');
+    } catch (e) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw e;
+    } finally {
+      client.release();
+    }
+    return;
+  }
+  // MySQL / Oracle：OR REPLACE 支持改列名，直接执行
+  await runSql(connectionId, text, db);
 }
 
 /** 获取函数/存储过程定义（函数浏览器） */

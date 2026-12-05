@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
 import type * as Monaco from 'monaco-editor';
-import { setupMonaco, monacoThemeOf } from '@renderer/editor/monaco-setup';
+import { setupMonaco, monacoThemeOf, EDITOR_EXTRAS } from '@renderer/editor/monaco-setup';
 import { usePrefs } from '@renderer/store/prefsStore';
 import { api } from '@renderer/api';
 import { ErrorBox } from '@renderer/components/common/States';
@@ -127,6 +127,7 @@ export function RoutineStudio({
     if (!host || editorRef.current || loading || error) return;
     const { theme, fontSize } = usePrefs.getState().prefs;
     const ed = monaco.editor.create(host, {
+      ...EDITOR_EXTRAS,
       value: text,
       // 视图/物化视图定义是 SQL，过程/函数是 PL/SQL
       language: isRoutine ? 'plsql' : 'sql',
@@ -185,7 +186,18 @@ export function RoutineStudio({
     setSaving(true);
     setMsg(null);
     try {
-      await api.runSql(connId, text, pgDb || undefined);
+      if (isView) {
+        // PG 的 OR REPLACE VIEW 不支持改列名 → 走事务性 DROP+CREATE 重建。
+        // 先查依赖：有视图/对象依赖本视图时 DROP 会失败，提前明确提示，避免用户困惑。
+        let deps: string[] = [];
+        try { deps = await api.objectDependents(connId, kind as 'view' | 'mview', schema, name, pgDb || undefined); } catch { /* 查询失败不阻断 */ }
+        if (deps.length) {
+          throw new Error(`该视图被 ${deps.length} 个对象依赖，重建（DROP+CREATE）会被数据库拒绝：\n${deps.slice(0, 5).join('\n')}${deps.length > 5 ? '\n…' : ''}\n\n请先处理依赖对象再保存。`);
+        }
+        await api.saveViewDefinition(connId, kind as 'view' | 'mview', schema, name, text, pgDb || undefined);
+      } else {
+        await api.runSql(connId, text, pgDb || undefined);
+      }
       setMsg({ kind: 'ok', text: '已保存（DDL 执行成功，对象已重建）' });
     } catch (e) {
       setMsg({ kind: 'err', text: `保存失败：${(e as Error).message}` });
