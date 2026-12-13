@@ -105,19 +105,19 @@ export function DbCreateDialog({
 
   const isPg = kind === 'postgres';
   const isOra = kind === 'oracle';
-  const fieldCls = 'w-full rounded-sm border border-border bg-background px-1.5 py-1 text-[length:calc(var(--pref-fs)*0.786)] text-foreground outline-none focus:border-primary';
-  const labelCls = 'text-[length:calc(var(--pref-fs)*0.786)] text-muted-foreground';
+  const fieldCls = 'w-full rounded-sm border border-border bg-background px-1.5 py-1 text-[length:calc(var(--pref-fs)*0.9)] text-foreground outline-none focus:border-primary';
+  const labelCls = 'text-[length:calc(var(--pref-fs)*0.9)] text-muted-foreground';
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onMouseDown={onClose}>
       <div className="w-[420px] rounded-lg border border-border bg-muted p-4 shadow-xl" onMouseDown={(e) => e.stopPropagation()}>
-        <div className="mb-3 flex items-center gap-2 text-[length:calc(var(--pref-fs)*0.857)] font-semibold text-foreground">
+        <div className="mb-3 flex items-center gap-2 text-[length:calc(var(--pref-fs)*0.95)] font-semibold text-foreground">
           <DbIcon />
           新建数据库
-          <span className="ml-1 rounded bg-secondary px-1.5 py-0.5 text-[length:calc(var(--pref-fs)*0.714)] font-normal text-muted-foreground">{isPg ? 'PostgreSQL' : isOra ? 'Oracle' : 'MySQL'}</span>
+          <span className="ml-1 rounded bg-secondary px-1.5 py-0.5 text-[length:calc(var(--pref-fs)*0.82)] font-normal text-muted-foreground">{isPg ? 'PostgreSQL' : isOra ? 'Oracle' : 'MySQL'}</span>
         </div>
 
-        {loadingOpts && <div className="mb-3 text-[length:calc(var(--pref-fs)*0.714)] text-muted-foreground">加载服务器选项…</div>}
+        {loadingOpts && <div className="mb-3 text-[length:calc(var(--pref-fs)*0.82)] text-muted-foreground">加载服务器选项…</div>}
 
         <div className="grid grid-cols-[88px_1fr] items-center gap-x-2 gap-y-2.5">
           <span className={labelCls}>数据库名</span>
@@ -226,18 +226,18 @@ export function DbCreateDialog({
         </div>
 
         {!nameOk && name.trim() !== '' && (
-          <div className="mt-2 text-[length:calc(var(--pref-fs)*0.714)] text-destructive">数据库名仅允许字母、数字、下划线，且以字母或下划线开头</div>
+          <div className="mt-2 text-[length:calc(var(--pref-fs)*0.82)] text-destructive">数据库名仅允许字母、数字、下划线，且以字母或下划线开头</div>
         )}
-        {err && <div className="mt-2 text-[length:calc(var(--pref-fs)*0.714)] text-destructive">创建失败：{err}</div>}
+        {err && <div className="mt-2 text-[length:calc(var(--pref-fs)*0.82)] text-destructive">创建失败：{err}</div>}
 
         <div className="mt-4 flex justify-end gap-2">
-          <button onClick={onClose} className="h-7 rounded border border-border px-3 text-[length:calc(var(--pref-fs)*0.786)] text-muted-foreground">
+          <button onClick={onClose} className="h-7 rounded border border-border px-3 text-[length:calc(var(--pref-fs)*0.9)] text-muted-foreground">
             取消
           </button>
           <button
             disabled={!nameOk || submitting}
             onClick={() => void submit()}
-            className="h-7 rounded bg-primary px-3 text-[length:calc(var(--pref-fs)*0.786)] text-white hover:opacity-90 disabled:opacity-40"
+            className="h-7 rounded bg-primary px-3 text-[length:calc(var(--pref-fs)*0.9)] text-white hover:opacity-90 disabled:opacity-40"
           >
             {submitting ? '创建中…' : '确定'}
           </button>
@@ -301,7 +301,7 @@ export function CreateSequenceDialog({
   };
 
   const inp =
-    'h-7 w-full rounded border border-border bg-background px-2 text-[length:calc(var(--pref-fs)*0.786)] text-foreground outline-none placeholder:text-muted-foreground focus:border-primary/60';
+    'h-7 w-full rounded border border-border bg-background px-2 text-[length:calc(var(--pref-fs)*0.9)] text-foreground outline-none placeholder:text-muted-foreground focus:border-primary/60';
   const field = (label: string, value: string, setter: (v: string) => void) => (
     <>
       <span className="text-muted-foreground">{label}</span>
@@ -313,11 +313,11 @@ export function CreateSequenceDialog({
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onMouseDown={onClose}>
       <div className="w-[420px] rounded-lg border border-border bg-muted p-4 shadow-xl" onMouseDown={(e) => e.stopPropagation()}>
         <div className="mb-1 flex items-center gap-2">
-          <span className="text-[length:calc(var(--pref-fs)*0.857)] font-semibold text-foreground">新建序列</span>
-          <span className="text-[length:calc(var(--pref-fs)*0.714)] text-muted-foreground">{dialect === 'postgres' ? schema + ' @ ' + (db ?? '') : schema}</span>
+          <span className="text-[length:calc(var(--pref-fs)*0.95)] font-semibold text-foreground">新建序列</span>
+          <span className="text-[length:calc(var(--pref-fs)*0.82)] text-muted-foreground">{dialect === 'postgres' ? schema + ' @ ' + (db ?? '') : schema}</span>
         </div>
-        <div className="mb-3 text-[length:calc(var(--pref-fs)*0.714)] text-muted-foreground">生成 CREATE SEQUENCE 并在当前库执行</div>
-        <div className="grid grid-cols-[110px_1fr] items-center gap-x-2 gap-y-2 text-[length:calc(var(--pref-fs)*0.786)]">
+        <div className="mb-3 text-[length:calc(var(--pref-fs)*0.82)] text-muted-foreground">生成 CREATE SEQUENCE 并在当前库执行</div>
+        <div className="grid grid-cols-[110px_1fr] items-center gap-x-2 gap-y-2 text-[length:calc(var(--pref-fs)*0.9)]">
           <span className="text-muted-foreground">序列名</span>
           <input
             autoFocus
@@ -338,15 +338,15 @@ export function CreateSequenceDialog({
             达到 MAXVALUE 后回到初始值（CYCLE）
           </label>
         </div>
-        {err && <div className="mt-2 break-all text-[length:calc(var(--pref-fs)*0.714)] text-destructive">{err}</div>}
+        {err && <div className="mt-2 break-all text-[length:calc(var(--pref-fs)*0.82)] text-destructive">{err}</div>}
         <div className="mt-4 flex justify-end gap-2">
-          <button onClick={onClose} className="rounded border border-border px-3 py-1 text-[length:calc(var(--pref-fs)*0.786)] text-muted-foreground">
+          <button onClick={onClose} className="rounded border border-border px-3 py-1 text-[length:calc(var(--pref-fs)*0.9)] text-muted-foreground">
             取消
           </button>
           <button
             onClick={() => void submit()}
             disabled={!canSubmit || busy}
-            className="rounded bg-primary px-3 py-1 text-[length:calc(var(--pref-fs)*0.786)] text-white disabled:opacity-40 hover:bg-primary"
+            className="rounded bg-primary px-3 py-1 text-[length:calc(var(--pref-fs)*0.9)] text-white disabled:opacity-40 hover:bg-primary"
           >
             {busy ? '创建中…' : '创建'}
           </button>

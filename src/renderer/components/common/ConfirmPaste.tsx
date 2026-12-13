@@ -98,8 +98,8 @@ export function PasteConflictHost() {
         onMouseDown={(e) => e.stopPropagation()}
       >
         <div className="px-4 pb-1 pt-4">
-          <div className="text-[14px] font-semibold text-foreground">文件名冲突</div>
-          <div className="mt-1.5 text-[12px] leading-relaxed text-muted-foreground">
+          <div className="text-sm font-semibold text-foreground">文件名冲突</div>
+          <div className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
             目标目录已存在同名{cur.opts.isDir ? '文件夹' : '文件'}
             <code className="mx-1 rounded bg-muted px-1 font-mono text-foreground">{cur.opts.fileName}</code>
           </div>
@@ -123,8 +123,8 @@ export function PasteConflictHost() {
               >
                 <Icon name={opt.icon} className={`h-4 w-4 shrink-0 ${sel ? 'text-primary' : 'text-muted-foreground'}`} strokeWidth={1.8} />
                 <div className="min-w-0 flex-1">
-                  <div className="text-[13px] font-medium">{opt.title}</div>
-                  <div className="truncate text-[11px] text-muted-foreground">{opt.desc}</div>
+                  <div className="text-md font-medium">{opt.title}</div>
+                  <div className="truncate text-2xs text-muted-foreground">{opt.desc}</div>
                 </div>
                 <span className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${sel ? 'border-primary bg-primary text-primary-foreground' : 'border-border'}`}>
                   {sel && <Icon name="check" className="h-2.5 w-2.5" strokeWidth={3} />}
@@ -146,13 +146,13 @@ export function PasteConflictHost() {
               }}
               spellCheck={false}
               placeholder="请输入新文件名"
-              className="ipt w-full text-[12px] placeholder:text-muted-foreground"
+              className="ipt w-full text-xs placeholder:text-muted-foreground"
             />
           </div>
         )}
 
         {cur.opts.remaining > 0 && action !== 'rename' && (
-          <label className="mx-4 mt-2 flex items-center gap-2 text-[12px] text-muted-foreground">
+          <label className="mx-4 mt-2 flex items-center gap-2 text-xs text-muted-foreground">
             <input type="checkbox" checked={applyAll} onChange={(e) => setApplyAll(e.target.checked)} />
             将「{action === 'skip' ? '跳过' : '覆盖'}」应用到剩余 {cur.opts.remaining} 个冲突项
           </label>
@@ -161,14 +161,14 @@ export function PasteConflictHost() {
         <div className="mt-3 flex justify-end gap-2 border-t border-border px-4 py-3">
           <button
             type="button"
-            className="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-input bg-background px-3 text-[13px] font-medium transition-colors hover:bg-secondary"
+            className="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-input bg-background px-3 text-md font-medium transition-colors hover:bg-secondary"
             onClick={() => close(null)}
           >
             取消
           </button>
           <button
             type="button"
-            className="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-primary px-3 text-[13px] font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-40"
+            className="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-primary px-3 text-md font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-40"
             onClick={confirm}
             disabled={action === 'rename' && !newName.trim()}
           >

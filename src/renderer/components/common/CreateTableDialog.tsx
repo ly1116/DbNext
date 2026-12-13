@@ -7,6 +7,8 @@ import { Icon } from '@renderer/components/common/icons';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@renderer/components/ui/dialog';
 import { Button } from '@renderer/components/ui/button';
 import { Input } from '@renderer/components/ui/input';
+import { Badge } from '@renderer/components/ui/badge';
+import { cn } from '@renderer/utils/cn';
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@renderer/components/ui/select';
 
 /** 字段行（带稳定 uid：编辑模式按 uid 对齐原行做 diff，改名/删行都不会错位） */
@@ -223,66 +225,86 @@ export function CreateTableDialog({ connectionId, preset, onClose, onCreated }: 
   }, [isEditing, preset?.editName, connectionId, schema, db]);
 
   /** 对话框内紧凑输入框（与数据网格编辑态一致的 h-7 尺寸，shadcn Input 尺寸覆盖） */
-  const cellInputCls = 'h-7 w-full min-w-0 border-input bg-background px-1.5 text-[12px] shadow-none placeholder:text-muted-foreground focus-visible:ring-1 focus-visible:ring-ring';
+  const cellInputCls = 'h-7 w-full min-w-0 border-input bg-background px-1.5 text-xs shadow-none placeholder:text-muted-foreground focus-visible:ring-1 focus-visible:ring-ring';
 
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }}>
-      <DialogContent className="flex max-h-[92vh] max-w-[900px] flex-col gap-0 overflow-hidden p-0">
-        <DialogHeader className="shrink-0 border-b border-border px-4 py-3">
-          <div className="flex items-center gap-2 pr-6">
-            <span className="h-3.5 w-[3px] shrink-0 rounded-full bg-primary" />
-            <DialogTitle className="text-[length:var(--fs-body)]">
-              {isEditing ? '编辑表' : kind === 'table' ? '新建表' : `新建${kind}`}
-            </DialogTitle>
-            <span className="max-w-[280px] shrink-0 truncate rounded-full border border-border bg-muted px-2 text-[length:var(--fs-micro)] leading-4 text-muted-foreground">
-              {name || '<未命名>'}
+      <DialogContent className="flex max-h-[92vh] max-w-[940px] flex-col gap-0 overflow-hidden p-0">
+        <DialogHeader className="shrink-0 border-b border-border bg-gradient-to-r from-primary/[0.06] via-primary/[0.02] to-transparent px-5 py-3.5">
+          <div className="flex items-center gap-3 pr-7">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-primary to-primary/70 text-primary-foreground shadow-sm">
+              <Icon name="table-2" className="h-[18px] w-[18px]" strokeWidth={2} />
             </span>
-            {schema && <span className="shrink-0 text-[length:var(--fs-micro)] text-muted-foreground">{schema}</span>}
+            <div className="min-w-0">
+              <DialogTitle className="text-[length:var(--fs-body)] font-semibold">
+                {isEditing ? '编辑表' : kind === 'table' ? '新建表' : `新建${kind}`}
+              </DialogTitle>
+              <DialogDescription className="mt-0.5 text-[length:var(--fs-micro)] text-muted-foreground">
+                {isEditing ? '修改表结构与字段定义' : '定义表基本信息与字段结构'}
+              </DialogDescription>
+            </div>
+            <div className="min-w-0 flex-1" />
+            <span className="flex min-w-0 items-center gap-1.5 rounded-md border border-border bg-background/80 px-2 py-1 text-[length:var(--fs-micro)] shadow-sm">
+              <Icon name="database" className="h-3 w-3 shrink-0 text-muted-foreground" />
+              <span className="max-w-[200px] truncate font-mono text-muted-foreground">{name || '<未命名>'}</span>
+            </span>
+            {schema && (
+              <Badge variant="secondary" className="shrink-0 rounded font-mono font-normal text-muted-foreground">{schema}</Badge>
+            )}
           </div>
-          <DialogDescription className="sr-only">{isEditing ? '编辑表结构与字段定义' : '新建表并定义字段'}</DialogDescription>
         </DialogHeader>
 
         {/* 主体 */}
-        <div className="min-h-0 flex-1 space-y-3 overflow-auto p-4">
-          {/* 基本信息 */}
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="mb-1 block text-[length:calc(var(--pref-fs)*0.714)] text-muted-foreground">表名 *</label>
-              <Input
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                disabled={isEditing}
-                className="h-8 text-[12px] disabled:opacity-50"
-                placeholder="输入表名"
-                autoFocus
-              />
+        <div className="min-h-0 flex-1 space-y-3 overflow-auto bg-muted/20 p-4">
+          {/* 基本信息：卡片分区 + 图标标签 */}
+          <div className="rounded-lg border border-border bg-card p-3 shadow-sm">
+            <div className="mb-2.5 flex items-center gap-2">
+              <span className="flex h-5 w-5 items-center justify-center rounded bg-primary/10 text-primary">
+                <Icon name="info" className="h-3 w-3" strokeWidth={2} />
+              </span>
+              <span className="text-[length:calc(var(--pref-fs)*0.9)] font-semibold text-foreground">基本信息</span>
             </div>
-            <div>
-              <label className="mb-1 block text-[length:calc(var(--pref-fs)*0.714)] text-muted-foreground">备注</label>
-              <Input
-                value={comment}
-                onChange={(e) => setComment(e.target.value)}
-                className="h-8 text-[12px]"
-                placeholder="表注释"
-              />
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="mb-1 block text-[length:calc(var(--pref-fs)*0.82)] text-muted-foreground">表名 <span className="text-destructive">*</span></label>
+                <Input
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  disabled={isEditing}
+                  className="h-8 text-xs disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-primary/20"
+                  placeholder="输入表名"
+                  autoFocus
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-[length:calc(var(--pref-fs)*0.82)] text-muted-foreground">备注</label>
+                <Input
+                  value={comment}
+                  onChange={(e) => setComment(e.target.value)}
+                  className="h-8 text-xs focus-visible:ring-2 focus-visible:ring-primary/20"
+                  placeholder="表注释"
+                />
+              </div>
             </div>
           </div>
 
           {/* 字段定义：网格同款表头 + 紧凑编辑行 */}
-          <div className="overflow-hidden rounded-[10px] border border-border">
-            <div className="flex h-9 items-center gap-2 border-b border-border bg-muted px-3">
-              <span className="h-3 w-[3px] shrink-0 rounded-full bg-primary" />
-              <span className="shrink-0 text-[length:calc(var(--pref-fs)*0.786)] font-semibold text-foreground">字段定义</span>
-              <span className="shrink-0 rounded-full border border-border bg-background px-2 text-[length:calc(var(--pref-fs)*0.714)] leading-4 tabular-nums text-muted-foreground">
-                {columns.length} 列
+          <div className="overflow-hidden rounded-lg border border-border bg-card shadow-sm">
+            <div className="flex h-10 items-center gap-2 border-b border-border bg-gradient-to-r from-primary/[0.07] to-transparent px-3">
+              <span className="flex h-5 w-5 items-center justify-center rounded bg-primary/10 text-primary">
+                <Icon name="list" className="h-3 w-3" strokeWidth={2} />
               </span>
-              <span className="min-w-0 flex-1 truncate text-[length:calc(var(--pref-fs)*0.714)] text-muted-foreground">默认值为裸表达式：0 / '文本' / CURRENT_TIMESTAMP</span>
-              <Button variant="ghost" size="sm" className="h-6 shrink-0 gap-1 px-1.5 text-[length:calc(var(--pref-fs)*0.714)] font-normal text-primary" onClick={addColumn}>
+              <span className="shrink-0 text-[length:calc(var(--pref-fs)*0.9)] font-semibold text-foreground">字段定义</span>
+              <Badge className="h-[18px] shrink-0 rounded-full px-1.5 font-mono text-[length:calc(var(--pref-fs)*0.78)] font-medium tabular-nums">
+                {columns.length} 列
+              </Badge>
+              <span className="min-w-0 flex-1 truncate text-[length:calc(var(--pref-fs)*0.82)] text-muted-foreground">默认值为裸表达式：0 / '文本' / CURRENT_TIMESTAMP</span>
+              <Button variant="ghost" size="sm" className="h-6 shrink-0 gap-1 px-1.5 text-[length:calc(var(--pref-fs)*0.82)] font-medium text-primary hover:bg-primary/10" onClick={addColumn}>
                 <Icon name="plus" className="h-3 w-3" />
                 添加字段
               </Button>
             </div>
-            <table className="w-full border-collapse text-[length:calc(var(--pref-fs)*0.786)]" style={{ tableLayout: 'fixed' }}>
+            <table className="w-full border-collapse text-[length:calc(var(--pref-fs)*0.9)]" style={{ tableLayout: 'fixed' }}>
               <colgroup>
                 <col style={{ width: '36px' }} />
                 <col style={{ width: '170px' }} />
@@ -295,9 +317,9 @@ export function CreateTableDialog({ connectionId, preset, onClose, onCreated }: 
                 <col style={{ width: '44px' }} />
                 <col style={{ width: '40px' }} />
               </colgroup>
-              {/* 表头：数据网格同款（muted + 2px 下边线） */}
+              {/* 表头：数据网格同款（muted 渐变 + 2px 下边线） */}
               <thead>
-                <tr className="bg-muted text-muted-foreground">
+                <tr className="bg-gradient-to-b from-muted to-muted/70 text-muted-foreground">
                   <th className="border-b-2 border-border px-1 py-1.5 text-right font-normal">#</th>
                   <th className="border-b-2 border-border px-2 py-1.5 text-left font-medium text-foreground">字段名</th>
                   <th className="border-b-2 border-border px-2 py-1.5 text-left font-medium text-foreground">注释</th>
@@ -316,9 +338,12 @@ export function CreateTableDialog({ connectionId, preset, onClose, onCreated }: 
                   const hasArgs = TYPES_WITH_ARGS.has(base);
                   // 当前 fullType 与基类型默认参数不同（如 varchar(50)）时，下拉首项动态显示真实类型
                   const customType = col.fullType !== defaultFullType(base);
+                  const isPk = pkCols.includes(col.name);
                   return (
-                    <tr key={col.uid} className="hover:bg-secondary/40">
-                      <td className="border-b border-border px-1 py-1 text-right text-muted-foreground tabular-nums">{i + 1}</td>
+                    <tr key={col.uid} className={cn('transition-colors hover:bg-primary/[0.045]', isPk && 'bg-primary/[0.03]')}>
+                      <td className="border-b border-border px-1 py-1 text-right">
+                        <span className="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded bg-muted px-1 font-mono text-[length:calc(var(--pref-fs)*0.78)] tabular-nums text-muted-foreground">{i + 1}</span>
+                      </td>
                       <td className="border-b border-border px-2 py-1">
                         <Input
                           value={col.name}
@@ -418,14 +443,20 @@ export function CreateTableDialog({ connectionId, preset, onClose, onCreated }: 
 
           {/* 方言特有选项 */}
           {options && (
-            <details className="rounded-[10px] border border-border bg-muted/40 p-3">
-              <summary className="cursor-pointer text-[length:calc(var(--pref-fs)*0.786)] font-medium text-foreground">高级选项（{dialect}）</summary>
-              <div className="mt-3 grid grid-cols-2 gap-3">
+            <details className="group/adv rounded-lg border border-border bg-muted/30 open:bg-card">
+              <summary className="flex cursor-pointer list-none items-center gap-2 rounded-lg px-3 py-2.5 text-[length:calc(var(--pref-fs)*0.9)] font-medium text-foreground hover:text-primary">
+                <Icon name="chevronRight" className="h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform group-open/adv:rotate-90" />
+                <Icon name="settings" className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                高级选项
+                <Badge variant="secondary" className="rounded font-mono font-normal text-muted-foreground">{dialect}</Badge>
+              </summary>
+              <div className="border-t border-border px-3 pb-1 pt-3">
+                <div className="grid grid-cols-2 gap-3">
                 {options.charsets?.length && (
                   <div>
-                    <label className="mb-1 block text-[length:calc(var(--pref-fs)*0.714)] text-muted-foreground">字符集</label>
+                    <label className="mb-1 block text-[length:calc(var(--pref-fs)*0.82)] text-muted-foreground">字符集</label>
                     <Select value={charset || '__def__'} onValueChange={(v) => setCharset(v === '__def__' ? '' : v)}>
-                      <SelectTrigger className="h-8 text-[12px]">
+                      <SelectTrigger className="h-8 text-xs">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -441,9 +472,9 @@ export function CreateTableDialog({ connectionId, preset, onClose, onCreated }: 
                 )}
                 {options.collations?.length && (
                   <div>
-                    <label className="mb-1 block text-[length:calc(var(--pref-fs)*0.714)] text-muted-foreground">排序规则</label>
+                    <label className="mb-1 block text-[length:calc(var(--pref-fs)*0.82)] text-muted-foreground">排序规则</label>
                     <Select value={collation || '__def__'} onValueChange={(v) => setCollation(v === '__def__' ? '' : v)}>
-                      <SelectTrigger className="h-8 text-[12px]">
+                      <SelectTrigger className="h-8 text-xs">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -459,9 +490,9 @@ export function CreateTableDialog({ connectionId, preset, onClose, onCreated }: 
                 )}
                 {options.tablespaces?.length && (
                   <div>
-                    <label className="mb-1 block text-[length:calc(var(--pref-fs)*0.714)] text-muted-foreground">表空间</label>
+                    <label className="mb-1 block text-[length:calc(var(--pref-fs)*0.82)] text-muted-foreground">表空间</label>
                     <Select value={tablespace || '__def__'} onValueChange={(v) => setTablespace(v === '__def__' ? '' : v)}>
-                      <SelectTrigger className="h-8 text-[12px]">
+                      <SelectTrigger className="h-8 text-xs">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -471,17 +502,18 @@ export function CreateTableDialog({ connectionId, preset, onClose, onCreated }: 
                     </Select>
                   </div>
                 )}
+                </div>
               </div>
             </details>
           )}
 
-          {error && <div className="rounded border border-destructive/20 bg-destructive/10 p-2 text-[length:calc(var(--pref-fs)*0.786)] text-destructive">{error}</div>}
+          {error && <div className="rounded border border-destructive/20 bg-destructive/10 p-2 text-[length:calc(var(--pref-fs)*0.9)] text-destructive">{error}</div>}
         </div>
 
         {/* 底部按钮 */}
-        <DialogFooter className="shrink-0 border-t border-border px-4 py-2.5">
-          <Button variant="outline" size="sm" className="h-8 text-[12px]" onClick={onClose} disabled={loading}>取消</Button>
-          <Button size="sm" className="h-8 text-[12px]" onClick={handleSubmit} disabled={loading}>
+        <DialogFooter className="shrink-0 border-t border-border bg-muted/30 px-5 py-3">
+          <Button variant="outline" size="sm" className="h-8 text-xs" onClick={onClose} disabled={loading}>取消</Button>
+          <Button size="sm" className="h-8 bg-gradient-to-r from-primary to-primary/85 px-4 text-xs shadow-sm" onClick={handleSubmit} disabled={loading}>
             {loading ? '创建中…' : isEditing ? '保存修改' : '创建'}
           </Button>
         </DialogFooter>
@@ -503,7 +535,7 @@ function DefMenu({ rect, onPick, onClose }: { rect: { left: number; top: number;
   }, [onClose]);
   return createPortal(
     <div
-      className="fixed z-[60] max-h-64 min-w-[150px] overflow-auto rounded-md border border-border bg-popover py-1 font-mono text-[13px] text-popover-foreground shadow-lg"
+      className="fixed z-[60] max-h-64 min-w-[150px] overflow-auto rounded-md border border-border bg-popover py-1 font-mono text-md text-popover-foreground shadow-lg"
       style={{ left: rect.left, top: rect.top, width: rect.width }}
       onMouseDown={(e) => e.stopPropagation()}
     >
@@ -534,7 +566,7 @@ function DefCombo({ value, onChange }: { value: string; onChange: (v: string) =>
     <>
       <div
         ref={wrapRef}
-        className="flex h-7 w-full min-w-0 items-center gap-0.5 rounded border border-input bg-background px-0.5 text-[length:calc(var(--pref-fs)*0.786)] outline-none focus-within:ring-1 focus-within:ring-ring"
+        className="flex h-7 w-full min-w-0 items-center gap-0.5 rounded border border-input bg-background px-0.5 text-[length:calc(var(--pref-fs)*0.9)] outline-none focus-within:ring-1 focus-within:ring-ring"
       >
         <input
           value={value}

@@ -92,9 +92,9 @@ export function QueryHistoryPanel({
         {/* 列表 */}
         <div className="min-h-0 flex-1 overflow-auto">
           {loading ? (
-            <div className="p-6 text-center text-[12px] text-muted-foreground">加载中…</div>
+            <div className="p-6 text-center text-xs text-muted-foreground">加载中…</div>
           ) : filtered.length === 0 ? (
-            <div className="p-6 text-center text-[12px] text-muted-foreground">
+            <div className="p-6 text-center text-xs text-muted-foreground">
               {items.length === 0 ? '还没有查询历史，执行 SQL 后会自动记录' : '没有匹配的历史'}
             </div>
           ) : (
@@ -102,22 +102,22 @@ export function QueryHistoryPanel({
               {filtered.map((x) => (
                 <div key={x.id} className="group flex items-start gap-2 px-2 py-2 transition-colors hover:bg-secondary/50">
                   <button
-                    className={`mt-0.5 shrink-0 text-[14px] leading-none ${x.favorite ? 'text-warning' : 'text-muted-foreground/40 hover:text-warning'}`}
+                    className={`mt-0.5 shrink-0 text-sm leading-none ${x.favorite ? 'text-warning' : 'text-muted-foreground/40 hover:text-warning'}`}
                     title={x.favorite ? '取消收藏' : '收藏'}
                     onClick={() => toggleFav(x)}
                   >
                     ★
                   </button>
                   <button className="min-w-0 flex-1 text-left" onClick={() => { onPick(x.sql); onOpenChange(false); }}>
-                    <pre className="max-h-16 overflow-hidden whitespace-pre-wrap break-all font-mono text-[12px] leading-5 text-foreground">{x.sql.replace(/\s+/g, ' ').slice(0, 240)}</pre>
-                    <div className="mt-1 flex items-center gap-2 text-[11px] text-muted-foreground">
+                    <pre className="max-h-16 overflow-hidden whitespace-pre-wrap break-all font-mono text-xs leading-5 text-foreground">{x.sql.replace(/\s+/g, ' ').slice(0, 240)}</pre>
+                    <div className="mt-1 flex items-center gap-2 text-2xs text-muted-foreground">
                       <span className="tabular-nums">{fmtTime(x.at)}</span>
                       {x.elapsedMs != null && <span className="tabular-nums">{x.elapsedMs} ms</span>}
                       {x.ok === false && <span className="text-destructive">失败</span>}
                     </div>
                   </button>
                   <button
-                    className="mt-0.5 shrink-0 text-[12px] text-muted-foreground/50 opacity-0 transition-opacity hover:text-destructive group-hover:opacity-100"
+                    className="mt-0.5 shrink-0 text-xs text-muted-foreground/50 opacity-0 transition-opacity hover:text-destructive group-hover:opacity-100"
                     title="删除"
                     onClick={() => remove(x)}
                   >
@@ -129,7 +129,7 @@ export function QueryHistoryPanel({
           )}
         </div>
 
-        <div className="shrink-0 border-t border-border pt-2 text-[11px] text-muted-foreground">
+        <div className="shrink-0 border-t border-border pt-2 text-2xs text-muted-foreground">
           共 {items.length} 条 · 收藏 {items.filter((x) => x.favorite).length} 条 · 上限 200 条
         </div>
       </DialogContent>

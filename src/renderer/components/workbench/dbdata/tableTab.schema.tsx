@@ -39,7 +39,7 @@ export function IndexListView({ items, loading, error, ddlMsg, onReload, onAdd }
   if (loading && items.length === 0)
     return (
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-card shadow-sm">
-        <div className="p-3 text-[length:calc(var(--pref-fs)*0.786)] text-muted-foreground">加载索引…</div>
+        <div className="p-3 text-[length:calc(var(--pref-fs)*0.9)] text-muted-foreground">加载索引…</div>
       </div>
     );
   return (
@@ -47,11 +47,11 @@ export function IndexListView({ items, loading, error, ddlMsg, onReload, onAdd }
       {/* 卡头：bar + 标题 + 索引数 pill + 操作结果提示 + 新增（对齐「用户与权限管理」卡头） */}
       <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border px-4">
         <span className="h-3.5 w-[3px] shrink-0 rounded-full bg-primary" />
-        <span className="shrink-0 text-[length:calc(var(--pref-fs)*0.857)] font-semibold text-foreground">索引</span>
-        <span className="shrink-0 rounded-full border border-border/70 bg-muted px-2 text-[length:calc(var(--pref-fs)*0.714)] leading-4 tabular-nums text-muted-foreground">
+        <span className="shrink-0 text-[length:calc(var(--pref-fs)*0.95)] font-semibold text-foreground">索引</span>
+        <span className="shrink-0 rounded-full border border-border/70 bg-muted px-2 text-[length:calc(var(--pref-fs)*0.82)] leading-4 tabular-nums text-muted-foreground">
           {items.length} 个
         </span>
-        {ddlMsg && <span className="shrink-0 text-[length:calc(var(--pref-fs)*0.714)] text-muted-foreground">{ddlMsg}</span>}
+        {ddlMsg && <span className="shrink-0 text-[length:calc(var(--pref-fs)*0.82)] text-muted-foreground">{ddlMsg}</span>}
         <Button size="sm" className="ml-auto shrink-0" onClick={onAdd} title="新增索引（CREATE INDEX）">
           <Icon name="plus-2" className="h-3.5 w-3.5" strokeWidth={2.5} />
           新增索引
@@ -59,7 +59,7 @@ export function IndexListView({ items, loading, error, ddlMsg, onReload, onAdd }
       </div>
       <div className="min-h-0 flex-1 overflow-auto">
         {/* 固定布局 + 百分比列宽用内联 style：复用 dev 服务的 JIT 缓存可能停更，内联保证生效 */}
-        <table className="w-full border-collapse text-[length:calc(var(--pref-fs)*0.786)]" style={{ tableLayout: 'fixed' }}>
+        <table className="w-full border-collapse text-[length:calc(var(--pref-fs)*0.9)]" style={{ tableLayout: 'fixed' }}>
           <colgroup>
             <col style={{ width: '5%' }} />
             <col style={{ width: '22%' }} />
@@ -83,7 +83,7 @@ export function IndexListView({ items, loading, error, ddlMsg, onReload, onAdd }
                 <td className="border-b border-r border-border px-2 py-[3px] text-foreground"><span className="block truncate" title={ix.name}>{ix.name}</span></td>
                 <td className="border-b border-r border-border px-2 py-[3px] text-muted-foreground"><span className="block truncate" title={ix.columns.join(', ')}>{ix.columns.join(', ')}</span></td>
                 <td className="border-b border-r border-border px-2 py-[3px] text-center">
-                  {ix.unique ? <span className="rounded-md border border-border bg-secondary px-1 text-[length:calc(var(--pref-fs)*0.714)] leading-4 text-secondary-foreground">唯一</span> : ''}
+                  {ix.unique ? <span className="rounded-md border border-border bg-secondary px-1 text-[length:calc(var(--pref-fs)*0.82)] leading-4 text-secondary-foreground">唯一</span> : ''}
                 </td>
                 <td className="whitespace-nowrap border-b border-border px-2 py-[3px] text-muted-foreground">{ix.method ?? ''}</td>
               </tr>
@@ -107,7 +107,7 @@ export function ForeignKeyListView({ items, loading, error, ddlMsg, onReload, on
   if (loading && items.length === 0)
     return (
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-card shadow-sm">
-        <div className="p-3 text-[length:calc(var(--pref-fs)*0.786)] text-muted-foreground">加载外键…</div>
+        <div className="p-3 text-[length:calc(var(--pref-fs)*0.9)] text-muted-foreground">加载外键…</div>
       </div>
     );
   return (
@@ -115,11 +115,11 @@ export function ForeignKeyListView({ items, loading, error, ddlMsg, onReload, on
       {/* 卡头：bar + 标题 + 外键数 pill + 操作结果提示 + 新增（对齐「用户与权限管理」卡头） */}
       <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border px-4">
         <span className="h-3.5 w-[3px] shrink-0 rounded-full bg-primary" />
-        <span className="shrink-0 text-[length:calc(var(--pref-fs)*0.857)] font-semibold text-foreground">外键</span>
-        <span className="shrink-0 rounded-full border border-border/70 bg-muted px-2 text-[length:calc(var(--pref-fs)*0.714)] leading-4 tabular-nums text-muted-foreground">
+        <span className="shrink-0 text-[length:calc(var(--pref-fs)*0.95)] font-semibold text-foreground">外键</span>
+        <span className="shrink-0 rounded-full border border-border/70 bg-muted px-2 text-[length:calc(var(--pref-fs)*0.82)] leading-4 tabular-nums text-muted-foreground">
           {items.length} 个
         </span>
-        {ddlMsg && <span className="shrink-0 text-[length:calc(var(--pref-fs)*0.714)] text-muted-foreground">{ddlMsg}</span>}
+        {ddlMsg && <span className="shrink-0 text-[length:calc(var(--pref-fs)*0.82)] text-muted-foreground">{ddlMsg}</span>}
         <Button size="sm" className="ml-auto shrink-0" onClick={onAdd} title="新增外键（ALTER TABLE ADD CONSTRAINT … FOREIGN KEY）">
           <Icon name="plus-2" className="h-3.5 w-3.5" strokeWidth={2.5} />
           新增外键
@@ -127,7 +127,7 @@ export function ForeignKeyListView({ items, loading, error, ddlMsg, onReload, on
       </div>
       <div className="min-h-0 flex-1 overflow-auto">
         {/* 固定布局 + 百分比列宽用内联 style：复用 dev 服务的 JIT 缓存可能停更，内联保证生效 */}
-        <table className="w-full border-collapse text-[length:calc(var(--pref-fs)*0.786)]" style={{ tableLayout: 'fixed' }}>
+        <table className="w-full border-collapse text-[length:calc(var(--pref-fs)*0.9)]" style={{ tableLayout: 'fixed' }}>
           <colgroup>
             <col style={{ width: '5%' }} />
             <col style={{ width: '18%' }} />
@@ -166,7 +166,17 @@ export function ForeignKeyListView({ items, loading, error, ddlMsg, onReload, on
 }
 
 /** 表设计器「触发器」子页（对齐「用户与权限管理」页的卡片 + 表格语言） */
-export function TriggerListView({ items, loading, error, ddlMsg, onReload, onAdd }: { items: DbTrigger[]; loading: boolean; error: string | null; ddlMsg?: string | null; onReload: () => void; onAdd: () => void }) {
+export function TriggerListView({ items, loading, error, ddlMsg, onReload, onAdd, onDrop, onToggle, canToggle }: {
+  items: DbTrigger[];
+  loading: boolean;
+  error: string | null;
+  ddlMsg?: string | null;
+  onReload: () => void;
+  onAdd: () => void;
+  onDrop?: (name: string) => void;
+  onToggle?: (name: string, enable: boolean) => void;
+  canToggle?: boolean;
+}) {
   if (error)
     return (
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-card shadow-sm">
@@ -176,7 +186,7 @@ export function TriggerListView({ items, loading, error, ddlMsg, onReload, onAdd
   if (loading && items.length === 0)
     return (
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-card shadow-sm">
-        <div className="p-3 text-[length:calc(var(--pref-fs)*0.786)] text-muted-foreground">加载触发器…</div>
+        <div className="p-3 text-[length:calc(var(--pref-fs)*0.9)] text-muted-foreground">加载触发器…</div>
       </div>
     );
   return (
@@ -184,11 +194,11 @@ export function TriggerListView({ items, loading, error, ddlMsg, onReload, onAdd
       {/* 卡头：bar + 标题 + 触发器数 pill + 操作结果提示 + 新增（对齐「用户与权限管理」卡头） */}
       <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border px-4">
         <span className="h-3.5 w-[3px] shrink-0 rounded-full bg-primary" />
-        <span className="shrink-0 text-[length:calc(var(--pref-fs)*0.857)] font-semibold text-foreground">触发器</span>
-        <span className="shrink-0 rounded-full border border-border/70 bg-muted px-2 text-[length:calc(var(--pref-fs)*0.714)] leading-4 tabular-nums text-muted-foreground">
+        <span className="shrink-0 text-[length:calc(var(--pref-fs)*0.95)] font-semibold text-foreground">触发器</span>
+        <span className="shrink-0 rounded-full border border-border/70 bg-muted px-2 text-[length:calc(var(--pref-fs)*0.82)] leading-4 tabular-nums text-muted-foreground">
           {items.length} 个
         </span>
-        {ddlMsg && <span className="shrink-0 text-[length:calc(var(--pref-fs)*0.714)] text-muted-foreground">{ddlMsg}</span>}
+        {ddlMsg && <span className="shrink-0 text-[length:calc(var(--pref-fs)*0.82)] text-muted-foreground">{ddlMsg}</span>}
         <Button size="sm" className="ml-auto shrink-0" onClick={onAdd} title="新增触发器（CREATE TRIGGER）">
           <Icon name="plus-2" className="h-3.5 w-3.5" strokeWidth={2.5} />
           新增触发器
@@ -196,12 +206,13 @@ export function TriggerListView({ items, loading, error, ddlMsg, onReload, onAdd
       </div>
       <div className="min-h-0 flex-1 overflow-auto">
         {/* 固定布局 + 百分比列宽用内联 style：复用 dev 服务的 JIT 缓存可能停更，内联保证生效 */}
-        <table className="w-full border-collapse text-[length:calc(var(--pref-fs)*0.786)]" style={{ tableLayout: 'fixed' }}>
+        <table className="w-full border-collapse text-[length:calc(var(--pref-fs)*0.9)]" style={{ tableLayout: 'fixed' }}>
           <colgroup>
             <col style={{ width: '5%' }} />
             <col style={{ width: '22%' }} />
             <col style={{ width: '20%' }} />
             <col style={{ width: '15%' }} />
+            <col style={{ width: '14%' }} />
             <col />
           </colgroup>
           <thead className="sticky top-0 z-10">
@@ -210,20 +221,27 @@ export function TriggerListView({ items, loading, error, ddlMsg, onReload, onAdd
               <th className="whitespace-nowrap border-b-2 border-r border-border bg-muted px-2 py-1 text-left font-medium text-foreground">触发器名</th>
               <th className="whitespace-nowrap border-b-2 border-r border-border bg-muted px-2 py-1 text-left font-medium text-foreground">表</th>
               <th className="whitespace-nowrap border-b-2 border-r border-border bg-muted px-2 py-1 text-left font-medium text-foreground">时机</th>
-              <th className="whitespace-nowrap border-b-2 border-border bg-muted px-2 py-1 text-left font-medium text-foreground">事件</th>
+              <th className="whitespace-nowrap border-b-2 border-r border-border bg-muted px-2 py-1 text-left font-medium text-foreground">事件</th>
+              <th className="whitespace-nowrap border-b-2 border-border bg-muted px-2 py-1 text-left font-medium text-foreground">操作</th>
             </tr>
           </thead>
           <tbody>
             {items.map((tg, i) => (
               <tr key={tg.name} className="hover:bg-secondary/60">
                 <td className="border-b border-r border-border bg-background px-1 py-[3px] text-right text-muted-foreground tabular-nums">{i + 1}</td>
-                <td className="border-b border-r border-border px-2 py-[3px] text-foreground"><span className="block truncate" title={tg.name}>{tg.name}</span></td>
+                <td className="border-b border-r border-border px-2 py-[3px] text-foreground"><span className="block truncate" title={tg.body ? `${tg.name}\n\n${tg.body}` : tg.name}>{tg.name}</span></td>
                 <td className="border-b border-r border-border px-2 py-[3px] text-muted-foreground"><span className="block truncate" title={tg.table}>{tg.table}</span></td>
                 <td className="border-b border-r border-border px-2 py-[3px] text-foreground">{tg.timing}</td>
-                <td className="border-b border-border px-2 py-[3px] text-muted-foreground">{tg.events}</td>
+                <td className="border-b border-r border-border px-2 py-[3px] text-muted-foreground">{tg.events}</td>
+                <td className="border-b border-border px-2 py-[3px]">
+                  <span className="flex items-center gap-1">
+                    {canToggle && onToggle && <button className="text-2xs text-primary hover:underline" title="禁用/启用触发器" onClick={() => onToggle(tg.name, false)}>禁用</button>}
+                    {onDrop && <button className="text-2xs text-destructive hover:underline" title="删除触发器" onClick={() => onDrop(tg.name)}>删除</button>}
+                  </span>
+                </td>
               </tr>
             ))}
-            {items.length === 0 && !loading && <tr><td colSpan={5} className="px-3 py-6 text-center text-muted-foreground">无触发器</td></tr>}
+            {items.length === 0 && !loading && <tr><td colSpan={6} className="px-3 py-6 text-center text-muted-foreground">无触发器</td></tr>}
           </tbody>
         </table>
       </div>
@@ -330,34 +348,34 @@ export function DdlView({ ddl, loading, error, onSave }: { ddl: string; loading:
       {/* 卡头：bar + 标题 + 统计 pill + 复制（对齐「用户与权限管理」卡头） */}
       <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border px-4">
         <span className="h-3.5 w-[3px] shrink-0 rounded-full bg-primary" />
-        <span className="shrink-0 text-[length:calc(var(--pref-fs)*0.857)] font-semibold text-foreground">SQL 预览</span>
+        <span className="shrink-0 text-[length:calc(var(--pref-fs)*0.95)] font-semibold text-foreground">SQL 预览</span>
         {!error && !loading && (
-          <span className="shrink-0 rounded-full border border-border/70 bg-muted px-2 text-[length:calc(var(--pref-fs)*0.714)] leading-4 tabular-nums text-muted-foreground">
+          <span className="shrink-0 rounded-full border border-border/70 bg-muted px-2 text-[length:calc(var(--pref-fs)*0.82)] leading-4 tabular-nums text-muted-foreground">
             {lines.length} 行 · {stmtCount} 条语句
           </span>
         )}
-        <label className="flex shrink-0 cursor-pointer select-none items-center gap-1 text-[length:calc(var(--pref-fs)*0.714)] text-muted-foreground" title="勾选后隐藏 DDL 里的 Schema 前缀（如 pdpi.），显示与复制同步生效">
+        <label className="flex shrink-0 cursor-pointer select-none items-center gap-1 text-[length:calc(var(--pref-fs)*0.82)] text-muted-foreground" title="勾选后隐藏 DDL 里的 Schema 前缀（如 pdpi.），显示与复制同步生效">
           <Checkbox checked={hideSchema} onCheckedChange={(v) => setHideSchema(v === true)} className="h-3.5 w-3.5" />
           隐藏 Schema
         </label>
-        <span className="min-w-0 flex-1 truncate text-[length:calc(var(--pref-fs)*0.714)] text-muted-foreground">
+        <span className="min-w-0 flex-1 truncate text-[length:calc(var(--pref-fs)*0.82)] text-muted-foreground">
           {onSave ? '视图定义（可直接编辑并保存）' : '建表 DDL（由内省元数据合成）'}
         </span>
-        {saveMsg && <span className={`shrink-0 text-[length:calc(var(--pref-fs)*0.714)] ${saveMsg.startsWith('保存失败') ? 'text-destructive' : 'text-success'}`} title={saveMsg}>{saveMsg.slice(0, 12)}</span>}
+        {saveMsg && <span className={`shrink-0 text-[length:calc(var(--pref-fs)*0.82)] ${saveMsg.startsWith('保存失败') ? 'text-destructive' : 'text-success'}`} title={saveMsg}>{saveMsg.slice(0, 12)}</span>}
         {editing && onSave && (
           <>
-            <Button variant="outline" size="sm" className="h-6 shrink-0 px-2 text-[length:calc(var(--pref-fs)*0.786)]" onClick={() => { setEditing(false); setDraft(ddl ?? ''); setSaveMsg(null); }} disabled={saving}>取消</Button>
-            <Button size="sm" className="h-6 shrink-0 px-2 text-[length:calc(var(--pref-fs)*0.786)]" onClick={() => void doSave()} disabled={saving}>{saving ? '保存中…' : '保存'}</Button>
+            <Button variant="outline" size="sm" className="h-6 shrink-0 px-2 text-[length:calc(var(--pref-fs)*0.9)]" onClick={() => { setEditing(false); setDraft(ddl ?? ''); setSaveMsg(null); }} disabled={saving}>取消</Button>
+            <Button size="sm" className="h-6 shrink-0 px-2 text-[length:calc(var(--pref-fs)*0.9)]" onClick={() => void doSave()} disabled={saving}>{saving ? '保存中…' : '保存'}</Button>
           </>
         )}
         {!editing && onSave && (
-          <Button variant="outline" size="sm" className="h-6 shrink-0 px-2 text-[length:calc(var(--pref-fs)*0.786)]" onClick={() => { setDraft(ddl ?? ''); setSaveMsg(null); setEditing(true); }}>编辑</Button>
+          <Button variant="outline" size="sm" className="h-6 shrink-0 px-2 text-[length:calc(var(--pref-fs)*0.9)]" onClick={() => { setDraft(ddl ?? ''); setSaveMsg(null); setEditing(true); }}>编辑</Button>
         )}
         <Button
           variant="link"
           size="sm"
           onClick={() => void copy()}
-          className={`h-auto shrink-0 p-0 text-[length:calc(var(--pref-fs)*0.786)] ${copied ? 'text-success' : 'text-primary hover:underline'}`}
+          className={`h-auto shrink-0 p-0 text-[length:calc(var(--pref-fs)*0.9)] ${copied ? 'text-success' : 'text-primary hover:underline'}`}
           title="复制到剪贴板"
         >
           {copied ? '已复制' : '复制'}
@@ -369,11 +387,11 @@ export function DdlView({ ddl, loading, error, onSave }: { ddl: string; loading:
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           spellCheck={false}
-          className="min-h-0 flex-1 resize-none rounded-none border-0 bg-background p-3 font-mono text-[length:calc(var(--pref-fs)*0.786)] leading-5 text-foreground shadow-none focus-visible:ring-0"
+          className="min-h-0 flex-1 resize-none rounded-none border-0 bg-background p-3 font-mono text-[length:calc(var(--pref-fs)*0.9)] leading-5 text-foreground shadow-none focus-visible:ring-0"
           aria-label="视图定义 SQL"
         />
       ) : (
-        <div className="flex min-h-0 flex-1 overflow-auto bg-background font-mono text-[length:calc(var(--pref-fs)*0.786)] leading-5">
+        <div className="flex min-h-0 flex-1 overflow-auto bg-background font-mono text-[length:calc(var(--pref-fs)*0.9)] leading-5">
           {!error && !loading && (
             <div className="sticky left-0 z-10 shrink-0 select-none border-r border-border bg-background px-2 py-3 text-right text-muted-foreground tabular-nums">
               {lines.map((_, i) => (
@@ -414,8 +432,8 @@ export function AddIndexDialog({ isPg, columns, tableName, onCancel, onSubmit }:
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onMouseDown={onCancel}>
       <div className="w-[400px] rounded-lg border border-border bg-muted p-4 shadow-xl" onMouseDown={(e) => e.stopPropagation()}>
-        <div className="mb-3 text-[length:calc(var(--pref-fs)*0.857)] font-semibold text-foreground">新增索引</div>
-        <div className="grid grid-cols-[64px_1fr] items-center gap-x-2 gap-y-2 text-[length:calc(var(--pref-fs)*0.786)] text-muted-foreground">
+        <div className="mb-3 text-[length:calc(var(--pref-fs)*0.95)] font-semibold text-foreground">新增索引</div>
+        <div className="grid grid-cols-[64px_1fr] items-center gap-x-2 gap-y-2 text-[length:calc(var(--pref-fs)*0.9)] text-muted-foreground">
           <span>索引名</span>
           <Input
             autoFocus
@@ -427,7 +445,7 @@ export function AddIndexDialog({ isPg, columns, tableName, onCancel, onSubmit }:
           <span>列</span>
           <div className="max-h-32 overflow-auto rounded border border-border bg-background p-1.5">
             {columns.map((c) => (
-              <label key={c} htmlFor={`idx-col-${c}`} className="flex cursor-pointer items-center gap-1.5 py-0.5 text-[length:calc(var(--pref-fs)*0.786)] text-foreground">
+              <label key={c} htmlFor={`idx-col-${c}`} className="flex cursor-pointer items-center gap-1.5 py-0.5 text-[length:calc(var(--pref-fs)*0.9)] text-foreground">
                 <Checkbox id={`idx-col-${c}`} checked={cols.includes(c)} onCheckedChange={() => toggleCol(c)} />
                 {c}
               </label>
@@ -435,14 +453,14 @@ export function AddIndexDialog({ isPg, columns, tableName, onCancel, onSubmit }:
             {columns.length === 0 && <span className="text-muted-foreground">（无列元数据，请先打开「列」子页加载结构）</span>}
           </div>
           <span>唯一</span>
-          <label htmlFor="idx-unique" className="flex items-center gap-1.5 text-[length:calc(var(--pref-fs)*0.786)] text-foreground">
+          <label htmlFor="idx-unique" className="flex items-center gap-1.5 text-[length:calc(var(--pref-fs)*0.9)] text-foreground">
             <Checkbox id="idx-unique" checked={unique} onCheckedChange={(v) => setUnique(v === true)} />
             UNIQUE（唯一索引）
           </label>
           <span>方法</span>
           <DdlSelect value={method} onChange={setMethod} options={methods.map((m) => ({ value: m, label: m }))} />
         </div>
-        <div className="mt-2 text-[length:calc(var(--pref-fs)*0.714)] text-muted-foreground">
+        <div className="mt-2 text-[length:calc(var(--pref-fs)*0.82)] text-muted-foreground">
           将执行：CREATE {unique ? 'UNIQUE ' : ''}INDEX <span className="font-mono">{autoName()}</span> ON … ({cols.join(', ')}){isPg && method ? ` USING ${method}` : ''}
         </div>
         <div className="mt-4 flex justify-end gap-2">
@@ -533,8 +551,8 @@ export function AddForeignKeyDialog({ isPg, connId, schema, pgDb, columns, table
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onMouseDown={onCancel}>
       <div className="w-[440px] rounded-lg border border-border bg-muted p-4 shadow-xl" onMouseDown={(e) => e.stopPropagation()}>
-        <div className="mb-3 text-[length:calc(var(--pref-fs)*0.857)] font-semibold text-foreground">新增外键</div>
-        <div className="grid grid-cols-[76px_1fr] items-center gap-x-2 gap-y-2 text-[length:calc(var(--pref-fs)*0.786)] text-muted-foreground">
+        <div className="mb-3 text-[length:calc(var(--pref-fs)*0.95)] font-semibold text-foreground">新增外键</div>
+        <div className="grid grid-cols-[76px_1fr] items-center gap-x-2 gap-y-2 text-[length:calc(var(--pref-fs)*0.9)] text-muted-foreground">
           <span>约束名</span>
           <Input
             autoFocus
@@ -546,7 +564,7 @@ export function AddForeignKeyDialog({ isPg, connId, schema, pgDb, columns, table
           <span>本表列</span>
           <div className="max-h-28 overflow-auto rounded border border-border bg-background p-1.5">
             {columns.map((c) => (
-              <label key={c} htmlFor={`fk-col-${c}`} className="flex cursor-pointer items-center gap-1.5 py-0.5 text-[length:calc(var(--pref-fs)*0.786)] text-foreground">
+              <label key={c} htmlFor={`fk-col-${c}`} className="flex cursor-pointer items-center gap-1.5 py-0.5 text-[length:calc(var(--pref-fs)*0.9)] text-foreground">
                 <Checkbox id={`fk-col-${c}`} checked={cols.includes(c)} onCheckedChange={() => toggleCol(c)} />
                 {c}
               </label>
@@ -575,7 +593,7 @@ export function AddForeignKeyDialog({ isPg, connId, schema, pgDb, columns, table
             ) : refColOptions ? (
               <div className="max-h-28 overflow-auto">
                 {refColOptions.map((c) => (
-                  <label key={c} htmlFor={`fk-refcol-${c}`} className="flex cursor-pointer items-center gap-1.5 py-0.5 text-[length:calc(var(--pref-fs)*0.786)] text-foreground">
+                  <label key={c} htmlFor={`fk-refcol-${c}`} className="flex cursor-pointer items-center gap-1.5 py-0.5 text-[length:calc(var(--pref-fs)*0.9)] text-foreground">
                     <Checkbox id={`fk-refcol-${c}`} checked={refCols.includes(c)} onCheckedChange={() => toggleRefCol(c)} />
                     {c}
                   </label>
@@ -587,7 +605,7 @@ export function AddForeignKeyDialog({ isPg, connId, schema, pgDb, columns, table
                 value={refColsManual}
                 onChange={(e) => setRefColsManual(e.target.value)}
                 placeholder="手输引用列，逗号分隔，如 id"
-                className="h-6 w-full rounded-none border-0 bg-transparent px-0 text-[length:calc(var(--pref-fs)*0.786)] text-foreground shadow-none outline-none placeholder:text-muted-foreground focus-visible:ring-0"
+                className="h-6 w-full rounded-none border-0 bg-transparent px-0 text-[length:calc(var(--pref-fs)*0.9)] text-foreground shadow-none outline-none placeholder:text-muted-foreground focus-visible:ring-0"
               />
             )}
           </div>
@@ -596,7 +614,7 @@ export function AddForeignKeyDialog({ isPg, connId, schema, pgDb, columns, table
           <span>更新规则</span>
           <DdlSelect value={onUpdate} onChange={setOnUpdate} options={rules.map((r) => ({ value: r, label: r || '无（跟随默认）' }))} />
         </div>
-        <div className="mt-2 text-[length:calc(var(--pref-fs)*0.714)] text-muted-foreground">
+        <div className="mt-2 text-[length:calc(var(--pref-fs)*0.82)] text-muted-foreground">
           将执行：ALTER TABLE … ADD CONSTRAINT <span className="font-mono">{autoName()}</span> FOREIGN KEY ({cols.join(', ')}) REFERENCES {refTable.trim() || '…'} ({effectiveRefCols.join(', ')})
           {onDelete && ` ON DELETE ${onDelete}`}{onUpdate && ` ON UPDATE ${onUpdate}`}
         </div>
@@ -639,8 +657,8 @@ export function AddTriggerDialog({ isPg, tableName, onCancel, onSubmit }: {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onMouseDown={onCancel}>
       <div className="w-[480px] rounded-lg border border-border bg-muted p-4 shadow-xl" onMouseDown={(e) => e.stopPropagation()}>
-        <div className="mb-3 text-[length:calc(var(--pref-fs)*0.857)] font-semibold text-foreground">新建触发器</div>
-        <div className="grid grid-cols-[64px_1fr] items-start gap-x-2 gap-y-2 text-[length:calc(var(--pref-fs)*0.786)] text-muted-foreground">
+        <div className="mb-3 text-[length:calc(var(--pref-fs)*0.95)] font-semibold text-foreground">新建触发器</div>
+        <div className="grid grid-cols-[64px_1fr] items-start gap-x-2 gap-y-2 text-[length:calc(var(--pref-fs)*0.9)] text-muted-foreground">
           <span className="pt-1.5">触发器名</span>
           <Input
             autoFocus
@@ -674,7 +692,7 @@ export function AddTriggerDialog({ isPg, tableName, onCancel, onSubmit }: {
             className={`${ddlInputCls} min-h-[88px] h-auto resize-y py-1.5 font-mono leading-5`}
           />
         </div>
-        <div className="mt-2 text-[length:calc(var(--pref-fs)*0.714)] text-muted-foreground">
+        <div className="mt-2 text-[length:calc(var(--pref-fs)*0.82)] text-muted-foreground">
           将执行：
           {isPg ? (
             <>

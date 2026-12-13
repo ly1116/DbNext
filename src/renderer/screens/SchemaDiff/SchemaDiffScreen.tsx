@@ -89,7 +89,7 @@ function SideTargets({
   return (
     <>
       <label className="flex items-center gap-2">
-        <span className="w-8 shrink-0 text-[11px] text-muted-foreground">库</span>
+        <span className="w-8 shrink-0 text-2xs text-muted-foreground">库</span>
         <select value={db} onChange={(e) => onDb(e.target.value)} className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs text-foreground shadow-sm outline-none focus-visible:ring-2 focus-visible:ring-ring">
           {!dbs.length && <option value="">（连接默认库）</option>}
           {dbs.map((d) => (
@@ -99,7 +99,7 @@ function SideTargets({
       </label>
       {isPg && (
         <label className="flex items-center gap-2">
-          <span className="w-8 shrink-0 text-[11px] text-muted-foreground">模式</span>
+          <span className="w-8 shrink-0 text-2xs text-muted-foreground">模式</span>
           <select value={schema} onChange={(e) => onSchema(e.target.value)} className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs text-foreground shadow-sm outline-none focus-visible:ring-2 focus-visible:ring-ring">
             {!schemas.length && <option value="public">public</option>}
             {schemas.map((s) => (
@@ -217,7 +217,7 @@ export function SchemaDiffScreen() {
         subtitle="对两个库做真实内省，逐表列出新增 / 修改 / 删除"
         actions={
           stat && (
-            <span className="flex items-center gap-2 text-[11px]">
+            <span className="flex items-center gap-2 text-2xs">
               <span className="text-muted-foreground">共 {stat.total} 个对象</span>
               <span className={stat.diff ? 'text-warning' : 'text-success'}>{stat.diff ? `${stat.diff} 处差异` : '结构一致'}</span>
             </span>
@@ -231,20 +231,20 @@ export function SchemaDiffScreen() {
         <div className="flex flex-col gap-3 xl:min-h-0 xl:overflow-auto">
           <SidePanel step={1} title="源库" tone="accent">
             <label className="flex items-center gap-2">
-              <span className="w-8 shrink-0 text-[11px] text-muted-foreground">连接</span>
+              <span className="w-8 shrink-0 text-2xs text-muted-foreground">连接</span>
               <ConnectionPicker kind={['mysql', 'postgres']} value={leftId} onChange={(id) => { setLeftId(id); setLeftDb(''); setLeftSchema('public'); }} placeholder="选择连接…" />
             </label>
             <SideTargets connId={leftId} db={leftDb} schema={leftSchema} onDb={setLeftDb} onSchema={setLeftSchema} />
           </SidePanel>
 
-          <div className="flex items-center gap-2 pl-1 text-[11px] text-muted-foreground">
+          <div className="flex items-center gap-2 pl-1 text-2xs text-muted-foreground">
             <Icon name="arrowRight" className="h-3.5 w-3.5 shrink-0 text-primary"  />
             对比方向
           </div>
 
           <SidePanel step={2} title="目标库" tone="ok">
             <label className="flex items-center gap-2">
-              <span className="w-8 shrink-0 text-[11px] text-muted-foreground">连接</span>
+              <span className="w-8 shrink-0 text-2xs text-muted-foreground">连接</span>
               <ConnectionPicker kind={['mysql', 'postgres']} value={rightId} onChange={(id) => { setRightId(id); setRightDb(''); setRightSchema('public'); }} placeholder="选择连接…" />
             </label>
             <SideTargets connId={rightId} db={rightDb} schema={rightSchema} onDb={setRightDb} onSchema={setRightSchema} />
@@ -256,7 +256,7 @@ export function SchemaDiffScreen() {
             <Button
               onClick={() => void run()}
               disabled={running || !leftId || !rightId}
-              className="h-9 w-full text-[12px]"
+              className="h-9 w-full text-xs"
             >
               {running ? '对比中…' : '开始对比'}
             </Button>
@@ -267,10 +267,10 @@ export function SchemaDiffScreen() {
         <div className="flex flex-col gap-3 xl:min-h-0 xl:overflow-hidden">
           {/* 结果表 */}
           <section className="flex h-[320px] flex-col overflow-hidden rounded-lg border border-border bg-card shadow-sm xl:h-auto xl:min-h-0 xl:flex-1">
-            <header className="flex h-8 shrink-0 items-center gap-2 border-b border-border px-3 text-[13px] font-medium text-foreground">
+            <header className="flex h-8 shrink-0 items-center gap-2 border-b border-border px-3 text-md font-medium text-foreground">
               <span>差异明细</span>
               {result && (
-                <span className="text-[11px] text-muted-foreground">
+                <span className="text-2xs text-muted-foreground">
                   {rows.length === result.items.length
                     ? `${rows.length} 个对象`
                     : `${rows.length} / ${result.items.length} 个对象`}
@@ -282,7 +282,7 @@ export function SchemaDiffScreen() {
                     <button
                       key={t.id}
                       onClick={() => setFilter(t.id)}
-                      className={`flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-2 py-1 text-[11px] transition-colors ${
+                      className={`flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-2 py-1 text-2xs transition-colors ${
                         filter === t.id ? 'bg-primary font-medium text-primary-foreground' : 'text-muted-foreground hover:bg-secondary hover:text-foreground'
                       }`}
                     >
@@ -296,10 +296,10 @@ export function SchemaDiffScreen() {
                 {stat && stat.diff > 0 && (
                   <>
                     <span className="h-4 w-px bg-border" />
-                    <Button size="sm" variant="outline" className="h-6 px-2 text-[11px]" onClick={() => openSyncPreview('right')} title="生成把左库结构同步到右库的 SQL（预览确认后执行）">
+                    <Button size="sm" variant="outline" className="h-6 px-2 text-2xs" onClick={() => openSyncPreview('right')} title="生成把左库结构同步到右库的 SQL（预览确认后执行）">
                       同步 → 右库
                     </Button>
-                    <Button size="sm" variant="outline" className="h-6 px-2 text-[11px]" onClick={() => openSyncPreview('left')} title="生成把右库结构同步到左库的 SQL（预览确认后执行）">
+                    <Button size="sm" variant="outline" className="h-6 px-2 text-2xs" onClick={() => openSyncPreview('left')} title="生成把右库结构同步到左库的 SQL（预览确认后执行）">
                       ← 同步到左库
                     </Button>
                   </>
@@ -314,7 +314,7 @@ export function SchemaDiffScreen() {
               {running && <Loading text="内省数据库结构…" />}
               {error && !result && <ErrorBox message={error} onRetry={run} />}
               {result && (
-                <table className="w-full text-[12px]">
+                <table className="w-full text-xs">
                   <thead className="sticky top-0 z-10 bg-muted text-muted-foreground">
                     <tr className="border-b border-border text-left">
                       <th className="w-24 px-4 py-2 font-normal">状态</th>
@@ -327,7 +327,7 @@ export function SchemaDiffScreen() {
                       const kind = !d.inLeft ? 'added' : !d.inRight ? 'removed' : 'modified';
                       return (
                         <tr key={d.name} className="border-b border-border/50 transition-colors hover:bg-secondary/50">
-                          <td className="px-4 py-2"><span className={`rounded px-1.5 py-0.5 text-[10px] ${META[kind].cls}`}>{META[kind].label}</span></td>
+                          <td className="px-4 py-2"><span className={`rounded px-1.5 py-0.5 text-2xs ${META[kind].cls}`}>{META[kind].label}</span></td>
                           <td className="px-3 py-2 font-mono text-foreground">{d.name}</td>
                           <td className="px-3 py-2 text-muted-foreground">{d.changes.length ? d.changes.join('；') : '结构一致'}</td>
                         </tr>
@@ -352,8 +352,8 @@ export function SchemaDiffScreen() {
           <div className="flex max-h-[80vh] w-[720px] flex-col rounded-lg border border-border bg-card shadow-xl" onMouseDown={(e) => e.stopPropagation()}>
             <header className="flex shrink-0 items-center justify-between border-b border-border px-4 py-3">
               <div>
-                <div className="text-[13px] font-medium text-foreground">结构同步 SQL 预览</div>
-                <div className="text-[11px] text-muted-foreground">
+                <div className="text-md font-medium text-foreground">结构同步 SQL 预览</div>
+                <div className="text-2xs text-muted-foreground">
                   方向：左库 → {syncPreview.direction === 'right' ? '右库' : '左库'} · 共 {syncPreview.statements.length} 条语句（删除类默认不勾选）
                 </div>
               </div>
@@ -362,7 +362,7 @@ export function SchemaDiffScreen() {
             <div className="min-h-0 flex-1 space-y-2 overflow-y-auto px-4 py-3">
               {syncPreview.statements.map((s, i) => (
                 <label key={`${s.item}-${i}`} className={`block rounded-md border p-2.5 ${s.destructive ? 'border-destructive/40 bg-destructive/5' : 'border-border'}`}>
-                  <div className="mb-1 flex items-center gap-2 text-[11px]">
+                  <div className="mb-1 flex items-center gap-2 text-2xs">
                     <input
                       type="checkbox"
                       checked={s.checked}
@@ -373,14 +373,14 @@ export function SchemaDiffScreen() {
                       className="h-3.5 w-3.5 accent-primary"
                     />
                     <span className="font-mono text-foreground">{s.item}</span>
-                    {s.destructive && <span className="rounded bg-destructive/15 px-1.5 text-[10px] text-destructive">破坏性操作</span>}
+                    {s.destructive && <span className="rounded bg-destructive/15 px-1.5 text-2xs text-destructive">破坏性操作</span>}
                   </div>
-                  <pre className={`whitespace-pre-wrap break-all font-mono text-[11px] leading-relaxed ${s.destructive ? 'text-destructive' : 'text-foreground/90'}`}>{s.sql}</pre>
+                  <pre className={`whitespace-pre-wrap break-all font-mono text-2xs leading-relaxed ${s.destructive ? 'text-destructive' : 'text-foreground/90'}`}>{s.sql}</pre>
                 </label>
               ))}
             </div>
             <footer className="flex shrink-0 items-center justify-between gap-2 border-t border-border px-4 py-3">
-              <span className={`text-[11px] ${syncMsg?.startsWith('同步失败') || syncMsg?.includes('失败') ? 'text-destructive' : 'text-success'}`}>{syncMsg ?? ''}</span>
+              <span className={`text-2xs ${syncMsg?.startsWith('同步失败') || syncMsg?.includes('失败') ? 'text-destructive' : 'text-success'}`}>{syncMsg ?? ''}</span>
               <div className="flex gap-2">
                 <Button variant="outline" size="sm" disabled={syncing} onClick={() => setSyncPreview(null)}>取消</Button>
                 <Button size="sm" disabled={syncing || !syncPreview.statements.some((s) => s.checked)} onClick={() => void applySync()}>
@@ -410,10 +410,10 @@ function SidePanel({
   const bar = tone === 'accent' ? 'bg-primary' : 'bg-success';
   return (
     <section className="rounded-lg border border-border bg-card shadow-sm">
-      <header className="flex h-8 shrink-0 items-center gap-2 border-b border-border px-3 text-[13px] font-medium text-foreground">
+      <header className="flex h-8 shrink-0 items-center gap-2 border-b border-border px-3 text-md font-medium text-foreground">
         <span className={`h-3.5 w-0.5 rounded-full ${bar}`} />
         <span>{title}</span>
-        <span className="ml-auto text-[10px] text-muted-foreground">步骤 {step}</span>
+        <span className="ml-auto text-2xs text-muted-foreground">步骤 {step}</span>
       </header>
       <div className="space-y-2 p-2.5">{children}</div>
     </section>

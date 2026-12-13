@@ -314,14 +314,14 @@ function Item({ icon, label, kbd, active, onClick }: { icon?: React.ReactNode; l
   return (
     <button
       onClick={onClick}
-      className={`flex w-full items-center gap-2 rounded px-2.5 py-1.5 text-left text-[12px] transition-colors ${
+      className={`flex w-full items-center gap-2 rounded px-2.5 py-1.5 text-left text-xs transition-colors ${
         active ? 'bg-secondary text-foreground' : 'text-foreground hover:bg-secondary'
       }`}
     >
       {icon && <span className="text-primary">{icon}</span>}
       <span>{label}</span>
       {active && <span className="ml-auto h-1.5 w-1.5 rounded-full bg-primary" />}
-      {kbd && <span className="ml-auto rounded bg-secondary px-1.5 py-0.5 text-[10px] text-muted-foreground">{kbd}</span>}
+      {kbd && <span className="ml-auto rounded bg-secondary px-1.5 py-0.5 text-2xs text-muted-foreground">{kbd}</span>}
     </button>
   );
 }
@@ -329,7 +329,7 @@ function Divider() {
   return <div className="my-1 h-px bg-border" />;
 }
 function Caret() {
-  return <span className="text-[8px] text-muted-foreground">▼</span>;
+  return <span className="text-2xs text-muted-foreground">▼</span>;
 }
 
 /** 轻提示弹窗：shadcn Dialog，点遮罩或确定关闭 */
@@ -341,10 +341,10 @@ function InfoModal() {
       <DialogContent className="max-w-[380px]">
         <DialogHeader>
           <DialogTitle className="text-[length:var(--fs-body)]">提示</DialogTitle>
-          <DialogDescription className="text-[12px] leading-relaxed">{info}</DialogDescription>
+          <DialogDescription className="text-xs leading-relaxed">{info}</DialogDescription>
         </DialogHeader>
         <DialogFooter>
-          <Button size="sm" className="h-7 text-[11px]" onClick={() => setInfo(null)}>
+          <Button size="sm" className="h-7 text-2xs" onClick={() => setInfo(null)}>
             确定
           </Button>
         </DialogFooter>

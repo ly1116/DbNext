@@ -83,26 +83,26 @@ export function QuickCommandsDialog({
         </DialogHeader>
 
         <div className="flex shrink-0 items-center gap-2 border-b border-border pb-2">
-          <Input value={label} onChange={(e) => setLabel(e.target.value)} placeholder="名称" className="h-8 w-32 text-[12px]" />
-          <Input value={command} onChange={(e) => setCommand(e.target.value)} placeholder="命令（如 cd /tmp）" className="h-8 flex-1 font-mono text-[12px]" />
+          <Input value={label} onChange={(e) => setLabel(e.target.value)} placeholder="名称" className="h-8 w-32 text-xs" />
+          <Input value={command} onChange={(e) => setCommand(e.target.value)} placeholder="命令（如 cd /tmp）" className="h-8 flex-1 font-mono text-xs" />
           <Button size="sm" className="h-8" onClick={add} disabled={!label.trim() || !command.trim()}>添加</Button>
-          <label className="flex items-center gap-1 text-[11px] text-muted-foreground">
+          <label className="flex items-center gap-1 text-2xs text-muted-foreground">
             <input type="checkbox" checked={broadcast} onChange={(e) => setBroadcast(e.target.checked)} className="accent-primary" />广播
           </label>
         </div>
 
         <div className="min-h-0 flex-1 overflow-auto">
           {cmds.length === 0 ? (
-            <div className="p-6 text-center text-[12px] text-muted-foreground">还没有快捷命令，上面添加一条</div>
+            <div className="p-6 text-center text-xs text-muted-foreground">还没有快捷命令，上面添加一条</div>
           ) : (
             <div className="divide-y divide-border/60">
               {cmds.map((c) => (
                 <div key={c.id} className="group flex items-center gap-2 px-2 py-2 hover:bg-secondary/40">
                   <button className="min-w-0 flex-1 text-left" onClick={() => send(c)}>
-                    <div className="text-[12px] font-medium">{c.label}</div>
-                    <pre className="truncate font-mono text-[11px] text-muted-foreground">{c.command.trim()}</pre>
+                    <div className="text-xs font-medium">{c.label}</div>
+                    <pre className="truncate font-mono text-2xs text-muted-foreground">{c.command.trim()}</pre>
                   </button>
-                  <button className="text-[12px] text-muted-foreground opacity-0 hover:text-destructive group-hover:opacity-100" title="删除" onClick={() => void remove(c.id)}>✕</button>
+                  <button className="text-xs text-muted-foreground opacity-0 hover:text-destructive group-hover:opacity-100" title="删除" onClick={() => void remove(c.id)}>✕</button>
                 </div>
               ))}
             </div>

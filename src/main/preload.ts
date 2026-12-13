@@ -107,9 +107,10 @@ const api: DataroostApi = {
   nacosUpdateInstance: (connectionId, tenant, spec) => ipcRenderer.invoke(IPC.NACOS_INSTANCE_UPDATE, connectionId, tenant, spec),
   nacosDeleteInstance: (connectionId, tenant, spec) => ipcRenderer.invoke(IPC.NACOS_INSTANCE_DELETE, connectionId, tenant, spec),
 
-  runSql: (connectionId, sql, db) => ipcRenderer.invoke(IPC.SQL_RUN, connectionId, sql, db),
+  runSql: (connectionId, sql, db, confirmed) => ipcRenderer.invoke(IPC.SQL_RUN, connectionId, sql, db, confirmed),
   runSqlPaged: (connectionId, sql, offset, limit, db) => ipcRenderer.invoke(IPC.SQL_RUN_PAGED, connectionId, sql, offset, limit, db),
-  runScript: (connectionId, script, db) => ipcRenderer.invoke(IPC.SQL_SCRIPT, connectionId, script, db),
+  runScript: (connectionId, script, db, confirmed) => ipcRenderer.invoke(IPC.SQL_SCRIPT, connectionId, script, db, confirmed),
+  bulkInsert: (connectionId, table, cols, rows, db) => ipcRenderer.invoke(IPC.SQL_BULK_INSERT, connectionId, table, cols, rows, db),
   listSchemaColumns: (connectionId, db) => ipcRenderer.invoke(IPC.SQL_SCHEMA_COLUMNS, connectionId, db),
   listDatabases: (connectionId) => ipcRenderer.invoke(IPC.SQL_DATABASES, connectionId),
   createDatabase: (connectionId, spec) => ipcRenderer.invoke(IPC.SQL_CREATE_DB, connectionId, spec),

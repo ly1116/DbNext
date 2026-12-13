@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ChangeEvent } from 'react';
 import { Icon } from '@renderer/components/common/icons';
 import { ContextMenu } from '@renderer/components/common/ContextMenu';
+import { confirmDialog } from '@renderer/components/common/PromptDialog';
 import type { MenuItem } from '@renderer/components/common/ContextMenu';
 import { api } from '@renderer/api';
 import { useConnections } from '@renderer/store/connectionStore';
@@ -392,6 +393,85 @@ export function TableTab({ connId, db, pgDb, table, objectKind }: { connId: stri
     window.setTimeout(() => { void commitRef.current?.(); }, 0);
   };
 
+  /** 写入剪贴板（剪贴板不可用时静默忽略） */
+  const copyText = (s: string) => {
+    try {
+      void navigator.clipboard?.writeText(s);
+    } catch {
+      /* 剪贴板不可用时静默忽略 */
+    }
+  };
+
+  /**
+   * 高级复制（Excel 风格，首行列名 + Tab 分隔）—— 键盘 Ctrl+C 与右键「高级复制」共用同一实现。
+   * @param riList 要复制的基础行索引
+   * @param colList 要复制的列名（按传入顺序）
+   */
+  const advancedCopy = useCallback((riList: number[], colList: string[]) => {
+    const rows = [...new Set(riList)].filter((ri) => baseRows[ri]).sort((a, b) => a - b);
+    const cols = colList.map((name) => columns.find((c) => c.name === name)).filter((c): c is QueryColumn => !!c);
+    if (!rows.length || !cols.length) return;
+    const val = (ri: number, c: QueryColumn) =>
+      edits[`${ri}::${c.name}`] !== undefined ? edits[`${ri}::${c.name}`] : baseRows[ri][c.name];
+    const lines = [cols.map((c) => tsvCell(c.name)).join('\t')];
+    for (const ri of rows) {
+      lines.push(cols.map((c) => {
+        const v = val(ri, c);
+        return v === null || v === undefined ? '' : tsvCell(cellCopyText(v, c.dataType));
+      }).join('\t'));
+    }
+    copyText(lines.join('\n'));
+  }, [baseRows, columns, edits]);
+
+  /**
+   * 高级粘贴（Excel 风格）—— 键盘 Ctrl+V 与右键「高级粘贴」共用同一实现。
+   * 自动识别并跳过列名行；超出末尾行自动追加新行；按起始列向右铺开。
+   * @param r0 起始行索引
+   * @param c0Order 起始列序
+   * @param c1Order 结束列序（含）
+   */
+  const advancedPaste = useCallback((r0: number, c0Order: number, c1Order: number) => {
+    const targetCols = columns.slice(c0Order, c1Order + 1);
+    if (!targetCols.length) return;
+    void navigator.clipboard?.readText().then((clip) => {
+      if (clip == null || !clip.trim()) return;
+      const grid = tsvParse(clip.replace(/\r/g, ''));
+      while (grid.length && grid[grid.length - 1].length === 1 && grid[grid.length - 1][0] === '') grid.pop();
+      if (!grid.length) return;
+      // 首行若是列名行（高级复制来源）则跳过
+      const first = grid[0].map((s) => s.trim().toLowerCase());
+      const headerMatch =
+        first.some((s) => s) &&
+        first.every((s, j) => !s || s === (targetCols[j]?.name ?? '').toLowerCase());
+      const body = headerMatch ? grid.slice(1) : grid;
+      if (!body.length) return;
+      const width = Math.min(...body.map((r) => r.length), targetCols.length);
+      const maxRi = baseRows.length - 1;
+      const patch: Record<string, string> = {};
+      const extra: Record<string, string>[] = [];
+      body.forEach((vals, i) => {
+        const ri = r0 + i;
+        for (let j = 0; j < width; j++) {
+          const cn = targetCols[j]?.name;
+          if (!cn) break;
+          const v = vals[j] ?? '';
+          if (ri <= maxRi) patch[`${ri}::${cn}`] = v;
+          else {
+            const k = ri - maxRi - 1;
+            if (!extra[k]) extra[k] = {};
+            extra[k][cn] = v;
+          }
+        }
+      });
+      if (Object.keys(patch).length) setEdits((m) => ({ ...m, ...patch }));
+      const extraRows = extra.filter(Boolean);
+      if (extraRows.length) {
+        setNewRows((prev) => [...prev, ...extraRows]);
+        setNewRowAnchors((prev) => [...prev, ...extraRows.map(() => null)]);
+      }
+    });
+  }, [columns, baseRows.length, setEdits, setNewRows, setNewRowAnchors]);
+
   /** 快捷键（数据子页）：Ctrl+F 聚焦筛选栏；Ctrl+S 提交；Ctrl+C 复制选中单元格/整行；Ctrl+V 粘贴到选中单元格（无需双击进入编辑） */
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -423,46 +503,19 @@ export function TableTab({ connId, db, pgDb, table, objectKind }: { connId: stri
         e.preventDefault();
         commitViaShortcut();
       } else if (meta && k === 'c') {
-        // 复制：矩形选区（selRows × selCols）按 TSV 块复制，可整行/整列/整块
+        // 复制：与右键「高级复制」共用实现（首行列名 + TSV 块，可整行/整列/整块）
         if (selRows.size === 0 || selCols.size === 0) return;
         e.preventDefault();
-        const rows = [...selRows].filter((ri) => baseRows[ri]).sort((a, b) => a - b);
-        const cols = columns.filter((c) => selCols.has(c.name));
-        const text = rows
-          .map((ri) =>
-            cols
-              .map((c) => {
-                const v = edits[`${ri}::${c.name}`] !== undefined ? edits[`${ri}::${c.name}`] : baseRows[ri][c.name];
-                return cellCopyText(v, c.dataType);
-              })
-              .join('\t'),
-          )
-          .join('\n');
-        void navigator.clipboard?.writeText(text);
+        advancedCopy([...selRows], columns.filter((c) => selCols.has(c.name)).map((c) => c.name));
       } else if (meta && k === 'v') {
-        // 粘贴：剪贴板 TSV 块自选区左上角（最小行/最小列序）向下向右铺开；选区为单格时自动扩展多行多列
+        // 粘贴：与右键「高级粘贴」共用实现（TSV 矩阵 + 跳过列名 + 超出追加行）
         if (selRows.size === 0 || selCols.size === 0 || !editable) return;
         e.preventDefault();
-        void navigator.clipboard?.readText().then((clip) => {
-          if (clip == null) return;
-          const src = clip.replace(/\r/g, '').split('\n').map((r) => r.split('\t'));
-          if (!src.length || !src[0].length) return;
-          const rows = [...selRows].sort((a, b) => a - b);
-          const cols = columns.filter((c) => selCols.has(c.name)).map((c) => c.name);
-          const r0 = rows[0];
-          setEdits((m) => {
-            const n = { ...m };
-            src.forEach((rowVals, i) => {
-              const ri = r0 + i;
-              if (!baseRows[ri]) return;
-              rowVals.forEach((cell, j) => {
-                if (j >= cols.length) return;
-                n[`${ri}::${cols[j]}`] = cell;
-              });
-            });
-            return n;
-          });
-        });
+        const r0 = Math.min(...selRows);
+        const c0Order = Math.min(...[...selCols].map(colOrder));
+        // 选区明确跨多列→限制在该列范围；单列→允许从该列向右展开（Excel 习惯）
+        const c1Order = selCols.size > 1 ? Math.max(...[...selCols].map(colOrder)) : columns.length - 1;
+        advancedPaste(r0, c0Order, c1Order);
       } else if (subTab === 'data' && !detail && selRows.size > 0 && selCols.size > 0 && editable && !meta && !e.altKey && e.key.length === 1 && !(e as KeyboardEvent & { isComposing?: boolean }).isComposing) {
         // 选中后直接键入：单格进入内联编辑器预填该字；矩形块逐字符写入所有选中格（体验同电子表格）
         e.preventDefault();
@@ -498,7 +551,7 @@ export function TableTab({ connId, db, pgDb, table, objectKind }: { connId: stri
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [subTab, detail, selected, curCol, selRows, selCols, baseRows, edits, columns, editable, commitViaShortcut]);
+  }, [subTab, detail, selected, curCol, selRows, selCols, baseRows, edits, columns, editable, commitViaShortcut, advancedCopy, advancedPaste]);
 
   /** 回滚所有未提交改动 */
   const rollback = () => {
@@ -660,13 +713,6 @@ export function TableTab({ connId, db, pgDb, table, objectKind }: { connId: stri
   const setEdit = (ri: number, col: string, val: string) =>
     setEdits((m) => ({ ...m, [`${ri}::${col}`]: val }));
 
-  const copyText = (s: string) => {
-    try {
-      void navigator.clipboard?.writeText(s);
-    } catch {
-      /* 剪贴板不可用时静默忽略 */
-    }
-  };
 
   /** 矩形选区：依据锚点 (anchorRi,anchorCol) 与焦点 (fr,fc) 计算并写入 selRows/selCols/curCol/selected */
   const applyRect = (anchorRi: number, anchorCol: string, fr: number, fc: string) => {
@@ -875,58 +921,14 @@ export function TableTab({ connId, db, pgDb, table, objectKind }: { connId: stri
     /** 高级复制/粘贴（Excel 风格）：首行列名 + Tab 分隔（tsvCell/tsvParse 为模块级辅助） */
     const advRows = (inRect ? [...selRows] : [m.ri]).filter((ri) => baseRows[ri]).sort((a, b) => a - b);
     const advCols = columns.filter((c) => (inRect ? selCols.has(c.name) : c.name === m.col));
-    const advCopy = () => {
-      const lines = [advCols.map((c) => tsvCell(c.name)).join('\t')];
-      for (const ri of advRows) {
-        lines.push(advCols.map((c) => {
-          const v = rowVal(ri, c);
-          return v === null || v === undefined ? '' : tsvCell(cellCopyText(v, c.dataType));
-        }).join('\t'));
-      }
-      copyText(lines.join('\n'));
-    };
+    // 键盘 Ctrl+C / Ctrl+V 与右键菜单共用下方共享实现（含列名 TSV + 跳过列名行 + 超出行追加）
+    const advCopy = () => advancedCopy(advRows, advCols.map((c) => c.name));
     const advPaste = () => {
-      void navigator.clipboard?.readText().then((clip) => {
-        if (clip == null || !clip.trim()) return;
-        const grid = tsvParse(clip.replace(/\r/g, ''));
-        while (grid.length && grid[grid.length - 1].length === 1 && grid[grid.length - 1][0] === '') grid.pop();
-        if (!grid.length) return;
-        const r0 = inRect ? Math.min(...[...selRows]) : m.ri;
-        const c0Order = inRect ? Math.min(...[...selCols].map(colOrder)) : colOrder(m.col);
-        const targetCols = columns.slice(c0Order);
-        if (!targetCols.length) return;
-        // 首行为列名行（高级复制来源）：整行与目标列序一致（允许尾部缺省）时跳过
-        const first = grid[0].map((s) => s.trim().toLowerCase());
-        const headerMatch =
-          first.some((s) => s) &&
-          first.every((s, j) => !s || s === (targetCols[j]?.name ?? '').toLowerCase());
-        const body = headerMatch ? grid.slice(1) : grid;
-        if (!body.length) return;
-        const width = Math.min(...body.map((r) => r.length), targetCols.length);
-        const maxRi = baseRows.length - 1;
-        const patch: Record<string, string> = {};
-        const extra: Record<string, string>[] = [];
-        body.forEach((vals, i) => {
-          const ri = r0 + i;
-          for (let j = 0; j < width; j++) {
-            const cn = targetCols[j]?.name;
-            if (!cn) break;
-            const v = vals[j] ?? '';
-            if (ri <= maxRi) patch[`${ri}::${cn}`] = v;
-            else {
-              const k = ri - maxRi - 1;
-              if (!extra[k]) extra[k] = {};
-              extra[k][cn] = v;
-            }
-          }
-        });
-        if (Object.keys(patch).length) setEdits((mm) => ({ ...mm, ...patch }));
-        const extraRows = extra.filter(Boolean);
-        if (extraRows.length) {
-          setNewRows((prev) => [...prev, ...extraRows]);
-          setNewRowAnchors((prev) => [...prev, ...extraRows.map(() => null)]);
-        }
-      });
+      const r0 = inRect ? Math.min(...[...selRows]) : m.ri;
+      const c0Order = inRect ? Math.min(...[...selCols].map(colOrder)) : colOrder(m.col);
+      // 选区明确跨多列→限制在该列范围；单格/单列→从该列向右展开
+      const c1Order = inRect && selCols.size > 1 ? Math.max(...[...selCols].map(colOrder)) : columns.length - 1;
+      advancedPaste(r0, c0Order, c1Order);
     };
     const advCopyLabel = `高级复制（含列名${advRows.length > 1 ? ` ${advRows.length} 行` : ''}）`;
     const advPasteLabel = '高级粘贴';
@@ -1295,28 +1297,71 @@ export function TableTab({ connId, db, pgDb, table, objectKind }: { connId: stri
     }
   };
 
+  /** 删除触发器（PG DROP TRIGGER，MySQL DROP TRIGGER） */
+  const dropTrigger = async (name: string) => {
+    if (!(await confirmDialog({ title: `删除触发器「${name}」？`, okText: '删除', danger: true }))) return;
+    const q = (n: string) => (isPg ? `"${n.replace(/"/g, '""')}"` : `\`${n.replace(/`/g, '``')}\``);
+    const tbl = db ? `${q(db)}.${q(table)}` : q(table);
+    setDdlMsg(null);
+    try {
+      await api.runSql(connId, `DROP TRIGGER ${q(name)} ON ${tbl}`, pgDb || undefined);
+      if (isPg) await api.runSql(connId, `DROP FUNCTION IF EXISTS ${q(`${name}_fn`)}()`, pgDb || undefined).catch(() => {});
+      await loadDesign('triggers', true);
+      setDdlMsg(`已删除触发器 ${name}`);
+    } catch (e) { setDdlMsg(`删除失败：${errMsg(e)}`); }
+  };
+
+  /** 禁用/启用触发器（仅 PG 支持 ALTER TABLE ... ENABLE/DISABLE TRIGGER） */
+  const toggleTrigger = async (name: string, enable: boolean) => {
+    const q = (n: string) => `"${n.replace(/"/g, '""')}"`;
+    const tbl = db ? `${q(db)}.${q(table)}` : q(table);
+    setDdlMsg(null);
+    try {
+      await api.runSql(connId, `ALTER TABLE ${tbl} ${enable ? 'ENABLE' : 'DISABLE'} TRIGGER ${q(name)}`, pgDb || undefined);
+      await loadDesign('triggers', true);
+      setDdlMsg(`已${enable ? '启用' : '禁用'}触发器 ${name}`);
+    } catch (e) { setDdlMsg(`${enable ? '启用' : '禁用'}失败：${errMsg(e)}`); }
+  };
+
+  /** 保存表注释（PG/Vastbase: COMMENT ON TABLE；MySQL: ALTER TABLE ... COMMENT） */
+  const saveTableComment = async () => {
+    const q = (n: string) => (isPg ? `"${n.replace(/"/g, '""')}"` : `\`${n.replace(/`/g, '``')}\``);
+    const tbl = db ? `${q(db)}.${q(table)}` : q(table);
+    const lit = (s: string) => `'${s.replace(/'/g, "''")}'`;
+    const sql = isPg
+      ? `COMMENT ON TABLE ${tbl} IS ${lit(tableComment)}`
+      : `ALTER TABLE ${tbl} COMMENT = ${lit(tableComment)}`;
+    setDdlMsg(null);
+    try {
+      await api.runSql(connId, sql, pgDb || undefined);
+      setDdlMsg('已保存表注释');
+    } catch (e) { setDdlMsg(`保存注释失败：${errMsg(e)}`); }
+  };
+
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {/* 顶部「表名 + 子页签」条（设计稿同款：文字页签，激活项主题色文字 + 底部 2px 下划线） */}
-      <div className="flex h-[38px] shrink-0 items-center gap-1 border-b border-border bg-background px-3.5">
-        {/* 表身份：图标 + 库.表 */}
+      <div className="flex h-[42px] shrink-0 items-center gap-1 border-b border-border bg-background px-3.5">
+        {/* 表身份：渐变图标底片 + 库.表 */}
         <div
-          className="flex min-w-0 items-center gap-1.5"
+          className="flex min-w-0 items-center gap-2"
           title={readOnlyMode
             ? '全局只读模式已开启（设置 → 数据库），禁止编辑'
             : pkCols.length
               ? `主键 ${pkCols.join(', ')}`
               : '无主键：编辑时按全部列定位行（完全相同的行可能被一并修改）'}
         >
-          <Icon name="table" className="h-3.5 w-3.5 shrink-0 text-muted-foreground" strokeWidth={1.8} />
-          <span className="truncate text-[13px] font-semibold text-foreground">
+          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-gradient-to-br from-primary to-primary/75 text-primary-foreground shadow-sm">
+            <Icon name="table-2" className="h-3.5 w-3.5" strokeWidth={2} />
+          </span>
+          <span className="truncate text-[length:calc(var(--pref-fs)*1.02)] font-semibold tracking-wide text-foreground">
             {db && <span className="font-normal text-muted-foreground">{db}.</span>}
             {table}
           </span>
           {/* 只读 = 全局权限保护开关，与有无主键无关 */}
           {readOnlyMode && (
             <span
-              className="shrink-0 rounded border border-border/70 px-1 text-[length:calc(var(--pref-fs)*0.643)] leading-4 text-muted-foreground"
+              className="shrink-0 rounded border border-border/70 px-1 text-[length:calc(var(--pref-fs)*0.95)] leading-4 text-muted-foreground"
               title="全局只读模式已开启，可在 设置 → 数据库 中关闭"
             >
               只读
@@ -1325,7 +1370,7 @@ export function TableTab({ connId, db, pgDb, table, objectKind }: { connId: stri
         </div>
 
         {commitMsg && (
-          <span className="ml-1.5 min-w-0 truncate text-[length:calc(var(--pref-fs)*0.714)] text-muted-foreground" title={commitMsg}>
+          <span className="ml-1.5 min-w-0 truncate text-[length:calc(var(--pref-fs)*0.82)] text-muted-foreground" title={commitMsg}>
             {commitMsg}
           </span>
         )}
@@ -1339,19 +1384,21 @@ export function TableTab({ connId, db, pgDb, table, objectKind }: { connId: stri
               size="sm"
               onClick={() => setSubTab(t.k)}
               title={t.label}
-              className={`relative h-auto rounded-none px-2.5 py-0 text-[12.5px] transition-colors ${
-                subTab === t.k ? 'font-medium text-primary' : 'font-normal text-muted-foreground hover:text-foreground'
+              className={`relative h-[30px] rounded-md px-2.5 py-0 text-xs transition-colors ${
+                subTab === t.k
+                  ? 'bg-primary/10 font-semibold text-primary'
+                  : 'font-normal text-muted-foreground hover:bg-muted hover:text-foreground'
               }`}
             >
               {t.label}
-              {subTab === t.k && <span className="absolute inset-x-2 bottom-0 h-[2px] rounded-t-[2px] bg-primary" />}
+              {subTab === t.k && <span className="absolute inset-x-2.5 bottom-0 h-[2px] rounded-t-[2px] bg-primary" />}
             </Button>
           ))}
         </div>
 
         {/* 未提交改动徽标（设计稿放在表名条最右） */}
         {editable && dirtyCount > 0 && (
-          <span className="ml-auto flex shrink-0 items-center gap-1.5 text-[11.5px] text-warning" title={`${dirtyCount} 处未提交改动，工具栏「提交」写入数据库`}>
+          <span className="ml-auto flex shrink-0 items-center gap-1.5 rounded-md border border-warning/30 bg-warning/10 px-2 py-0.5 text-2xs font-medium text-warning" title={`${dirtyCount} 处未提交改动，工具栏「提交」写入数据库`}>
             <Icon name="warning-2" className="h-3 w-3"  />
             {dirtyCount} 处未提交
           </span>
@@ -1361,7 +1408,7 @@ export function TableTab({ connId, db, pgDb, table, objectKind }: { connId: stri
       {subTab === 'data' ? (
         <>
           {/* 数据工具条：条件/排序统一 chip 化（可点重编辑），操作按钮全部平铺；窄屏时横向滚动不遮挡 */}
-          <div className="flex h-10 shrink-0 items-center gap-1.5 overflow-x-auto border-b border-border px-4">
+          <div className="flex h-11 shrink-0 items-center gap-1.5 overflow-x-auto border-b border-border bg-muted/20 px-4">
             {/* 条件区：已应用时显示 chip（点=重编辑，×=清除），否则显示 ＋条件 */}
             {hasWhere ? (
               <ConditionBuilder
@@ -1387,7 +1434,7 @@ export function TableTab({ connId, db, pgDb, table, objectKind }: { connId: stri
               >
                 <button
                   type="button"
-                  className={`inline-flex h-6 shrink-0 items-center gap-1 rounded-md border px-2 text-[11px] transition-colors ${
+                  className={`inline-flex h-7 shrink-0 items-center gap-1 rounded-md border px-2 text-2xs font-medium shadow-sm transition-colors ${
                     filterScope === 'server'
                       ? 'border-primary/40 bg-primary/10 text-primary hover:border-primary'
                       : 'border-warning/40 bg-warning/10 text-warning hover:border-warning'
@@ -1437,7 +1484,7 @@ export function TableTab({ connId, db, pgDb, table, objectKind }: { connId: stri
               >
                 <button
                   type="button"
-                  className="inline-flex h-6 shrink-0 items-center gap-1 rounded-md border border-dashed border-border px-2 text-[11.5px] text-muted-foreground hover:border-primary hover:text-primary"
+                  className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-dashed border-border px-2 text-2xs text-muted-foreground hover:border-primary hover:bg-primary/5 hover:text-primary"
                   title="选择字段构建筛选条件（支持数据库重查 / 仅当前页）"
                 >
                   <Icon name="filter" className="h-3 w-3" strokeWidth={1.8} />
@@ -1460,7 +1507,7 @@ export function TableTab({ connId, db, pgDb, table, objectKind }: { connId: stri
               >
                 <button
                   type="button"
-                  className="inline-flex h-6 shrink-0 items-center gap-1 rounded-md border border-primary/40 bg-primary/10 px-2 text-[11px] text-primary hover:border-primary"
+                  className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-primary/40 bg-primary/10 px-2 text-2xs font-medium text-primary shadow-sm hover:border-primary"
                   title="排序 · 点击编辑"
                 >
                   <Icon name="sort" className="h-3 w-3" strokeWidth={1.8} />
@@ -1496,7 +1543,7 @@ export function TableTab({ connId, db, pgDb, table, objectKind }: { connId: stri
               >
                 <button
                   type="button"
-                  className="inline-flex h-6 shrink-0 items-center gap-1 rounded-md border border-dashed border-border px-2 text-[11.5px] text-muted-foreground hover:border-primary hover:text-primary"
+                  className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-dashed border-border px-2 text-2xs text-muted-foreground hover:border-primary hover:bg-primary/5 hover:text-primary"
                   title="选择字段构建排序（支持多列升/降序）"
                 >
                   <Icon name="sort" className="h-3 w-3" strokeWidth={1.8} />
@@ -1506,13 +1553,13 @@ export function TableTab({ connId, db, pgDb, table, objectKind }: { connId: stri
             )}
 
             {/* 快捷搜索：在当前结果里全文过滤（与结构化条件叠加），带清除按钮 */}
-            <label className="flex h-6 w-[170px] shrink-0 items-center gap-1.5 rounded-md border border-border bg-muted px-2 text-muted-foreground focus-within:border-primary">
-              <Icon name="search-3" className="h-3 w-3 shrink-0" strokeWidth={1.8} />
+            <label className="flex h-7 w-[184px] shrink-0 items-center gap-1.5 rounded-md border border-transparent bg-muted px-2 text-muted-foreground transition-all focus-within:border-primary/30 focus-within:bg-background focus-within:shadow-[0_0_0_3px_hsl(var(--primary)/0.08)]">
+              <Icon name="search-3" className="h-3.5 w-3.5 shrink-0" strokeWidth={1.9} />
               <Input
                 value={qf}
                 onChange={(e) => setQf(e.target.value)}
                 placeholder="在结果中搜索…"
-                className="h-6 min-w-0 flex-1 border-0 bg-transparent px-0 text-[12px] text-foreground shadow-none outline-none placeholder:text-muted-foreground focus-visible:ring-0"
+                className="h-7 min-w-0 flex-1 border-0 bg-transparent px-0 text-xs text-foreground shadow-none outline-none placeholder:text-muted-foreground focus-visible:ring-0"
               />
               {qf && (
                 <button type="button" onClick={() => setQf('')} className="shrink-0 text-muted-foreground hover:text-destructive" title="清除搜索">✕</button>
@@ -1541,7 +1588,7 @@ export function TableTab({ connId, db, pgDb, table, objectKind }: { connId: stri
                         input.accept = accept;
                         input.click();
                       }}
-                      className="h-auto w-full justify-start rounded px-2.5 py-1.5 text-left text-[12px] font-normal text-foreground"
+                      className="h-auto w-full justify-start rounded px-2.5 py-1.5 text-left text-xs font-normal text-foreground"
                     >
                       {label}
                     </Button>
@@ -1560,7 +1607,7 @@ export function TableTab({ connId, db, pgDb, table, objectKind }: { connId: stri
                     ['insert', 'INSERT 语句'],
                     ['md', 'Markdown 表格'],
                   ] as const).map(([k, label]) => (
-                    <Button key={k} variant="ghost" size="sm" onClick={() => exportData(k)} className="h-auto w-full justify-start rounded px-2.5 py-1.5 text-left text-[12px] font-normal text-foreground">
+                    <Button key={k} variant="ghost" size="sm" onClick={() => exportData(k)} className="h-auto w-full justify-start rounded px-2.5 py-1.5 text-left text-xs font-normal text-foreground">
                       {label}
                     </Button>
                   ))}
@@ -1714,7 +1761,7 @@ export function TableTab({ connId, db, pgDb, table, objectKind }: { connId: stri
               scrollRef={gridWrapRef}
             />
           ) : (
-            <div className="p-3 text-[length:calc(var(--pref-fs)*0.786)] text-muted-foreground">加载中…</div>
+            <div className="p-3 text-[length:calc(var(--pref-fs)*0.9)] text-muted-foreground">加载中…</div>
           )}
           {/* 数据网格值单元格右键菜单（置 NULL / 复制 / 粘贴 / 编辑） */}
           {gridCellMenu && (
@@ -1779,11 +1826,22 @@ export function TableTab({ connId, db, pgDb, table, objectKind }: { connId: stri
             ddlMsg={ddlMsg}
             onReload={() => { setDesignLoaded(new Set([...designLoaded].filter((x) => x !== 'triggers'))); void loadDesign('triggers'); }}
             onAdd={() => setAddTrigOpen(true)}
+            onDrop={(name) => void dropTrigger(name)}
+            onToggle={(name, enable) => void toggleTrigger(name, enable)}
+            canToggle={isPg}
           />
         </div>
       ) : subTab === 'info' ? (
-        /* 对象信息子页：大小/行数/引擎/字符集/列统计 */
-        <TableInfoPanel connId={connId} schema={db ?? ''} table={table} db={pgDb} kind={effKind ?? undefined} />
+        /* 对象信息子页：大小/行数/引擎/字符集/列统计 + 表注释编辑 */
+        <div className="flex min-h-0 flex-1 flex-col">
+          <div className="flex shrink-0 items-center gap-2 border-b border-border px-3 py-2">
+            <span className="text-2xs text-muted-foreground">表注释</span>
+            <Input value={tableComment} onChange={(e) => setTableComment(e.target.value)} placeholder="输入表注释…" className="h-8 max-w-[420px] text-xs" />
+            <Button size="sm" className="h-8" onClick={() => void saveTableComment()}>保存注释</Button>
+            {ddlMsg && <span className="text-2xs text-muted-foreground">{ddlMsg}</span>}
+          </div>
+          <TableInfoPanel connId={connId} schema={db ?? ''} table={table} db={pgDb} kind={effKind ?? undefined} />
+        </div>
       ) : (
         /* SQL 预览子页（对齐「用户与权限管理」页的卡片语言） */
         <div className="flex min-h-0 flex-1 flex-col p-2.5">
@@ -1806,16 +1864,16 @@ export function TableTab({ connId, db, pgDb, table, objectKind }: { connId: stri
       )}
 
       {/* 底部状态条：已载入行数 + 翻页 + 每页 + 双击编辑提示 + 行列坐标 */}
-      <div className="flex h-8 shrink-0 items-center gap-2.5 border-t border-border px-3 text-[length:calc(var(--pref-fs)*0.714)] text-muted-foreground">
+      <div className="flex h-9 shrink-0 items-center gap-2.5 border-t border-border bg-muted/30 px-3 text-[length:calc(var(--pref-fs)*0.82)] text-muted-foreground">
         {/* 翻页导航（设计稿同款：首页 / 上一页 / 下一页） */}
-        <div className="flex items-center gap-0.5">
-          <Button variant="ghost" size="sm" className="h-6 w-6 px-0" onClick={() => void gotoTbPage(0)} disabled={loading || tbPage === 0} title="第一页">
+        <div className="flex items-center gap-0.5 rounded-md border border-border bg-background p-0.5 shadow-sm">
+          <Button variant="ghost" size="sm" className="h-5 w-5 px-0" onClick={() => void gotoTbPage(0)} disabled={loading || tbPage === 0} title="第一页">
             <Icon name="chevronLeft" className="h-3 w-3"  />
           </Button>
-          <Button variant="ghost" size="sm" className="h-6 w-6 px-0" onClick={() => void gotoTbPage(tbPage - 1)} disabled={loading || tbPage === 0} title="上一页">
+          <Button variant="ghost" size="sm" className="h-5 w-5 px-0" onClick={() => void gotoTbPage(tbPage - 1)} disabled={loading || tbPage === 0} title="上一页">
             <Icon name="chevronLeft-2" className="h-3 w-3"  />
           </Button>
-          <Button variant="ghost" size="sm" className="h-6 w-6 px-0" onClick={() => void gotoTbPage(tbPage + 1)} disabled={loading || !hasMore} title="下一页">
+          <Button variant="ghost" size="sm" className="h-5 w-5 px-0" onClick={() => void gotoTbPage(tbPage + 1)} disabled={loading || !hasMore} title="下一页">
             <Icon name="chevronLeft-3" className="h-3 w-3"  />
           </Button>
         </div>
@@ -1827,7 +1885,7 @@ export function TableTab({ connId, db, pgDb, table, objectKind }: { connId: stri
               setLimit(lim);
               void reload(lim);
             }}
-            className="h-5 rounded border border-border bg-background px-1 text-[11px] text-foreground outline-none"
+            className="h-5 rounded border border-border bg-background px-1 font-mono text-2xs tabular-nums text-foreground outline-none focus:border-primary"
             title="结果行数上限（修改后立即重新查询）"
           >
             {LIMITS.map((l) => (
@@ -1848,7 +1906,7 @@ export function TableTab({ connId, db, pgDb, table, objectKind }: { connId: stri
                   type="button"
                   onClick={() => void loadMore()}
                   disabled={loadingMore}
-                  className="ml-1 h-auto rounded border-border bg-background px-1.5 py-0.5 text-[11px] text-primary hover:bg-primary/10"
+                  className="ml-1 h-auto rounded-md border border-primary/30 bg-primary/5 px-1.5 py-0.5 text-2xs font-medium text-primary hover:bg-primary/15"
                   title="点击加载下一页（不依赖滚动自动加载）"
                 >
                   {loadingMore ? '加载中…' : '加载更多'}
@@ -1862,7 +1920,10 @@ export function TableTab({ connId, db, pgDb, table, objectKind }: { connId: stri
               {selected != null && curCol ? (
                 <span className="shrink-0 tabular-nums">行 {viewRows.findIndex((e) => e.ri === selected) + 1}, 列 {colOrder(curCol) + 1}</span>
               ) : (
-                <span className="text-success">双击单元格可直接编辑</span>
+                <span className="flex items-center gap-1 text-success">
+                  <Icon name="edit" className="h-3 w-3" strokeWidth={1.8} />
+                  双击单元格可直接编辑
+                </span>
               )}
               <span className="h-3.5 w-px bg-border" />
               <Button

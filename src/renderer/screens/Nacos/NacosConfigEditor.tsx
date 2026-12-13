@@ -50,7 +50,7 @@ export function NacosConfigEditor({ value, type, dataId, readOnly, onChange, onS
         language={language}
         theme={monacoThemeOf(theme)}
         value={value}
-        loading={<div className="flex h-full items-center justify-center text-[12px] text-muted-foreground">加载编辑器…</div>}
+        loading={<div className="flex h-full items-center justify-center text-xs text-muted-foreground">加载编辑器…</div>}
         onMount={handleMount}
         onChange={(v) => {
           if (!readOnly) onChangeRef.current?.(v ?? '');

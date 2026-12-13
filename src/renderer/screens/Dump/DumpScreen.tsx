@@ -1,8 +1,11 @@
 import { useEffect, useState } from 'react';
+import { Icon } from '@renderer/components/common/icons';
 import { FullScreenHeader } from '@renderer/components/shell/FullScreenHeader';
 import { ConnectionPicker } from '@renderer/components/common/ConnectionPicker';
+import { DbSchemaPicker } from '@renderer/components/common/DbSchemaPicker';
 import { Button } from '@renderer/components/ui/button';
 import { Input } from '@renderer/components/ui/input';
+import { SectionCard } from '@renderer/components/ui/section-card';
 import { api } from '@renderer/api';
 import type { DumpResult } from '@shared/types';
 import { InlineError, Empty } from '@renderer/components/common/States';
@@ -16,6 +19,7 @@ export function DumpScreen({ initialConnectionId }: { initialConnectionId?: stri
   const [dropIfExists, setDropIfExists] = useState(true);
   const [includeViews, setIncludeViews] = useState(true);
   const [batchSize, setBatchSize] = useState('1000');
+  const [maxRows, setMaxRows] = useState('50000');
   const [tables, setTables] = useState<string[]>([]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [result, setResult] = useState<DumpResult | null>(null);
@@ -38,7 +42,7 @@ export function DumpScreen({ initialConnectionId }: { initialConnectionId?: stri
       const r = await api.dumpDatabase({
         connId, db: db || undefined, schema: schema || undefined,
         tables: selected.size ? [...selected] : undefined,
-        include, dropIfExists, includeViews, batchSize: Number(batchSize) || 1000,
+        include, dropIfExists, includeViews, batchSize: Number(batchSize) || 1000, maxRowsPerTable: Number(maxRows) || 0,
       });
       setResult(r);
       setMsg(`已生成 ${r.tables} 张表 / ${r.rows.toLocaleString()} 行`);
@@ -73,44 +77,42 @@ export function DumpScreen({ initialConnectionId }: { initialConnectionId?: stri
 
       <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 overflow-auto p-3 xl:grid-cols-[minmax(280px,320px)_1fr] xl:overflow-hidden">
         <div className="flex flex-col gap-3 xl:min-h-0 xl:overflow-auto">
-          <div className="rounded-lg border border-border bg-card p-3">
-            <h3 className="mb-2 text-[13px] font-semibold">转储配置</h3>
+          <SectionCard title="转储配置">
             <div className="flex flex-col gap-2">
-              <label className="flex items-center gap-2"><span className="w-12 shrink-0 text-[11px] text-muted-foreground">连接</span><ConnectionPicker kind={['mysql', 'postgres', 'oracle']} value={connId} onChange={setConnId} placeholder="选择连接…" /></label>
-              <label className="flex items-center gap-2"><span className="w-12 shrink-0 text-[11px] text-muted-foreground">库</span><Input value={db} onChange={(e) => setDb(e.target.value)} placeholder="留空=默认库" className="h-8 flex-1 text-[12px]" /></label>
-              <label className="flex items-center gap-2"><span className="w-12 shrink-0 text-[11px] text-muted-foreground">Schema</span><Input value={schema} onChange={(e) => setSchema(e.target.value)} placeholder="public" className="h-8 flex-1 text-[12px]" /></label>
+              <label className="flex items-center gap-2"><span className="w-12 shrink-0 text-2xs text-muted-foreground">连接</span><ConnectionPicker kind={['mysql', 'postgres', 'oracle']} value={connId} onChange={setConnId} placeholder="选择连接…" /></label>
+              <label className="flex items-center gap-2"><span className="w-12 shrink-0 text-2xs text-muted-foreground">库</span><DbSchemaPicker connId={connId} db={db} schema={schema} onDbChange={setDb} onSchemaChange={setSchema} compact /></label>
               <label className="flex items-center gap-2">
-                <span className="w-12 shrink-0 text-[11px] text-muted-foreground">内容</span>
-                <select value={include} onChange={(e) => setInclude(e.target.value as typeof include)} className="h-8 flex-1 rounded border border-border bg-background px-2 text-[12px]">
+                <span className="w-12 shrink-0 text-2xs text-muted-foreground">内容</span>
+                <select value={include} onChange={(e) => setInclude(e.target.value as typeof include)} className="h-8 flex-1 rounded border border-border bg-background px-2 text-xs">
                   <option value="both">结构 + 数据</option>
                   <option value="schema">仅结构</option>
                   <option value="data">仅数据</option>
                 </select>
               </label>
-              <label className="flex items-center gap-2"><span className="w-12 shrink-0 text-[11px] text-muted-foreground">批次</span><Input value={batchSize} onChange={(e) => setBatchSize(e.target.value)} placeholder="1000" className="h-8 flex-1 text-[12px]" /></label>
-              <label className="flex items-center gap-2 text-[11px]"><input type="checkbox" checked={dropIfExists} onChange={(e) => setDropIfExists(e.target.checked)} className="accent-primary" />DROP TABLE IF EXISTS</label>
-              <label className="flex items-center gap-2 text-[11px]"><input type="checkbox" checked={includeViews} onChange={(e) => setIncludeViews(e.target.checked)} className="accent-primary" />包含视图定义</label>
+              <label className="flex items-center gap-2"><span className="w-12 shrink-0 text-2xs text-muted-foreground">批次</span><Input value={batchSize} onChange={(e) => setBatchSize(e.target.value)} placeholder="1000" className="h-8 flex-1 text-xs" /></label>
+              <label className="flex items-center gap-2"><span className="w-12 shrink-0 text-2xs text-muted-foreground">单表上限</span><Input value={maxRows} onChange={(e) => setMaxRows(e.target.value)} placeholder="50000，0=不限" className="h-8 flex-1 text-xs" /></label>
+              <label className="flex items-center gap-2 text-2xs"><input type="checkbox" checked={dropIfExists} onChange={(e) => setDropIfExists(e.target.checked)} className="accent-primary" />DROP TABLE IF EXISTS</label>
+              <label className="flex items-center gap-2 text-2xs"><input type="checkbox" checked={includeViews} onChange={(e) => setIncludeViews(e.target.checked)} className="accent-primary" />包含视图定义</label>
             </div>
-          </div>
+          </SectionCard>
 
-          <div className="rounded-lg border border-border bg-card p-3">
-            <div className="mb-2 flex items-center justify-between">
-              <h3 className="text-[13px] font-semibold">选择表（留空=全部）</h3>
-              <Button variant="link" size="sm" className="h-auto p-0 text-[11px]" onClick={() => setSelected(selected.size === tables.length ? new Set() : new Set(tables))}>{selected.size === tables.length ? '取消全选' : '全选'}</Button>
-            </div>
+          <SectionCard
+            title="选择表（留空=全部）"
+            actions={<Button variant="link" size="sm" className="h-auto p-0 text-2xs" onClick={() => setSelected(selected.size === tables.length ? new Set() : new Set(tables))}>{selected.size === tables.length ? '取消全选' : '全选'}</Button>}
+          >
             <div className="max-h-40 overflow-auto">
-              {tables.length === 0 ? <div className="text-[11px] text-muted-foreground">选择连接后加载表清单</div> : tables.map((t) => (
-                <label key={t} className="flex items-center gap-2 py-0.5 text-[11px] hover:text-foreground">
+              {tables.length === 0 ? <div className="text-2xs text-muted-foreground">选择连接后加载表清单</div> : tables.map((t) => (
+                <label key={t} className="flex items-center gap-2 py-0.5 text-2xs hover:text-foreground">
                   <input type="checkbox" checked={selected.has(t)} onChange={() => toggle(t)} className="accent-primary" />{t}
                 </label>
               ))}
             </div>
-          </div>
+          </SectionCard>
 
           {error && <InlineError text={error} tone="prod" />}
-          {msg && <div className="text-[12px] text-success">{msg}</div>}
-          <Button onClick={() => void run()} disabled={running || !connId} className="h-9 w-full text-[12px]">{running ? '生成中…' : '生成转储 SQL'}</Button>
-          {result && <Button variant="outline" onClick={() => void download()} className="h-9 w-full text-[12px]">下载为 .sql 文件</Button>}
+          {msg && <div className="text-xs text-success">{msg}</div>}
+          <Button onClick={() => void run()} disabled={running || !connId} className="h-9 w-full text-xs">{running ? '生成中…' : '生成转储 SQL'}</Button>
+          {result && <Button variant="outline" onClick={() => void download()} className="h-9 w-full text-xs">下载为 .sql 文件</Button>}
         </div>
 
         <div className="flex min-h-0 flex-col gap-2 overflow-hidden">
@@ -119,15 +121,15 @@ export function DumpScreen({ initialConnectionId }: { initialConnectionId?: stri
           ) : (
             <>
               {result.warnings.length > 0 && (
-                <div className="shrink-0 rounded-md border border-warning/40 bg-warning/10 p-2 text-[11px] text-warning">
-                  {result.warnings.slice(0, 5).map((w, i) => <div key={i}>⚠ {w}</div>)}
+                <div className="shrink-0 rounded-md border border-warning/40 bg-warning/10 p-2 text-2xs text-warning">
+                  {result.warnings.slice(0, 5).map((w, i) => <div key={i} className="flex items-start gap-1.5"><Icon name="warning" className="mt-0.5 h-3 w-3 shrink-0" />{w}</div>)}
                 </div>
               )}
               <div className="min-h-0 flex-1 overflow-auto rounded-lg border border-border bg-muted/20">
-                <pre className="whitespace-pre-wrap break-all p-3 font-mono text-[11px] leading-5">{result.sql}</pre>
+                <pre className="whitespace-pre-wrap break-all p-3 font-mono text-2xs leading-5">{result.sql}</pre>
               </div>
-              <div className="shrink-0 text-[11px] text-muted-foreground">
-                {result.sql.length.toLocaleString()} 字符 · {result.tables} 张表 · {result.rows.toLocaleString()} 行 · 单表超 5 万行会截断
+              <div className="shrink-0 text-2xs text-muted-foreground">
+                {result.sql.length.toLocaleString()} 字符 · {result.tables} 张表 · {result.rows.toLocaleString()} 行 · 单表上限可配
               </div>
             </>
           )}

@@ -3,12 +3,14 @@ import { Icon } from '@renderer/components/common/icons';
 import { ContextMenu, type MenuItem } from '@renderer/components/common/ContextMenu';
 import { api } from '@renderer/api';
 import { Button } from '@renderer/components/ui/button';
+import { Badge } from '@renderer/components/ui/badge';
 import { Table, TableBody, TableHead, TableHeader, TableRow, TableCell } from '@renderer/components/ui/table';
 import { cn } from '@renderer/utils/cn';
 import { useAppStore } from '@renderer/store/appStore';
 import { useConnections } from '@renderer/store/connectionStore';
 import { ErrorBox } from '@renderer/components/common/States';
 import { CreateTableDialog } from '@renderer/components/common/CreateTableDialog';
+import { ViewBuilderDialog } from './ViewBuilderDialog';
 import { GenerateSqlDialog } from './GenerateSqlDialog';
 import { errMsg } from '@renderer/utils/errMsg';
 import { useTabVisible } from '@renderer/utils/useTabVisible';
@@ -175,6 +177,8 @@ export function ObjListTab({ tab }: { tab: Extract<DbTab, { type: 'objlist' }> }
   /** 新建/编辑表弹窗（本地渲染，创建成功后刷新清单） */
   const [createOpen, setCreateOpen] = useState(false);
   const [editName, setEditName] = useState<string | undefined>(undefined);
+  /** 视图/物化视图可视化配置向导 */
+  const [viewBuilderOpen, setViewBuilderOpen] = useState(false);
   /** 行内重命名：正在改名的对象名 + 输入框当前值 */
   const [renaming, setRenaming] = useState<string | null>(null);
   const [renameVal, setRenameVal] = useState('');
@@ -267,6 +271,29 @@ export function ObjListTab({ tab }: { tab: Extract<DbTab, { type: 'objlist' }> }
       objectKind: tab.kind,
     });
 
+  /**
+   * 「新建」统一入口：表走字段定义弹窗；视图/物化视图走可视化配置向导
+   * （视图本质是 SELECT 定义，没有列字段结构，不能用建表弹窗）。
+   */
+  const createNew = () => {
+    if (tab.kind === 'table') {
+      setEditName(undefined);
+      setCreateOpen(true);
+    } else {
+      setViewBuilderOpen(true);
+    }
+  };
+
+  /** 编辑结构：表用字段弹窗；视图/物化视图打开对象标签页（SQL 预览子页可直接改 CREATE VIEW 定义并保存） */
+  const editStructure = (name: string) => {
+    if (tab.kind === 'table') {
+      setEditName(name);
+      setCreateOpen(true);
+    } else {
+      openTable(name);
+    }
+  };
+
   /** 开始行内重命名 */
   const startRename = (name: string) => {
     setRenameVal(name);
@@ -295,7 +322,7 @@ export function ObjListTab({ tab }: { tab: Extract<DbTab, { type: 'objlist' }> }
       items.push(
         { label: '打开表数据', onClick: () => openTable(item.name) },
         { separator: true, label: '' },
-        { label: '编辑结构…', onClick: () => { setEditName(item.name); setCreateOpen(true); } },
+        { label: tab.kind === 'table' ? '编辑结构…' : '编辑定义…', onClick: () => editStructure(item.name) },
         { label: '生成脚本…', onClick: () => setGenSqlFor(item.name) },
         {
           label: `修改${kindLabel}注释…`,
@@ -318,7 +345,7 @@ export function ObjListTab({ tab }: { tab: Extract<DbTab, { type: 'objlist' }> }
         },
         { label: '重命名', onClick: () => startRename(item.name) },
         { separator: true, label: '' },
-        { label: '新建表…', onClick: () => { setEditName(undefined); setCreateOpen(true); } },
+        { label: `新建${kindLabel}…`, onClick: createNew },
         { label: '刷新', onClick: () => void load() },
         { separator: true, label: '' },
         // 清空表仅对物理表有效（视图/物化视图无 TRUNCATE 语义）
@@ -360,7 +387,7 @@ export function ObjListTab({ tab }: { tab: Extract<DbTab, { type: 'objlist' }> }
       );
     } else {
       items.push(
-        { label: '新建表…', onClick: () => { setEditName(undefined); setCreateOpen(true); } },
+        { label: `新建${kindLabel}…`, onClick: createNew },
         { label: '刷新', onClick: () => void load() },
       );
     }
@@ -425,6 +452,8 @@ export function ObjListTab({ tab }: { tab: Extract<DbTab, { type: 'objlist' }> }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
+    // isHidden 通过 ref 读取最新值，无需进依赖数组；onKey 内已按可见性短路
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const k = kw.trim().toLowerCase();
@@ -512,6 +541,41 @@ export function ObjListTab({ tab }: { tab: Extract<DbTab, { type: 'objlist' }> }
 
   /** 单元格基础样式：36px 行高 + 行间细横线；不再画列间竖线（保持朴素、无实色分割） */
   const cell = 'h-9 border-b border-border/60 py-0';
+  /** 概览统计（一次性归约）：对象数 / 带注释数 / 总行数 / 总占用，供概览条与状态栏复用 */
+  const stats = (items ?? []).reduce(
+    (acc, it) => {
+      acc.withComment += it.comment ? 1 : 0;
+      acc.rows += it.rows ?? 0;
+      acc.size += it.sizeBytes ?? 0;
+      return acc;
+    },
+    { withComment: 0, rows: 0, size: 0 },
+  );
+  const rowsEstimated = items?.some((x) => x.rowsEstimated);
+  /** 行数微条的相对基准：取当前列表最大行数，把体量差异直观呈现 */
+  const maxRows = Math.max(1, ...(items ?? []).map((it) => it.rows ?? 0));
+  /** 概览卡配色：图标块渐变 + 数字色，全部用静态类名（保证 Tailwind 正确收集） */
+  const statTone = {
+    blue: { box: 'bg-gradient-to-br from-blue-500 to-blue-600', num: 'text-blue-600 dark:text-blue-400' },
+    cyan: { box: 'bg-gradient-to-br from-cyan-500 to-teal-600', num: 'text-cyan-600 dark:text-cyan-400' },
+    violet: { box: 'bg-gradient-to-br from-violet-500 to-purple-600', num: 'text-violet-600 dark:text-violet-400' },
+    green: { box: 'bg-gradient-to-br from-emerald-500 to-green-600', num: 'text-emerald-600 dark:text-emerald-400' },
+  } as const;
+  /** 概览卡：渐变图标块 + 大数字 + 标签，四色区分指标 */
+  const statCard = (icon: string, num: string, label: string, tone: keyof typeof statTone) => {
+    const t = statTone[tone];
+    return (
+      <div className="flex min-w-0 items-center gap-2.5 rounded-md border border-border/70 bg-card px-2.5 py-1.5 shadow-sm">
+        <span className={cn('flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-white shadow-sm', t.box)}>
+          <Icon name={icon} className="h-4 w-4" strokeWidth={2} />
+        </span>
+        <span className="min-w-0">
+          <span className={cn('block truncate font-mono text-[length:calc(var(--pref-fs)*1.08)] font-bold leading-tight tabular-nums', t.num)}>{num}</span>
+          <span className="block truncate text-[length:calc(var(--pref-fs)*0.78)] text-muted-foreground">{label}</span>
+        </span>
+      </div>
+    );
+  };
 
   return (
     <div
@@ -519,20 +583,27 @@ export function ObjListTab({ tab }: { tab: Extract<DbTab, { type: 'objlist' }> }
       className="flex min-h-0 flex-1 flex-col overflow-hidden p-2.5"
       onContextMenu={(e) => { e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY }); }}
     >
-      {/* 统一面板卡：页头 + 表格 + 状态栏（参考设计：单卡片三段式，无外挂卡片） */}
-      <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-md border border-border bg-card">
-        {/* ① 页头：32px 图标片 + 标题/元信息 + 搜索 + 操作 */}
+      {/* 统一面板卡：页头 + 概览条 + 表格 + 状态栏（单卡片四段式，无外挂卡片） */}
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-card shadow-sm">
+        {/* ① 页头：主色图标片 + 标题徽章 + 搜索 + 操作分组 */}
         <div className="flex h-14 shrink-0 items-center gap-3 border-b border-border px-4">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-border bg-muted text-muted-foreground">
-            <Icon name={kindIcon} className="h-[18px] w-[18px]" strokeWidth={1.9} />
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-gradient-to-br from-primary to-primary/70 text-primary-foreground shadow-sm ring-1 ring-inset ring-primary/20">
+            <Icon name={kindIcon} className="h-[18px] w-[18px]" strokeWidth={2} />
           </div>
-          <div className="min-w-0 flex-1">
-            <div className="truncate text-[length:calc(var(--pref-fs)*0.875)] font-semibold leading-tight text-foreground">{kindLabel}清单</div>
-            <div className="truncate font-mono text-[length:calc(var(--pref-fs)*0.75)] text-muted-foreground">
-              {dialectLabel} · {tab.schema} · {items ? `${items.length} 个${kindLabel}` : '加载中…'}
-            </div>
+          <div className="flex min-w-0 shrink-0 items-center gap-2">
+            <span className="truncate text-[length:calc(var(--pref-fs)*1.02)] font-semibold leading-tight text-foreground">{kindLabel}清单</span>
+            <Badge variant="secondary" className="h-[19px] rounded px-1.5 font-mono text-[length:calc(var(--pref-fs)*0.82)] font-medium tabular-nums text-muted-foreground">
+              {items ? items.length : '—'}
+            </Badge>
           </div>
-          <div className="relative flex h-[30px] w-60 shrink-0 items-center">
+          {/* 连接元信息：方言 / 模式，用细分隔的等宽小字，避免与标题抢层级 */}
+          <div className="hidden min-w-0 shrink items-center gap-1.5 truncate font-mono text-[length:calc(var(--pref-fs)*0.88)] text-muted-foreground lg:flex">
+            <span className="rounded border border-border bg-muted/60 px-1.5 py-px">{dialectLabel}</span>
+            <Icon name="chevronRight" className="h-3 w-3 shrink-0 text-muted-foreground/50" />
+            <span className="truncate">{tab.schema}</span>
+          </div>
+          <div className="min-w-0 flex-1" />
+          <div className="relative flex h-[30px] w-64 shrink-0 items-center">
             <Icon name="search" className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-muted-foreground" />
             <input
               ref={searchRef}
@@ -540,7 +611,7 @@ export function ObjListTab({ tab }: { tab: Extract<DbTab, { type: 'objlist' }> }
               onChange={(e) => setKw(e.target.value)}
               placeholder={`筛选${kindLabel}名 / 注释（Ctrl+F）`}
               spellCheck={false}
-              className="h-full w-full rounded-md border border-input bg-background pl-8 pr-3 text-[length:calc(var(--pref-fs)*0.786)] text-foreground shadow-sm outline-none transition-colors placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
+              className="h-full w-full rounded-md border border-input bg-background pl-8 pr-8 text-[length:calc(var(--pref-fs)*0.9)] text-foreground shadow-sm outline-none transition-all placeholder:text-muted-foreground focus:border-primary/50 focus:ring-2 focus:ring-primary/15"
             />
             {kw && (
               <button onClick={() => setKw('')} className="absolute right-2 text-muted-foreground transition-colors hover:text-foreground" title="清空搜索">
@@ -548,29 +619,38 @@ export function ObjListTab({ tab }: { tab: Extract<DbTab, { type: 'objlist' }> }
               </button>
             )}
           </div>
-          {checked.size > 0 && (
-            <Button
-              variant="outline"
-              size="sm"
-              className="h-[30px] shrink-0 border-destructive/50 text-destructive hover:bg-destructive/10"
-              title={`删除选中的 ${checked.size} 个${kindLabel}`}
-              onClick={() => void batchDelete()}
-            >
-              <Icon name="trash" className="h-3.5 w-3.5" />
-              删除
+          <div className="flex shrink-0 items-center gap-2">
+            {checked.size > 0 && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-[30px] border-destructive/50 text-destructive hover:bg-destructive/10"
+                title={`删除选中的 ${checked.size} 个${kindLabel}`}
+                onClick={() => void batchDelete()}
+              >
+                <Icon name="trash" className="h-3.5 w-3.5" />
+                删除
+              </Button>
+            )}
+            <Button variant="ghost" size="icon" className="h-[30px] w-[30px]" onClick={() => void load()} disabled={loading} title="重新读取对象列表">
+              <Icon name="refresh-4" className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} strokeWidth={1.8} />
             </Button>
-          )}
-          <Button variant="outline" size="sm" className="h-[30px] shrink-0" onClick={() => void load()} disabled={loading} title="重新读取对象列表">
-            <Icon name="refresh-4" className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} strokeWidth={1.8} />
-            刷新
-          </Button>
-          <Button size="sm" className="h-[30px] shrink-0" onClick={() => { setEditName(undefined); setCreateOpen(true); }}>
-            <Icon name="plus-2" className="h-3.5 w-3.5" strokeWidth={2.5} />
-            新建{tab.kind === 'table' ? '表' : kindLabel}
-          </Button>
+            <Button size="sm" className="h-[30px]" onClick={createNew}>
+              <Icon name="plus-2" className="h-3.5 w-3.5" strokeWidth={2.5} />
+              新建{tab.kind === 'table' ? '表' : kindLabel}
+            </Button>
+          </div>
         </div>
 
-        {/* ② 表格：固定列宽 + 紧凑行高。
+        {/* ② 概览卡：四色渐变统计卡，关键指标一眼可见（响应式：宽屏 4 列 / 窄屏 2 列） */}
+        <div className="grid shrink-0 grid-cols-2 gap-2 border-b border-border bg-muted/30 px-3 py-2 sm:grid-cols-4">
+          {statCard(kindIcon, String(items?.length ?? 0), `个${kindLabel}`, 'blue')}
+          {hasStorage(tab.kind) && statCard('table', `${rowsEstimated ? '≈' : ''}${fmtNum(stats.rows)}`, '总行数', 'cyan')}
+          {hasStorage(tab.kind) && statCard('database', fmtBytes(stats.size), '占用空间', 'violet')}
+          {statCard('checkCircle', String(stats.withComment), '有注释', 'green')}
+        </div>
+
+        {/* ③ 表格：固定列宽 + 紧凑行高。
             注意：shadcn <Table> 自带一层 div.relative.w-full.overflow-auto，sticky 表头
             以它为定位基准 —— 外层这里绝不能再套 overflow-auto（双层滚动容器会让表头跟滚），
             用单行 grid 把高度约束传下去，让 Table 自带容器成为唯一滚动层。 */}
@@ -578,10 +658,10 @@ export function ObjListTab({ tab }: { tab: Extract<DbTab, { type: 'objlist' }> }
           {error ? (
             <ErrorBox message={error} onRetry={() => void load()} />
           ) : (
-            <Table className="table-fixed text-[length:calc(var(--pref-fs)*0.786)]">
+            <Table className="table-fixed text-[length:calc(var(--pref-fs)*0.9)]">
               <TableHeader className="sticky top-0 z-10">
-                <TableRow className="bg-muted text-[length:calc(var(--pref-fs)*0.75)] font-semibold text-muted-foreground hover:bg-muted">
-                  <TableHead className={cn(cell, 'w-10 bg-muted p-0 text-center')}>
+                <TableRow className="bg-muted/80 text-[length:calc(var(--pref-fs)*0.9)] font-semibold text-muted-foreground hover:bg-muted/80">
+                  <TableHead className={cn(cell, 'h-[34px] w-10 bg-muted/80 p-0 text-center')}>
                     <input
                       type="checkbox"
                       checked={allChecked}
@@ -613,7 +693,10 @@ export function ObjListTab({ tab }: { tab: Extract<DbTab, { type: 'objlist' }> }
                     <TableRow
                       key={it.name}
                       data-state={on ? 'selected' : undefined}
-                      className={cn('cursor-pointer hover:bg-muted', on && 'bg-primary/10 hover:bg-primary/15')}
+                      className={cn(
+                        'group/row relative cursor-pointer hover:bg-primary/[0.045]',
+                        on && 'bg-primary/[0.08] hover:bg-primary/[0.11]',
+                      )}
                       title="单击选中，双击打开表数据"
                       onClick={() => setSelName(it.name)}
                       onDoubleClick={() => openTable(it.name)}
@@ -623,7 +706,15 @@ export function ObjListTab({ tab }: { tab: Extract<DbTab, { type: 'objlist' }> }
                         setMenu({ x: e.clientX, y: e.clientY, item: it });
                       }}
                     >
-                      <TableCell className={cn(cell, 'p-0 text-center')} onClick={(e) => e.stopPropagation()}>
+                      <TableCell className={cn(cell, 'relative p-0 text-center')} onClick={(e) => e.stopPropagation()}>
+                        {/* 选中态左侧 2px 主色竖条：放在 td 内（tr 只接受 td/th，直接挂 tr 会被当成匿名单元格挤偏列） */}
+                        <span
+                          aria-hidden
+                          className={cn(
+                            'pointer-events-none absolute inset-y-0 left-0 w-0.5 bg-primary transition-opacity',
+                            on ? 'opacity-100' : 'opacity-0',
+                          )}
+                        />
                         <input
                           type="checkbox"
                           checked={checked.has(it.name)}
@@ -634,8 +725,13 @@ export function ObjListTab({ tab }: { tab: Extract<DbTab, { type: 'objlist' }> }
                       </TableCell>
                       <TableCell className={cn(cell, 'font-medium text-foreground')}>
                         <span className="flex min-w-0 items-center gap-2">
-                          {/* 按对象类型区分图标（表 / 视图 / 物化视图），纯线性图标无底片无动画 */}
-                          <Icon name={kindIcon} className="h-3.5 w-3.5 shrink-0 text-muted-foreground" strokeWidth={1.9} />
+                          {/* 对象类型图标：浅色圆角底片 + 主色线性图标，选中时加深 */}
+                          <span className={cn(
+                            'flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded transition-colors',
+                            on ? 'bg-primary/15 text-primary' : 'bg-muted text-muted-foreground group-hover/row:bg-primary/10 group-hover/row:text-primary',
+                          )}>
+                            <Icon name={kindIcon} className="h-3.5 w-3.5" strokeWidth={1.9} />
+                          </span>
                           {renaming === it.name ? (
                             /* 行内重命名输入：Enter 提交 / Esc 取消 / 失焦提交；阻断行级双击打开与点击冒泡 */
                             <input
@@ -654,7 +750,7 @@ export function ObjListTab({ tab }: { tab: Extract<DbTab, { type: 'objlist' }> }
                               title="Enter 提交，Esc 取消"
                             />
                           ) : (
-                            <span className="truncate font-mono" title={it.name}>{it.name}</span>
+                            <span className={cn('truncate font-mono', on && 'text-primary')} title={it.name}>{it.name}</span>
                           )}
                         </span>
                       </TableCell>
@@ -667,7 +763,26 @@ export function ObjListTab({ tab }: { tab: Extract<DbTab, { type: 'objlist' }> }
                             className={cn(cell, 'whitespace-nowrap text-right tabular-nums', it.rows != null && !it.rowsEstimated ? 'text-primary' : 'text-muted-foreground')}
                             title={it.rowsEstimated ? '数据库估算值（精确统计超时或未完成），点击「刷新」重试' : '真实行数'}
                           >
-                            {it.rowsEstimated && it.rows != null ? `~${fmtNum(it.rows)}` : fmtNum(it.rows)}
+                            <span className="flex flex-col items-end justify-center gap-0.5">
+                              {/* 数字（上） */}
+                              <span className="leading-none">
+                                {it.rowsEstimated && it.rows != null ? `~${fmtNum(it.rows)}` : fmtNum(it.rows)}
+                              </span>
+                              {/* 行数微条（下）：槽始终占位保证对齐；体量大用暖色渐变突出，0 行为空槽 */}
+                              <span className="block h-1 w-14 overflow-hidden rounded-full bg-muted">
+                                {it.rows != null && it.rows > 0 && (
+                                  <span
+                                    className={cn(
+                                      'block h-full rounded-full',
+                                      (it.rows ?? 0) / maxRows > 0.5
+                                        ? 'bg-gradient-to-r from-amber-400 to-orange-500'
+                                        : 'bg-gradient-to-r from-primary/50 to-primary',
+                                    )}
+                                    style={{ width: `${Math.max(6, Math.round(((it.rows ?? 0) / maxRows) * 100))}%` }}
+                                  />
+                                )}
+                              </span>
+                            </span>
                           </TableCell>
                           <TableCell className={cn(cell, 'whitespace-nowrap text-right tabular-nums text-muted-foreground')}>
                             {fmtBytes(it.sizeBytes)}
@@ -690,8 +805,25 @@ export function ObjListTab({ tab }: { tab: Extract<DbTab, { type: 'objlist' }> }
                 })}
                 {!loading && filtered.length === 0 && (
                   <TableRow className="hover:bg-transparent">
-                    <TableCell colSpan={colCount} className="h-24 text-center text-muted-foreground">
-                      {items && k ? '无匹配对象' : items ? '（空）' : '加载中…'}
+                    <TableCell colSpan={colCount} className="h-56 text-center">
+                      <div className="flex flex-col items-center justify-center gap-3 text-muted-foreground">
+                        <span className="flex h-12 w-12 items-center justify-center rounded-full bg-muted">
+                          <Icon name={k ? 'search' : kindIcon} className="h-6 w-6 text-muted-foreground/60" strokeWidth={1.5} />
+                        </span>
+                        <div className="space-y-1">
+                          <div className="text-[length:calc(var(--pref-fs)*0.98)] font-medium text-foreground/80">
+                            {items && k ? '没有匹配的对象' : items ? `暂无${kindLabel}` : '正在加载…'}
+                          </div>
+                          <div className="text-[length:calc(var(--pref-fs)*0.86)]">
+                            {items && k ? '试试其他关键字，或清空搜索条件' : items ? '点击右上角「新建」创建第一个对象' : ''}
+                          </div>
+                        </div>
+                        {items && k && (
+                          <Button variant="outline" size="sm" className="h-7" onClick={() => setKw('')}>
+                            清空搜索
+                          </Button>
+                        )}
+                      </div>
                     </TableCell>
                   </TableRow>
                 )}
@@ -700,15 +832,15 @@ export function ObjListTab({ tab }: { tab: Extract<DbTab, { type: 'objlist' }> }
           )}
         </div>
 
-        {/* ③ 底部状态栏：汇总统计（左）+ 就绪/筛选/已选（右） */}
-        <div className="flex h-7 shrink-0 items-center justify-between border-t border-border bg-muted px-4 font-mono text-[length:calc(var(--pref-fs)*0.6875)] text-muted-foreground">
+        {/* ④ 底部状态栏：连接定位（左）+ 汇总统计（右），细字低对比 */}
+        <div className="flex h-7 shrink-0 items-center justify-between border-t border-border bg-muted/50 px-4 font-mono text-[length:calc(var(--pref-fs)*0.78)] text-muted-foreground">
           <span className="truncate">
-            {items
-              ? `共 ${items.length} 个${kindLabel}${hasStorage(tab.kind) ? ` · 总行数 ${items.some((x) => x.rowsEstimated) ? '≈' : ''}${fmtNum(items.reduce((s, x) => s + (x.rows ?? 0), 0))} · 占用 ${fmtBytes(items.reduce((s, x) => s + (x.sizeBytes ?? 0), 0))}` : ''}`
-              : ''}
+            {items ? `${dialectLabel} · ${tab.schema} · ${items.length} 个${kindLabel}` : ''}
           </span>
           <span className="shrink-0">
-            {checked.size ? `已选 ${checked.size} 个` : k && items ? `筛选 ${filtered.length} / ${items.length}` : '就绪'}
+            {hasStorage(tab.kind)
+              ? `总行数 ${rowsEstimated ? '≈' : ''}${fmtNum(stats.rows)} · 占用 ${fmtBytes(stats.size)}`
+              : `${items?.length ?? 0} 个对象`}
           </span>
         </div>
       </div>
@@ -725,6 +857,18 @@ export function ObjListTab({ tab }: { tab: Extract<DbTab, { type: 'objlist' }> }
           onCreated={() => { setCreateOpen(false); setEditName(undefined); void load(); }}
         />
       )}
+
+      {/* 视图/物化视图可视化配置向导 */}
+      <ViewBuilderDialog
+        open={viewBuilderOpen}
+        onOpenChange={setViewBuilderOpen}
+        connId={tab.connId}
+        schema={tab.schema}
+        pgDb={tab.pgDb}
+        dialect={connObj?.kind === 'oracle' ? 'oracle' : connObj?.kind === 'mysql' ? 'mysql' : 'postgres'}
+        kind={tab.kind === 'mview' ? 'mview' : 'view'}
+        onCreated={() => void load()}
+      />
 
       {/* 生成脚本：基于列元数据生成 SELECT/INSERT/UPDATE/DELETE/DDL 模板 */}
       <GenerateSqlDialog

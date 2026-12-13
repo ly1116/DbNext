@@ -477,7 +477,7 @@ export function ColumnsView({ meta, loading, ddlMsg, dialect, db, table, onExecD
   if (loading && meta.length === 0)
     return (
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-card shadow-sm">
-        <div className="p-3 text-[length:calc(var(--pref-fs)*0.786)] text-muted-foreground">加载列结构…</div>
+        <div className="p-3 text-[length:calc(var(--pref-fs)*0.9)] text-muted-foreground">加载列结构…</div>
       </div>
     );
 
@@ -486,8 +486,8 @@ export function ColumnsView({ meta, loading, ddlMsg, dialect, db, table, onExecD
       {/* 卡头：bar + 标题 + 列数 pill + 编辑提示 + 新增（追加末行草稿） */}
       <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border px-4">
         <span className="h-3.5 w-[3px] shrink-0 rounded-full bg-primary" />
-        <span className="shrink-0 text-[length:calc(var(--pref-fs)*0.857)] font-semibold text-foreground">结构</span>
-        <span className="shrink-0 rounded-full border border-border/70 bg-muted px-2 text-[length:calc(var(--pref-fs)*0.714)] leading-4 tabular-nums text-muted-foreground">
+        <span className="shrink-0 text-[length:calc(var(--pref-fs)*0.95)] font-semibold text-foreground">结构</span>
+        <span className="shrink-0 rounded-full border border-border/70 bg-muted px-2 text-[length:calc(var(--pref-fs)*0.82)] leading-4 tabular-nums text-muted-foreground">
           {colFilter.trim() ? `${filteredMeta.length}/${meta.length} 列` : `${meta.length} 列`}
         </span>
         {/* 字段筛选：匹配 名称/类型/注释（列多时定位 + 减少渲染行数） */}
@@ -499,7 +499,7 @@ export function ColumnsView({ meta, loading, ddlMsg, dialect, db, table, onExecD
             onKeyDown={(e) => { if (e.key === 'Escape') setColFilter(''); }}
             placeholder="筛选字段"
             spellCheck={false}
-            className="h-6 w-32 rounded border border-border bg-background pl-6 pr-5 text-[length:calc(var(--pref-fs)*0.714)] text-foreground outline-none placeholder:text-muted-foreground focus:border-primary"
+            className="h-6 w-32 rounded border border-border bg-background pl-6 pr-5 text-[length:calc(var(--pref-fs)*0.82)] text-foreground outline-none placeholder:text-muted-foreground focus:border-primary"
             title="按 字段名 / 类型 / 注释 过滤（不区分大小写，Esc 清空）"
           />
           {colFilter && (
@@ -512,8 +512,8 @@ export function ColumnsView({ meta, loading, ddlMsg, dialect, db, table, onExecD
             </button>
           )}
         </div>
-        {ddlMsg && <span className="shrink-0 text-[length:calc(var(--pref-fs)*0.714)] text-muted-foreground">{ddlMsg}</span>}
-        <span className="min-w-0 flex-1 truncate text-[length:calc(var(--pref-fs)*0.714)] text-muted-foreground">双击 字段名/类型/长度/默认值/注释 编辑 · 勾选可为空 · 删除字段 —— 均为预操作，Ctrl+S 确认后才执行</span>
+        {ddlMsg && <span className="shrink-0 text-[length:calc(var(--pref-fs)*0.82)] text-muted-foreground">{ddlMsg}</span>}
+        <span className="min-w-0 flex-1 truncate text-[length:calc(var(--pref-fs)*0.82)] text-muted-foreground">双击 字段名/类型/长度/默认值/注释 编辑 · 勾选可为空 · 删除字段 —— 均为预操作，Ctrl+S 确认后才执行</span>
         {changeCount > 0 && (
           <Button
             size="sm"
@@ -528,7 +528,7 @@ export function ColumnsView({ meta, loading, ddlMsg, dialect, db, table, onExecD
       </div>
       <div className="min-h-0 flex-1 overflow-auto">
         {/* 固定布局 + 百分比列宽用内联 style：复用 dev 服务的 JIT 缓存可能停更，内联保证生效 */}
-        <table className="w-full border-collapse text-[length:calc(var(--pref-fs)*0.786)]" style={{ tableLayout: 'fixed' }}>
+        <table className="w-full border-collapse text-[length:calc(var(--pref-fs)*0.9)]" style={{ tableLayout: 'fixed' }}>
           <colgroup>
             <col style={{ width: '4%' }} />
             <col style={{ width: '7%' }} />
@@ -693,21 +693,21 @@ export function ColumnsView({ meta, loading, ddlMsg, dialect, db, table, onExecD
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onMouseDown={() => !execBusy && setConfirmOpen(false)}>
           <div className="flex max-h-[80vh] w-[640px] flex-col rounded-lg border border-border bg-muted p-4 shadow-xl" onMouseDown={(e) => e.stopPropagation()}>
             <div className="mb-2 flex items-center gap-2">
-              <span className="text-[length:calc(var(--pref-fs)*0.929)] font-semibold text-foreground">本次变更（{changeCount} 项）</span>
-              <span className="text-[length:calc(var(--pref-fs)*0.714)] text-muted-foreground">
+              <span className="text-[length:calc(var(--pref-fs)*1)] font-semibold text-foreground">本次变更（{changeCount} 项）</span>
+              <span className="text-[length:calc(var(--pref-fs)*0.82)] text-muted-foreground">
                 {[
                   Object.keys(alters).length > 0 ? `修改 ${Object.keys(alters).length}` : '',
                   pendings.length > 0 ? `新增 ${pendings.length}` : '',
                   drops.length > 0 ? `删除 ${drops.length}` : '',
                 ].filter(Boolean).join(' · ')}
               </span>
-              <span className="text-[length:calc(var(--pref-fs)*0.714)] text-muted-foreground">确认无误后执行才会变更到数据库</span>
+              <span className="text-[length:calc(var(--pref-fs)*0.82)] text-muted-foreground">确认无误后执行才会变更到数据库</span>
             </div>
-            <pre className="min-h-0 flex-1 overflow-auto rounded border border-border bg-background p-2.5 font-mono text-[12px] leading-relaxed text-foreground" spellCheck={false}>
+            <pre className="min-h-0 flex-1 overflow-auto rounded border border-border bg-background p-2.5 font-mono text-xs leading-relaxed text-foreground" spellCheck={false}>
               {confirmSqls.join(';\n') + ';'}
             </pre>
-            {copied && <div className="mt-1.5 text-[length:calc(var(--pref-fs)*0.714)] text-success">SQL 已复制到剪贴板</div>}
-            {execErr && <div className="mt-1.5 text-[length:calc(var(--pref-fs)*0.714)] text-destructive" title={execErr}>执行失败：{execErr}</div>}
+            {copied && <div className="mt-1.5 text-[length:calc(var(--pref-fs)*0.82)] text-success">SQL 已复制到剪贴板</div>}
+            {execErr && <div className="mt-1.5 text-[length:calc(var(--pref-fs)*0.82)] text-destructive" title={execErr}>执行失败：{execErr}</div>}
             <div className="mt-3 flex justify-end gap-2">
               <Button
                 variant="outline" size="sm" className="h-7"
@@ -765,7 +765,7 @@ export function OptionMenu({ rect, options, onPick, onClose, emptyLabel }: {
   }, [onClose]);
   return createPortal(
     <div
-      className="fixed z-[60] max-h-64 min-w-[160px] overflow-auto rounded-md border border-border bg-muted py-1 font-mono text-[13px] text-foreground shadow-lg"
+      className="fixed z-[60] max-h-64 min-w-[160px] overflow-auto rounded-md border border-border bg-muted py-1 font-mono text-md text-foreground shadow-lg"
       style={{ left: rect.left, top: rect.top, width: rect.width }}
       onMouseDown={(e) => e.stopPropagation()}
     >

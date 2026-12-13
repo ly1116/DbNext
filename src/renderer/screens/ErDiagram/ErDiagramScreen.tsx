@@ -57,6 +57,7 @@ export function ErDiagramScreen({ initialConnectionId }: { initialConnectionId?:
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState('');
+  const [maxTables, setMaxTables] = useState('60');
   const [scale, setScale] = useState(1);
   const [selected, setSelected] = useState<string | null>(null);
   const dragRef = useRef<{ name: string; startX: number; startY: number; ox: number; oy: number } | null>(null);
@@ -68,7 +69,8 @@ export function ErDiagramScreen({ initialConnectionId }: { initialConnectionId?:
     setNodes([]);
     try {
       const tables = await api.listObjects(connId, 'table', schema || 'public', db || undefined);
-      const limited = tables.slice(0, 60);
+      const limit = Math.max(1, Number(maxTables) || 60);
+      const limited = tables.slice(0, limit);
       const built = await Promise.all(limited.map(async (name) => {
         const [cols, fks] = await Promise.all([
           api.listColumns(connId, schema || 'public', name, db || undefined).catch(() => [] as DbColumn[]),
@@ -166,11 +168,11 @@ export function ErDiagramScreen({ initialConnectionId }: { initialConnectionId?:
         actions={
           <div className="flex items-center gap-2">
             <ConnectionPicker kind={['mysql', 'postgres', 'oracle']} value={connId} onChange={setConnId} placeholder="选择连接…" />
-            <select value={db} onChange={(e) => setDb(e.target.value)} className="h-8 max-w-[140px] rounded-md border border-border bg-background px-2 text-[12px]" title="选择数据库">
+            <select value={db} onChange={(e) => setDb(e.target.value)} className="h-8 max-w-[140px] rounded-md border border-border bg-background px-2 text-xs" title="选择数据库">
               <option value="">库（默认）</option>
               {dbs.map((d) => <option key={d} value={d}>{d}</option>)}
             </select>
-            <select value={schema} onChange={(e) => setSchema(e.target.value)} className="h-8 max-w-[140px] rounded-md border border-border bg-background px-2 text-[12px]" title="选择 Schema">
+            <select value={schema} onChange={(e) => setSchema(e.target.value)} className="h-8 max-w-[140px] rounded-md border border-border bg-background px-2 text-xs" title="选择 Schema">
               {(schemas.length ? schemas : [schema || 'public']).map((s) => <option key={s} value={s}>{s}</option>)}
             </select>
             <Button size="sm" className="h-8" onClick={() => void load()} disabled={!connId || loading}>{loading ? '加载中' : '加载'}</Button>
@@ -179,14 +181,16 @@ export function ErDiagramScreen({ initialConnectionId }: { initialConnectionId?:
       />
 
       <div className="flex shrink-0 items-center gap-2 border-b border-border px-3 py-2">
-        <Input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="筛选表名…" className="h-8 w-48 text-[12px]" />
-        <span className="text-[11px] text-muted-foreground">缩放 {Math.round(scale * 100)}%</span>
+        <Input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="筛选表名…" className="h-8 w-48 text-xs" />
+        <span className="text-2xs text-muted-foreground">最多表数</span>
+        <Input value={maxTables} onChange={(e) => setMaxTables(e.target.value)} className="h-8 w-16 text-xs" title="加载的表数量上限，改后点「加载」生效" />
+        <span className="text-2xs text-muted-foreground">缩放 {Math.round(scale * 100)}%</span>
         <Button variant="outline" size="sm" className="h-7 w-7 p-0" onClick={() => setScale((s) => Math.max(0.4, s - 0.15))} title="缩小">−</Button>
         <Button variant="outline" size="sm" className="h-7 w-7 p-0" onClick={() => setScale((s) => Math.min(2, s + 0.15))} title="放大">＋</Button>
         <Button variant="outline" size="sm" className="h-7" onClick={() => setScale(1)}>重置缩放</Button>
         <Button variant="outline" size="sm" className="h-7" onClick={() => setNodes((prev) => layout(prev.map(({ name, columns, fks }) => ({ name, columns, fks }))))} title="按实际高度重新排列，消除拖拽后的错位">自动布局</Button>
-        {selected && <Button variant="link" size="sm" className="h-auto p-0 text-[12px]" onClick={() => setSelected(null)}>取消选中 {selected}</Button>}
-        {nodes.length > 0 && edges.length === 0 && <span className="ml-auto text-[11px] text-muted-foreground">该库无外键约束，仅展示表结构</span>}
+        {selected && <Button variant="link" size="sm" className="h-auto p-0 text-xs" onClick={() => setSelected(null)}>取消选中 {selected}</Button>}
+        {nodes.length > 0 && edges.length === 0 && <span className="ml-auto text-2xs text-muted-foreground">该库无外键约束，仅展示表结构</span>}
       </div>
 
       {error ? (

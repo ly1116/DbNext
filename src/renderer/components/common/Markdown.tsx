@@ -8,7 +8,7 @@ import remarkGfm from 'remark-gfm';
  */
 export const Markdown = memo(function Markdown({ text }: { text: string }) {
   return (
-    <div className="md-body break-words text-[length:calc(var(--pref-fs)*0.786)] leading-relaxed text-foreground">
+    <div className="md-body break-words text-[length:calc(var(--pref-fs)*0.9)] leading-relaxed text-foreground">
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         components={{
@@ -58,10 +58,10 @@ export const Markdown = memo(function Markdown({ text }: { text: string }) {
             return <h1 className="mb-2 mt-3 text-base font-semibold">{children}</h1>;
           },
           h2({ children }) {
-            return <h2 className="mb-1.5 mt-3 text-[15px] font-semibold">{children}</h2>;
+            return <h2 className="mb-1.5 mt-3 text-sm font-semibold">{children}</h2>;
           },
           h3({ children }) {
-            return <h3 className="mb-1.5 mt-2 text-[length:calc(var(--pref-fs)*0.93)] font-semibold">{children}</h3>;
+            return <h3 className="mb-1.5 mt-2 text-[length:calc(var(--pref-fs)*1)] font-semibold">{children}</h3>;
           },
           p({ children }) {
             return <p className="my-1.5">{children}</p>;

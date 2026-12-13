@@ -135,12 +135,12 @@ export function AiSidebar({ width = 320 }: { width?: number }) {
           <SparkIcon />
         </div>
         <span className="shrink-0 whitespace-nowrap text-sm font-semibold text-foreground">AI 助手</span>
-        <span className="shrink-0 whitespace-nowrap rounded bg-secondary px-1.5 py-0.5 text-[10px] leading-4 text-muted-foreground">流式</span>
+        <span className="shrink-0 whitespace-nowrap rounded bg-secondary px-1.5 py-0.5 text-2xs leading-4 text-muted-foreground">流式</span>
         <div className="min-w-0 flex-1" />
         {messages.length > 0 && !streaming && (
           <button
             onClick={clear}
-            className="flex h-6 shrink-0 items-center gap-1 rounded px-1.5 text-[10px] text-muted-foreground hover:bg-secondary hover:text-foreground"
+            className="flex h-6 shrink-0 items-center gap-1 rounded px-1.5 text-2xs text-muted-foreground hover:bg-secondary hover:text-foreground"
             title="清空对话"
           >
             <Icon name="trash" className="h-3 w-3" strokeWidth={1.8} />
@@ -149,7 +149,7 @@ export function AiSidebar({ width = 320 }: { width?: number }) {
         )}
         <button
           onClick={() => useAppStore.getState().openOverlay({ kind: 'aitask' })}
-          className="shrink-0 rounded border border-border px-1.5 py-0.5 text-[10px] text-muted-foreground hover:bg-secondary hover:text-foreground"
+          className="shrink-0 rounded border border-border px-1.5 py-0.5 text-2xs text-muted-foreground hover:bg-secondary hover:text-foreground"
           title="打开 AI 深度任务（审查 / 生成 / 优化）"
         >
           <span className="whitespace-nowrap">深度任务</span>
@@ -166,11 +166,11 @@ export function AiSidebar({ width = 320 }: { width?: number }) {
 
       {/* 上下文：卡片化，状态点 + 名称 + 主机/用户 + 能力徽标 */}
       <div className="shrink-0 border-b border-border bg-muted/50 px-3 py-2">
-        <div className="mb-1 flex items-center gap-1 text-[10px] text-muted-foreground">
+        <div className="mb-1 flex items-center gap-1 text-2xs text-muted-foreground">
           <Icon name="database" className="h-3 w-3" strokeWidth={1.8} />
           <span>上下文</span>
           {(isSshConn || dbReady) && (
-            <span className="ml-auto rounded bg-success/15 px-1.5 py-0.5 text-[9px] font-medium text-success">
+            <span className="ml-auto rounded bg-success/15 px-1.5 py-0.5 text-2xs font-medium text-success">
               {isDbConn ? '可查询数据' : '可操作主机'}
             </span>
           )}
@@ -182,8 +182,8 @@ export function AiSidebar({ width = 320 }: { width?: number }) {
               title={conn.status}
             />
             <div className="min-w-0 flex-1">
-              <div className="truncate text-[11px] font-medium text-foreground">{conn.name}</div>
-              <div className="truncate text-[10px] text-muted-foreground">
+              <div className="truncate text-2xs font-medium text-foreground">{conn.name}</div>
+              <div className="truncate text-2xs text-muted-foreground">
                 {conn.host}
                 {conn.port ? `:${conn.port}` : ''}
                 {conn.username ? ` · ${conn.username}` : ''}
@@ -191,7 +191,7 @@ export function AiSidebar({ width = 320 }: { width?: number }) {
             </div>
           </div>
         ) : (
-          <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
+          <div className="flex items-center gap-1.5 text-2xs text-muted-foreground">
             <Icon name="info" className="h-3 w-3" strokeWidth={1.8} />
             <span>未选中连接，可询问通用问题（选中数据库连接可查询真实数据）</span>
           </div>
@@ -199,18 +199,18 @@ export function AiSidebar({ width = 320 }: { width?: number }) {
       </div>
 
       {/* 对话流 */}
-      <div className="flex-1 space-y-3 overflow-y-auto p-3 text-[12px]">
+      <div className="flex-1 space-y-3 overflow-y-auto p-3 text-xs">
         {messages.length === 0 && !draft && (
           <div className="flex flex-col items-center px-2 pt-6 text-center">
             <div className="mb-2 flex h-9 w-9 items-center justify-center rounded-full bg-primary/10">
               <SparkIcon className="h-4 w-4" />
             </div>
-            <div className="mb-1 text-[12px] font-medium text-foreground">开始与 AI 助手对话</div>
-            <p className="mb-3 text-[11px] leading-relaxed text-muted-foreground">
+            <div className="mb-1 text-xs font-medium text-foreground">开始与 AI 助手对话</div>
+            <p className="mb-3 text-2xs leading-relaxed text-muted-foreground">
               问我任何问题，或先选中一个连接以带入上下文
               {isSshConn || dbReady ? '（已带入当前连接，可查询真实数据）' : '（选中数据库连接可查询真实数据）'}。
             </p>
-            <div className="mb-3 rounded-md bg-secondary/60 px-2.5 py-1.5 text-[10px] leading-relaxed text-muted-foreground">
+            <div className="mb-3 rounded-md bg-secondary/60 px-2.5 py-1.5 text-2xs leading-relaxed text-muted-foreground">
               对话按当前连接分别保存，切换连接即加载对应历史，并已本地留存（重启不丢）。
             </div>
             <div className="flex w-full flex-col gap-1.5">
@@ -218,7 +218,7 @@ export function AiSidebar({ width = 320 }: { width?: number }) {
                 <button
                   key={s}
                   onClick={() => pickSuggestion(s)}
-                  className="flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1.5 text-left text-[11px] text-foreground transition-colors hover:border-primary/50 hover:bg-secondary"
+                  className="flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1.5 text-left text-2xs text-foreground transition-colors hover:border-primary/50 hover:bg-secondary"
                 >
                   <Icon name="sparkles" className="h-3 w-3 shrink-0 text-primary" strokeWidth={1.8} />
                   <span className="truncate">{s}</span>
@@ -251,7 +251,7 @@ export function AiSidebar({ width = 320 }: { width?: number }) {
             }}
             rows={3}
             placeholder="问我任何问题…（Enter 发送，Shift+Enter 换行）"
-            className="w-full resize-none bg-transparent px-3 py-2 text-[12px] leading-relaxed text-foreground outline-none placeholder:text-muted-foreground"
+            className="w-full resize-none bg-transparent px-3 py-2 text-xs leading-relaxed text-foreground outline-none placeholder:text-muted-foreground"
           />
           <div className="flex items-center gap-2 px-2 pb-2">
             {enabled ? (
@@ -259,7 +259,7 @@ export function AiSidebar({ width = 320 }: { width?: number }) {
                 <ModelPicker models={models} value={modelId} onChange={setModelId} />
               </div>
             ) : (
-              <span className="min-w-0 flex-1 truncate text-[10px] text-muted-foreground">未配置模型</span>
+              <span className="min-w-0 flex-1 truncate text-2xs text-muted-foreground">未配置模型</span>
             )}
             <Button
               onClick={submit}
@@ -332,7 +332,7 @@ function ThinkingBubble() {
           <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-muted-foreground [animation-delay:-0.15s]" />
           <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-muted-foreground" />
         </span>
-        <span className="text-[11px]">AI 正在思考…</span>
+        <span className="text-2xs">AI 正在思考…</span>
       </div>
     </div>
   );

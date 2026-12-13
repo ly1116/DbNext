@@ -583,7 +583,7 @@ export function DbTree({ width = 252 }: { width?: number }) {
   return (
     <div className="flex shrink-0 flex-col bg-background" style={{ width }}>
       <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border px-4">
-        <span className="text-[length:calc(var(--pref-fs)*0.786)] font-semibold uppercase tracking-wider text-muted-foreground">数据库</span>
+        <span className="text-[length:calc(var(--pref-fs)*0.9)] font-semibold uppercase tracking-wider text-muted-foreground">数据库</span>
         <div className="ml-auto flex items-center gap-1">
           <button
             className="flex h-6 w-6 items-center justify-center rounded text-muted-foreground hover:bg-secondary hover:text-foreground"
@@ -629,7 +629,7 @@ export function DbTree({ width = 252 }: { width?: number }) {
               if (e.key === 'Escape') setFilter('');
             }}
             placeholder="筛选连接…"
-            className="flex-1 bg-transparent text-[length:calc(var(--pref-fs)*0.786)] text-foreground outline-none placeholder:text-muted-foreground"
+            className="flex-1 bg-transparent text-[length:calc(var(--pref-fs)*0.9)] text-foreground outline-none placeholder:text-muted-foreground"
           />
         </div>
       </div>
@@ -652,14 +652,14 @@ export function DbTree({ width = 252 }: { width?: number }) {
               }}
               onBlur={submitCreate}
               placeholder="文件夹名称，Enter 确认"
-              className="flex-1 bg-transparent text-[length:calc(var(--pref-fs)*0.786)] text-foreground outline-none placeholder:text-muted-foreground"
+              className="flex-1 bg-transparent text-[length:calc(var(--pref-fs)*0.9)] text-foreground outline-none placeholder:text-muted-foreground"
             />
           </div>
         </div>
       )}
 
       <div
-        className="flex-1 overflow-y-auto px-1 py-1 text-[length:calc(var(--pref-fs)*0.857)]"
+        className="flex-1 overflow-y-auto px-1 py-1 text-[length:calc(var(--pref-fs)*0.95)]"
         onDragOver={(e) => {
           // 拖动连接经过树的空白区域：允许放置 = 移出文件夹
           if (!dragConn) return;
@@ -729,11 +729,11 @@ export function DbTree({ width = 252 }: { width?: number }) {
               </ConnectionInfoCard>
 
               {c.status === 'connecting' && (
-                <div className="py-0.5 pl-[2.25rem] text-[length:calc(var(--pref-fs)*0.714)] text-muted-foreground">连接中…</div>
+                <div className="py-0.5 pl-[2.25rem] text-[length:calc(var(--pref-fs)*0.82)] text-muted-foreground">连接中…</div>
               )}
 
               {connErr[c.id] && (
-                <div className="py-0.5 pl-[1.5rem] pr-2 text-[length:calc(var(--pref-fs)*0.714)] text-destructive" title={connErr[c.id]}>
+                <div className="py-0.5 pl-[1.5rem] pr-2 text-[length:calc(var(--pref-fs)*0.82)] text-destructive" title={connErr[c.id]}>
                   连接失败：{connErr[c.id]}
                 </div>
               )}
@@ -749,9 +749,9 @@ export function DbTree({ width = 252 }: { width?: number }) {
                           className="tree-row flex w-full items-center gap-1 py-[3px] pl-[1.5rem] pr-2 text-left cursor-pointer"
                         >
                           <span className="w-2 shrink-0" />
-                          <span className="text-[length:calc(var(--pref-fs)*0.786)] text-foreground">db{i}</span>
+                          <span className="text-[length:calc(var(--pref-fs)*0.9)] text-foreground">db{i}</span>
                           {redisCounts[c.id] && (
-                            <span className="ml-auto text-[length:calc(var(--pref-fs)*0.714)] text-muted-foreground">{redisCounts[c.id][i] ?? 0}</span>
+                            <span className="ml-auto text-[length:calc(var(--pref-fs)*0.82)] text-muted-foreground">{redisCounts[c.id][i] ?? 0}</span>
                           )}
                         </div>
                       ))}
@@ -770,9 +770,9 @@ export function DbTree({ width = 252 }: { width?: number }) {
                       <span className="truncate text-foreground">用户</span>
                     </button>
                   )}
-                  {loadingDbs === c.id && <div className="py-0.5 pl-[1.5rem] text-[length:calc(var(--pref-fs)*0.714)] text-muted-foreground">加载数据库…</div>}
+                  {loadingDbs === c.id && <div className="py-0.5 pl-[1.5rem] text-[length:calc(var(--pref-fs)*0.82)] text-muted-foreground">加载数据库…</div>}
                   {dbs?.length === 0 && loadingDbs !== c.id && (
-                    <div className="py-0.5 pl-[1.5rem] text-[length:calc(var(--pref-fs)*0.714)] text-muted-foreground">{c.status === 'connected' ? '（无数据库）' : '未连接，双击上方连接'}</div>
+                    <div className="py-0.5 pl-[1.5rem] text-[length:calc(var(--pref-fs)*0.82)] text-muted-foreground">{c.status === 'connected' ? '（无数据库）' : '未连接，双击上方连接'}</div>
                   )}
                   {(() => {
                     /** 库节点（含元数据分类）：PG 挂 模式/事件触发器/扩展/存储/系统信息/角色；MySQL 直接挂 表/视图 */
@@ -842,9 +842,9 @@ export function DbTree({ width = 252 }: { width?: number }) {
                         {dbOpen && (
                           <>
                             {/* PG：库 → 元数据分类（模式/事件触发器/扩展/存储/系统信息/角色，Navicat 风格） */}
-                            {isPg && loadingSchemas === dbKey && <div className="py-0.5 pl-[3rem] text-[length:calc(var(--pref-fs)*0.714)] text-muted-foreground">连接该库并加载模式…</div>}
+                            {isPg && loadingSchemas === dbKey && <div className="py-0.5 pl-[3rem] text-[length:calc(var(--pref-fs)*0.82)] text-muted-foreground">连接该库并加载模式…</div>}
                             {isPg && dbErr[dbKey] && (
-                              <div className="py-0.5 pl-[3rem] pr-2 text-[length:calc(var(--pref-fs)*0.714)] text-destructive" title={dbErr[dbKey]}>
+                              <div className="py-0.5 pl-[3rem] pr-2 text-[length:calc(var(--pref-fs)*0.82)] text-destructive" title={dbErr[dbKey]}>
                                 内省失败：{dbErr[dbKey]}
                               </div>
                             )}
@@ -898,12 +898,12 @@ export function DbTree({ width = 252 }: { width?: number }) {
                                     )}
                                     {mOpen && mc.meta !== 'schemas' && (
                                       <>
-                                        {loadingMeta === mKey && <div className="py-0.5 pl-[3.75rem] text-[length:calc(var(--pref-fs)*0.714)] text-muted-foreground">加载…</div>}
+                                        {loadingMeta === mKey && <div className="py-0.5 pl-[3.75rem] text-[length:calc(var(--pref-fs)*0.82)] text-muted-foreground">加载…</div>}
                                         {items?.length === 0 && loadingMeta !== mKey && (
-                                          <div className="py-0.5 pl-[3.75rem] text-[length:calc(var(--pref-fs)*0.714)] text-muted-foreground">（空）</div>
+                                          <div className="py-0.5 pl-[3.75rem] text-[length:calc(var(--pref-fs)*0.82)] text-muted-foreground">（空）</div>
                                         )}
                                         {(items ?? []).map((n) => (
-                                          <div key={n} className="flex w-full items-center gap-1.5 py-0.5 pl-[3.75rem] text-[length:calc(var(--pref-fs)*0.786)] text-muted-foreground" title={n}>
+                                          <div key={n} className="flex w-full items-center gap-1.5 py-0.5 pl-[3.75rem] text-[length:calc(var(--pref-fs)*0.9)] text-muted-foreground" title={n}>
                                             <span className="w-3 shrink-0" />
                                             <ColIcon />
                                             <span className="truncate text-foreground">{n}</span>
@@ -980,7 +980,7 @@ export function DbTree({ width = 252 }: { width?: number }) {
                         </button>
                         {scOpen &&
                           (list.length === 0 ? (
-                            <div className="py-0.5 pl-[2.25rem] text-[length:calc(var(--pref-fs)*0.714)] text-muted-foreground">暂无脚本（查询页 Ctrl+S 保存）</div>
+                            <div className="py-0.5 pl-[2.25rem] text-[length:calc(var(--pref-fs)*0.82)] text-muted-foreground">暂无脚本（查询页 Ctrl+S 保存）</div>
                           ) : (
                             list.map((s) => (
                               <div
@@ -1031,7 +1031,7 @@ export function DbTree({ width = 252 }: { width?: number }) {
                             if (e.key === 'Escape') setRenaming(null);
                           }}
                           onBlur={submitRename}
-                          className="flex-1 rounded border border-primary bg-background px-1.5 py-0.5 text-[length:calc(var(--pref-fs)*0.857)] text-foreground outline-none"
+                          className="flex-1 rounded border border-primary bg-background px-1.5 py-0.5 text-[length:calc(var(--pref-fs)*0.95)] text-foreground outline-none"
                         />
                       </div>
                     ) : (
@@ -1069,7 +1069,7 @@ export function DbTree({ width = 252 }: { width?: number }) {
 
                     {!collapsedF[f.id] &&
                       (items.length === 0 ? (
-                        <div className="py-0.5 pl-[1.5rem] pr-2 text-[length:calc(var(--pref-fs)*0.714)] text-muted-foreground">（空）右键连接 → 移动到文件夹</div>
+                        <div className="py-0.5 pl-[1.5rem] pr-2 text-[length:calc(var(--pref-fs)*0.82)] text-muted-foreground">（空）右键连接 → 移动到文件夹</div>
                       ) : (
                         /* 目录内容整体缩进（朴素：不画树状引导线） */
                         <div className="ml-3 pl-1">
@@ -1255,7 +1255,7 @@ function ObjIcon({ kind }: { kind: ObjTreeKind }) {
     default:
       // 函数：f 字母（函数习惯用 f）
       return (
-        <span className="flex h-3.5 w-3.5 shrink-0 items-center justify-center text-[length:calc(var(--pref-fs)*0.786)] font-semibold italic leading-none text-ai2">f</span>
+        <span className="flex h-3.5 w-3.5 shrink-0 items-center justify-center text-[length:calc(var(--pref-fs)*0.9)] font-semibold italic leading-none text-ai2">f</span>
       );
   }
 }

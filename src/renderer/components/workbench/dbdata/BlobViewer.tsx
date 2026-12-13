@@ -95,13 +95,13 @@ export function BlobViewer({
           </div>
 
           <TabsContent value="hex" className="mt-2 min-h-0 flex-1 overflow-auto">
-            <pre className="whitespace-pre bg-muted/30 p-3 font-mono text-[11px] leading-5">{hex}</pre>
+            <pre className="whitespace-pre bg-muted/30 p-3 font-mono text-2xs leading-5">{hex}</pre>
           </TabsContent>
           <TabsContent value="text" className="mt-2 min-h-0 flex-1 overflow-auto">
-            <pre className="whitespace-pre-wrap break-all bg-muted/30 p-3 font-mono text-[12px] leading-5">{text || '(空)'}</pre>
+            <pre className="whitespace-pre-wrap break-all bg-muted/30 p-3 font-mono text-xs leading-5">{text || '(空)'}</pre>
           </TabsContent>
           <TabsContent value="image" className="mt-2 flex min-h-0 flex-1 items-center justify-center overflow-auto bg-muted/30">
-            {dataUrl ? <img src={dataUrl} alt={column} className="max-h-full max-w-full object-contain" /> : <span className="text-[12px] text-muted-foreground">不是可识别的图片格式（或超过 8MB）</span>}
+            {dataUrl ? <img src={dataUrl} alt={column} className="max-h-full max-w-full object-contain" /> : <span className="text-xs text-muted-foreground">不是可识别的图片格式（或超过 8MB）</span>}
           </TabsContent>
         </Tabs>
       </DialogContent>

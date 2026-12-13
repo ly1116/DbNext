@@ -43,7 +43,7 @@ export function DataGrid({ result }: { result: QueryResult }) {
 
   return (
     <div className="flex-1 overflow-auto">
-      <table className="w-full text-[12px] mono">
+      <table className="w-full text-xs mono">
         <thead className="sticky top-0 z-10 bg-muted">
           <tr className="border-b border-border text-left text-muted-foreground">
             <th className="w-10 border-r border-border px-2 py-1.5 text-center font-normal">#</th>

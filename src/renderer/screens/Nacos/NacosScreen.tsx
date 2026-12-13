@@ -5,6 +5,7 @@ import { Loading, ErrorBox, Empty } from '@renderer/components/common/States';
 import { Button } from '@renderer/components/ui/button';
 import { Icon } from '@renderer/components/common/icons';
 import { NacosConfigDetailPane } from './NacosConfigDetailPane';
+import { NacosToolbar } from './NacosToolbar';
 import { NacosHistoryDialog } from './NacosHistoryDialog';
 import { NacosServices } from './NacosServices';
 import { NacosSyncDialog } from './NacosSyncDialog';
@@ -287,6 +288,9 @@ export function NacosBrowser({ connectionId, initialNamespace }: { connectionId:
       window.removeEventListener('dataroost:nacos-refresh', onRefresh);
       window.removeEventListener('dataroost:nacos-sync', onSync);
     };
+    // isHidden 每次渲染都是新函数（useTabVisible 内部直接定义），加入依赖会导致监听反复重注册；
+    // 其读取的 ref.current 天然是最新值，无需重新绑定。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loadConfigs, activeNs, pageNo, pageSize, cfgFilters, setSyncOpen]);
 
   /** 单击某行 → 右侧详情（主从布局，非弹窗） */
@@ -655,85 +659,29 @@ export function NacosBrowser({ connectionId, initialNamespace }: { connectionId:
     });
   };
 
-  /** 顶部功能按钮组（右侧，对齐参考实现） */
-  const toolbarBtn = 'flex h-7 shrink-0 items-center gap-1.5 rounded-md border border-border bg-background px-2.5 text-[11.5px] text-muted-foreground transition-colors hover:border-primary/50 hover:text-foreground';
   /** 详情操作行按钮（复制/导出/历史/另存为/校验） */
-  const actionBtn = 'flex h-7 items-center gap-1.5 rounded-md border border-border bg-background px-2.5 text-[11.5px] text-muted-foreground transition-colors hover:border-primary/50 hover:text-foreground disabled:opacity-40';
+  const actionBtn = 'flex h-7 items-center gap-1.5 rounded-md border border-border bg-background px-2.5 text-2xs text-muted-foreground transition-colors hover:border-primary/50 hover:text-foreground disabled:opacity-40';
 
   return (
     <div ref={rootRef} className="relative flex h-full min-h-0 flex-col bg-background text-foreground">
-      {/* —— 顶部一行：地址栏 + 功能按钮组 —— */}
-      <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border px-4">
-        <Icon name="cloud" className="h-4 w-4 shrink-0 text-primary" />
-        <span className="shrink-0 font-mono text-[12.5px] text-foreground" title="Nacos 服务地址">
-          {address || '—'}
-        </span>
-        <div className="h-4 w-px shrink-0 bg-border" />
-        <span className="flex shrink-0 items-center gap-1 text-[12px] text-muted-foreground" title="登录用户">
-          <Icon name="user" className="h-3.5 w-3.5" />
-          {conn?.username || '—'}
-        </span>
-
-        <div className="ml-auto flex items-center gap-1.5">
-          <button
-            className={toolbarBtn}
-            title="在系统默认浏览器中打开 Nacos 控制台（自动携带登录 token；官方控制台不认 URL 参数时需首次手动登录）"
-            onClick={() => {
-              void (async () => {
-                let url = `${address}/nacos/index.html`;
-                try {
-                  url = await api.nacosConsoleUrl(connectionId);
-                } catch {
-                  /* 无凭据/未连接：直接开控制台首页 */
-                }
-                try {
-                  await api.openExternal(url);
-                } catch {
-                  window.open(url, '_blank'); // 浏览器预览模式兜底
-                }
-              })();
-            }}
-          >
-            <Icon name="externalLink" className="h-3.5 w-3.5" />
-            打开控制台
-          </button>
-          <button className={toolbarBtn} title="展开 / 收起左侧配置列表" onClick={() => setLeftCollapsed((v) => !v)}>
-            <Icon name="moveH" className="h-3.5 w-3.5" />
-            {leftCollapsed ? '展开工作台' : '收起工作台'}
-          </button>
-          <button className={toolbarBtn} title="在当前命名空间所有配置的正文中搜索关键词" onClick={() => void fullTextSearch()}>
-            <Icon name="search-2" className="h-3.5 w-3.5" />
-            全文搜索
-          </button>
-          <button className={toolbarBtn} title="在当前命名空间所有配置的正文中批量替换文本" onClick={() => void globalReplace()}>
-            <Icon name="redirect" className="h-3.5 w-3.5" />
-            全局替换
-          </button>
-          <button className={toolbarBtn} title="导出勾选的配置（未勾选则导出当前页全部）" onClick={() => void batchExport()}>
-            <Icon name="arrowDown" className="h-3.5 w-3.5" />
-            批量导出
-          </button>
-          <button className={toolbarBtn} title="从本地 JSON 清单文件批量导入配置" onClick={() => void batchImport()}>
-            <Icon name="arrowUp" className="h-3.5 w-3.5" />
-            批量导入
-          </button>
-          <button className={toolbarBtn} title="同步配置到其他集群 / 命名空间（单向复制，按冲突策略处理目标）" onClick={() => setSyncOpen(true)}>
-            <Icon name="sync" className="h-3.5 w-3.5" />
-            配置同步
-          </button>
-          {/* 删除配置：仅勾选后出现，红色（destructive 语义令牌，同规格于工具条按钮） */}
-          {checkedKeys.size > 0 && (
-            <button
-              className="flex h-7 shrink-0 items-center gap-1.5 rounded-md border border-destructive/50 bg-background px-2.5 text-[11.5px] text-destructive transition-colors hover:border-destructive hover:bg-destructive/10"
-              title="删除勾选的配置"
-              onClick={() => void batchDelete()}
-            >
-              <Icon name="trash" className="h-3.5 w-3.5" />
-              删除配置
-            </button>
-          )}
-        </div>
-      </div>
+      <NacosToolbar
+        address={address}
+        username={conn?.username}
+        checkedCount={checkedKeys.size}
+        leftCollapsed={leftCollapsed}
+        onOpenConsole={() => void (async () => {
+          let url = `${address}/nacos/index.html`;
+          try { url = await api.nacosConsoleUrl(connectionId); } catch { /* 无凭据：直接开首页 */ }
+          try { await api.openExternal(url); } catch { window.open(url, '_blank'); }
+        })()}
+        onToggleLeft={() => setLeftCollapsed((v) => !v)}
+        onFullTextSearch={() => void fullTextSearch()}
+        onGlobalReplace={() => void globalReplace()}
+        onBatchExport={() => void batchExport()}
+        onBatchImport={() => void batchImport()}
+        onSync={() => setSyncOpen(true)}
+        onBatchDelete={() => void batchDelete()}
+      />
 
       {mainTab === 'service' ? (
         <div className="flex min-h-0 flex-1 flex-col">
@@ -741,11 +689,11 @@ export function NacosBrowser({ connectionId, initialNamespace }: { connectionId:
           <div className="flex shrink-0 items-center gap-2 border-b border-border px-3 py-2">
             <button
               onClick={() => setMainTab('config')}
-              className="h-7 rounded-md border border-border bg-background px-3 text-[12px] text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+              className="h-7 rounded-md border border-border bg-background px-3 text-xs text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
             >
               配置
             </button>
-            <button className="h-7 rounded-md bg-primary px-3 text-[12px] font-medium text-primary-foreground">服务</button>
+            <button className="h-7 rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground">服务</button>
           </div>
           <NacosServices connectionId={connectionId} tenant={activeNs} collapsed={leftCollapsed} showToast={showToast} />
         </div>
@@ -756,10 +704,10 @@ export function NacosBrowser({ connectionId, initialNamespace }: { connectionId:
             <div style={{ width: `${leftPct}%` }} className="flex min-w-0 shrink-0 flex-col">
               {/* 页签行：配置 / 服务 */}
               <div className="flex shrink-0 items-center gap-2 border-b border-border px-3 py-2">
-                <button className="h-7 rounded-md bg-primary px-3 text-[12px] font-medium text-primary-foreground">配置</button>
+                <button className="h-7 rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground">配置</button>
                 <button
                   onClick={() => setMainTab('service')}
-                  className="h-7 rounded-md border border-border bg-background px-3 text-[12px] text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+                  className="h-7 rounded-md border border-border bg-background px-3 text-xs text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
                 >
                   服务
                 </button>
@@ -770,7 +718,7 @@ export function NacosBrowser({ connectionId, initialNamespace }: { connectionId:
                 <button
                   onClick={() => setSearchScope((s) => (s === 'all' ? 'current' : 'all'))}
                   title="切换搜索范围：当前命名空间 / 全部命名空间"
-                  className={`h-7 shrink-0 rounded-md border px-2 text-[12px] transition-colors ${
+                  className={`h-7 shrink-0 rounded-md border px-2 text-xs transition-colors ${
                     searchScope === 'all'
                       ? 'border-primary bg-primary/10 text-primary'
                       : 'border-border bg-background text-muted-foreground hover:bg-secondary hover:text-foreground'
@@ -784,7 +732,7 @@ export function NacosBrowser({ connectionId, initialNamespace }: { connectionId:
                   onKeyDown={(e) => e.key === 'Enter' && void loadConfigs(activeNs, 1, pageSize, cfgFilters)}
                   placeholder="dataId"
                   title="按 dataId 服务端模糊搜索（输入即查询；回车立即查询）"
-                  className="h-7 min-w-[100px] flex-1 rounded-md border border-border bg-background px-2 text-[12px] text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-primary"
+                  className="h-7 min-w-[100px] flex-1 rounded-md border border-border bg-background px-2 text-xs text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-primary"
                 />
                 <input
                   value={groupFilter}
@@ -792,7 +740,7 @@ export function NacosBrowser({ connectionId, initialNamespace }: { connectionId:
                   onKeyDown={(e) => e.key === 'Enter' && void loadConfigs(activeNs, 1, pageSize, cfgFilters)}
                   placeholder="分组"
                   title="按分组服务端模糊搜索（输入即查询；回车立即查询）"
-                  className="h-7 w-24 shrink-0 rounded-md border border-border bg-background px-2 text-[12px] text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-primary"
+                  className="h-7 w-24 shrink-0 rounded-md border border-border bg-background px-2 text-xs text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-primary"
                 />
                 <input
                   value={appFilter}
@@ -800,7 +748,7 @@ export function NacosBrowser({ connectionId, initialNamespace }: { connectionId:
                   onKeyDown={(e) => e.key === 'Enter' && void loadConfigs(activeNs, 1, pageSize, cfgFilters)}
                   placeholder="应用"
                   title="按应用服务端模糊搜索（输入即查询；回车立即查询）"
-                  className="h-7 w-20 shrink-0 rounded-md border border-border bg-background px-2 text-[12px] text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-primary"
+                  className="h-7 w-20 shrink-0 rounded-md border border-border bg-background px-2 text-xs text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-primary"
                 />
                 <button
                   onClick={() => {
@@ -824,7 +772,7 @@ export function NacosBrowser({ connectionId, initialNamespace }: { connectionId:
 
               {/* 已生效的筛选条件：dataId / 分组 / 应用 为 AND 关系，残留条件会静默收窄结果——显式展示并支持一键清空 */}
               {hasCfgFilter && (
-                <div className="flex flex-wrap items-center gap-1.5 px-3 py-1.5 text-[12px]">
+                <div className="flex flex-wrap items-center gap-1.5 px-3 py-1.5 text-xs">
                   <span className="text-muted-foreground">已叠加筛选（AND）：</span>
                   {dataIdFilter.trim() && (
                     <span className="inline-flex items-center gap-1 rounded bg-secondary px-1.5 py-0.5 text-foreground">
@@ -856,7 +804,7 @@ export function NacosBrowser({ connectionId, initialNamespace }: { connectionId:
 
               {/* 当前空间无匹配时，提示在其它命名空间找到的结果（点击切换查看） */}
               {crossHints.length > 0 && (
-                <div className="mx-3 mt-2 flex flex-wrap items-center gap-2 rounded-md border border-primary/30 bg-primary/5 px-3 py-2 text-[12px]">
+                <div className="mx-3 mt-2 flex flex-wrap items-center gap-2 rounded-md border border-primary/30 bg-primary/5 px-3 py-2 text-xs">
                   <span className="text-muted-foreground">当前命名空间无匹配，但在以下空间找到（点击切换查看）：</span>
                   {crossHints.map((h) => (
                     <button
@@ -870,7 +818,7 @@ export function NacosBrowser({ connectionId, initialNamespace }: { connectionId:
                 </div>
               )}
               {searchWarnings.length > 0 && (
-                <div className="mx-3 mt-2 rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-[12px] text-warning">
+                <div className="mx-3 mt-2 rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-warning">
                   {searchWarnings.map((w) => (<div key={w}>{w}</div>))}
                 </div>
               )}
@@ -890,9 +838,9 @@ export function NacosBrowser({ connectionId, initialNamespace }: { connectionId:
                   />
                 )}
                 {!nsLoading && !nsError && configs && shownConfigs.length > 0 && (
-                  <table className="w-full border-collapse text-[12.5px]">
+                  <table className="w-full border-collapse text-xs">
                     <thead className="sticky top-0 z-10 bg-muted">
-                      <tr className="border-b border-border text-[11px] tracking-wide text-muted-foreground">
+                      <tr className="border-b border-border text-2xs tracking-wide text-muted-foreground">
                         <th className="w-8 pl-3 pr-0 py-2 text-center">
                           <input
                             type="checkbox"
@@ -959,7 +907,7 @@ export function NacosBrowser({ connectionId, initialNamespace }: { connectionId:
                               {item.appName || '—'}
                             </td>
                             <td className="px-2 pr-3 py-[7px]">
-                              <span className={`text-[10px] uppercase tracking-wide ${fmtToneClass(fmt)}`}>{fmt}</span>
+                              <span className={`text-2xs uppercase tracking-wide ${fmtToneClass(fmt)}`}>{fmt}</span>
                             </td>
                           </tr>
                         );
@@ -981,7 +929,7 @@ export function NacosBrowser({ connectionId, initialNamespace }: { connectionId:
                     value={String(pageSize)}
                     onValueChange={(v) => changePageSize(Number(v))}
                   >
-                    <SelectTrigger className="h-6 w-14 text-[11px]"><SelectValue /></SelectTrigger>
+                    <SelectTrigger className="h-6 w-14 text-2xs"><SelectValue /></SelectTrigger>
                     <SelectContent>
                       {PAGE_SIZE_OPTIONS.map((n) => (
                         <SelectItem key={n} value={String(n)}>{n}</SelectItem>
@@ -1076,7 +1024,7 @@ export function NacosBrowser({ connectionId, initialNamespace }: { connectionId:
       {/* 顶部浮动提示（toast） */}
       {toast && (
         <div
-          className={`absolute right-4 top-14 z-50 flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-[12px] shadow-lg ${
+          className={`absolute right-4 top-14 z-50 flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs shadow-lg ${
             toast.ok ? 'border-success/40 bg-card text-foreground' : 'border-warning/40 bg-card text-warning'
           }`}
         >

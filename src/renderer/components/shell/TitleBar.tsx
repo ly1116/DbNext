@@ -89,7 +89,7 @@ export function TitleBar({ children }: { children?: React.ReactNode }) {
         >
           <SettingsIcon className="h-4 w-4" />
         </button>
-        {version && <span className="pr-1 text-[10px] text-muted-foreground">v{version}</span>}
+        {version && <span className="pr-1 text-2xs text-muted-foreground">v{version}</span>}
       </div>
 
       {/* Windows/Linux：真实窗口控制按钮（最小化 / 最大化-还原 / 关闭） */}

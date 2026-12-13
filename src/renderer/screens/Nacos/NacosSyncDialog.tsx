@@ -182,7 +182,7 @@ export function NacosSyncDialog({ connectionId, tenant, shownConfigs, checkedKey
       <div className="flex max-h-[85vh] w-[560px] flex-col rounded-lg border border-border bg-card shadow-xl" onMouseDown={(e) => e.stopPropagation()}>
         {/* 头 */}
         <div className="flex shrink-0 items-center justify-between border-b border-border px-4 py-3">
-          <span className="text-[13px] font-semibold text-foreground">同步配置到其他命名空间</span>
+          <span className="text-md font-semibold text-foreground">同步配置到其他命名空间</span>
           <button
             onClick={() => !syncBusy && onClose()}
             className="grid h-6 w-6 place-items-center rounded text-muted-foreground hover:bg-secondary hover:text-foreground"
@@ -193,19 +193,19 @@ export function NacosSyncDialog({ connectionId, tenant, shownConfigs, checkedKey
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
-          <p className="mb-3 text-[11.5px] leading-relaxed text-muted-foreground">
+          <p className="mb-3 text-2xs leading-relaxed text-muted-foreground">
             同步采用单向复制语义，不会删除或修改源配置；目标配置按所选冲突策略处理。
           </p>
 
           {/* 配置范围 */}
-          <div className="mb-1 text-[12px] font-medium text-foreground">配置范围</div>
+          <div className="mb-1 text-xs font-medium text-foreground">配置范围</div>
           <div className="mb-3 flex flex-col gap-1.5">
             {([
               ['checked', `已选配置（${syncCheckedCount}）`],
               ['filtered', `当前筛选结果（预计 ${shownConfigs.length}）`],
               ['all', '当前命名空间全部'],
             ] as const).map(([v, label]) => (
-              <label key={v} className="flex cursor-pointer items-center gap-2 text-[12px] text-foreground">
+              <label key={v} className="flex cursor-pointer items-center gap-2 text-xs text-foreground">
                 <input
                   type="radio"
                   name="syncScope"
@@ -225,13 +225,13 @@ export function NacosSyncDialog({ connectionId, tenant, shownConfigs, checkedKey
           {/* 目标集群 / 命名空间 / Group */}
           <div className="mb-3 grid grid-cols-2 gap-3">
             <label className="flex flex-col gap-1">
-              <span className="text-[12px] font-medium text-foreground">目标集群</span>
+              <span className="text-xs font-medium text-foreground">目标集群</span>
               <Select
                 value={syncTargetConn}
                 disabled={syncBusy}
                 onValueChange={(v) => { setSyncTargetConn(v); setSyncPlan(null); }}
               >
-                <SelectTrigger className="h-7 text-[12px]"><SelectValue /></SelectTrigger>
+                <SelectTrigger className="h-7 text-xs"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   {nacosConns.map((c) => (
                     <SelectItem key={c.id} value={c.id}>{c.name} ({c.host}:{c.port})</SelectItem>
@@ -240,13 +240,13 @@ export function NacosSyncDialog({ connectionId, tenant, shownConfigs, checkedKey
               </Select>
             </label>
             <label className="flex flex-col gap-1">
-              <span className="text-[12px] font-medium text-foreground">目标命名空间</span>
+              <span className="text-xs font-medium text-foreground">目标命名空间</span>
               <Select
                 value={syncTargetNs}
                 disabled={syncBusy || syncNsLoading}
                 onValueChange={(v) => { setSyncTargetNs(v); setSyncPlan(null); }}
               >
-                <SelectTrigger className="h-7 text-[12px]"><SelectValue placeholder={syncNsLoading ? '加载中…' : '选择命名空间'} /></SelectTrigger>
+                <SelectTrigger className="h-7 text-xs"><SelectValue placeholder={syncNsLoading ? '加载中…' : '选择命名空间'} /></SelectTrigger>
                 <SelectContent>
                   {syncTargetNsOpts.map((ns) => (
                     <SelectItem key={ns.namespaceId || 'public'} value={ns.namespaceId}>
@@ -258,7 +258,7 @@ export function NacosSyncDialog({ connectionId, tenant, shownConfigs, checkedKey
             </label>
           </div>
           <label className="mb-1 flex flex-col gap-1">
-            <span className="text-[12px] font-medium text-foreground">目标 Group（可选）</span>
+            <span className="text-xs font-medium text-foreground">目标 Group（可选）</span>
             <input
               value={syncTargetGroup}
               disabled={syncBusy}
@@ -267,13 +267,13 @@ export function NacosSyncDialog({ connectionId, tenant, shownConfigs, checkedKey
                 setSyncPlan(null);
               }}
               placeholder="与源 Group 相同"
-              className="h-7 rounded-md border border-border bg-background px-2 text-[12px] text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-primary"
+              className="h-7 rounded-md border border-border bg-background px-2 text-xs text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-primary"
             />
           </label>
-          <p className="mb-3 text-[11px] text-muted-foreground">同步采用单向复制语义，源命名空间中的配置将保持不变。</p>
+          <p className="mb-3 text-2xs text-muted-foreground">同步采用单向复制语义，源命名空间中的配置将保持不变。</p>
 
           {/* 冲突策略 */}
-          <div className="mb-1 text-[12px] font-medium text-foreground">冲突策略</div>
+          <div className="mb-1 text-xs font-medium text-foreground">冲突策略</div>
           <div className="mb-3 grid grid-cols-3 gap-2">
             {([
               ['abort', '遇冲突终止', '预检发现冲突时停止写入'],
@@ -292,11 +292,11 @@ export function NacosSyncDialog({ connectionId, tenant, shownConfigs, checkedKey
                   syncStrategy === v ? 'border-primary bg-primary/5' : 'border-border hover:border-primary/40'
                 }`}
               >
-                <span className="flex items-center gap-1.5 text-[12px] text-foreground">
+                <span className="flex items-center gap-1.5 text-xs text-foreground">
                   <input type="radio" name="syncStrategy" readOnly checked={syncStrategy === v} className="h-3 w-3 accent-primary" />
                   {title}
                 </span>
-                <span className="mt-0.5 block text-[10.5px] leading-4 text-muted-foreground">{desc}</span>
+                <span className="mt-0.5 block text-2xs leading-4 text-muted-foreground">{desc}</span>
               </button>
             ))}
           </div>
@@ -304,7 +304,7 @@ export function NacosSyncDialog({ connectionId, tenant, shownConfigs, checkedKey
           {/* 预览结果 */}
           {syncPlan && (
             <div className="rounded-md border border-border">
-              <div className="flex items-center gap-2 border-b border-border px-2.5 py-1.5 text-[11.5px] text-muted-foreground">
+              <div className="flex items-center gap-2 border-b border-border px-2.5 py-1.5 text-2xs text-muted-foreground">
                 <span>
                   预检共 <b className="text-foreground">{syncPlan.length}</b> 项：新增 <b className="text-foreground">{syncPlan.length - syncConflictCount}</b> · 冲突{' '}
                   <b className={syncConflictCount > 0 ? 'text-warning' : 'text-foreground'}>{syncConflictCount}</b>
@@ -313,7 +313,7 @@ export function NacosSyncDialog({ connectionId, tenant, shownConfigs, checkedKey
                   目标：{syncConn ? `${syncConn.host}:${syncConn.port}` : ''} / {syncTargetNs === '' ? 'public' : syncTargetNs}
                 </span>
               </div>
-              <div className="max-h-40 overflow-y-auto px-2.5 py-1 font-mono text-[11px] leading-5">
+              <div className="max-h-40 overflow-y-auto px-2.5 py-1 font-mono text-2xs leading-5">
                 {syncPlan.map((r) => (
                   <div key={`${r.item.group}::${r.item.dataId}`} className="flex items-center gap-2">
                     <span className={`shrink-0 ${r.exists ? 'text-warning' : 'text-success'}`}>{r.exists ? '冲突' : '新增'}</span>
@@ -329,11 +329,11 @@ export function NacosSyncDialog({ connectionId, tenant, shownConfigs, checkedKey
 
           {/* 进度 / 错误 */}
           {syncProgress && (
-            <div className="mt-2 text-[11.5px] text-muted-foreground">
+            <div className="mt-2 text-2xs text-muted-foreground">
               同步中 {syncProgress.done}/{syncProgress.total}…
             </div>
           )}
-          {syncErr && <div className="mt-2 whitespace-pre-wrap text-[11.5px] leading-relaxed text-destructive">{syncErr}</div>}
+          {syncErr && <div className="mt-2 whitespace-pre-wrap text-2xs leading-relaxed text-destructive">{syncErr}</div>}
         </div>
 
         {/* 底部按钮 */}

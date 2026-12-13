@@ -239,6 +239,8 @@ export const IPC = {
   MONITOR_IDENT_COL: 'monitor:identCol',
   /** 整库 SQL 转储 */
   DUMP_RUN: 'dump:run',
+  /** 参数化批量 INSERT（模拟数据/导入用） */
+  SQL_BULK_INSERT: 'sql:bulkInsert',
 
   /** 数据传输（跨库表传输：mysql/pg/oracle 任意组合，含结构映射与数据分批拷贝） */
   DATA_TRANSFER_RUN: 'dataTransfer:run',

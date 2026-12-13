@@ -42,14 +42,14 @@ export function DataGridScreen() {
   return (
     <div className="flex h-full w-full flex-col overflow-hidden bg-background">
       <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border px-4">
-        <span className="shrink-0 text-[11px] text-muted-foreground">表</span>
+        <span className="shrink-0 text-2xs text-muted-foreground">表</span>
         <ConnectionPicker kind={['mysql', 'postgres']} value={connId} onChange={(id) => { setConnId(id); setTable(null); setResult(null); }} placeholder="选择数据库…" />
         {table && <span className="text-muted-foreground">· {table}</span>}
       </div>
 
       <div className="flex min-h-0 flex-1">
         <div className="w-[248px] shrink-0 overflow-y-auto border-r border-border bg-background py-1 text-[length:var(--fs-body)] mono">
-          <div className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">表 ({tables.length})</div>
+          <div className="px-2 py-1 text-2xs font-semibold uppercase tracking-wider text-muted-foreground">表 ({tables.length})</div>
           {tables.map((t) => (
             <button
               key={t}
@@ -60,7 +60,7 @@ export function DataGridScreen() {
               {t}
             </button>
           ))}
-          {connId && tables.length === 0 && <div className="px-3 py-3 text-[11px] text-muted-foreground">无表或连接异常</div>}
+          {connId && tables.length === 0 && <div className="px-3 py-3 text-2xs text-muted-foreground">无表或连接异常</div>}
         </div>
 
         <div className="flex min-w-0 flex-1 flex-col">

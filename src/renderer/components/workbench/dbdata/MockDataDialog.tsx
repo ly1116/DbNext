@@ -53,9 +53,8 @@ export function MockDataDialog({
     setBusy(true);
     setMsg(null);
     try {
-      const stmts = buildMockInserts(table, genCols, rows, dialect ?? 'postgres');
-      for (const sql of stmts) await api.runSql(connId, sql, db);
-      setMsg(`已写入 ${rows.length} 行`);
+      const n = await api.bulkInsert(connId, table, genCols, rows, db);
+      setMsg(`已写入 ${n} 行`);
       onWritten?.();
       setTimeout(() => onOpenChange(false), 1200);
     } catch (e) {
@@ -80,21 +79,21 @@ export function MockDataDialog({
         </DialogHeader>
 
         <div className="flex shrink-0 items-center gap-2 border-b border-border pb-2">
-          <span className="text-[12px]">生成行数</span>
-          <Input value={count} onChange={(e) => setCount(e.target.value)} className="h-8 w-24 text-[12px]" />
-          <span className="text-[11px] text-muted-foreground">（1–1000，已排除自增列）</span>
+          <span className="text-xs">生成行数</span>
+          <Input value={count} onChange={(e) => setCount(e.target.value)} className="h-8 w-24 text-xs" />
+          <span className="text-2xs text-muted-foreground">（1–1000，已排除自增列）</span>
           <Button size="sm" className="h-8" onClick={generate}>生成预览</Button>
           <span className="flex-1" />
           {rows && <Button variant="outline" size="sm" className="h-8" onClick={() => void copySql()}>复制 INSERT</Button>}
         </div>
 
-        {msg && <div className={`shrink-0 text-[12px] ${msg.includes('失败') ? 'text-destructive' : 'text-success'}`}>{msg}</div>}
+        {msg && <div className={`shrink-0 text-xs ${msg.includes('失败') ? 'text-destructive' : 'text-success'}`}>{msg}</div>}
 
         <div className="min-h-0 flex-1 overflow-auto rounded-md border border-border">
           {!rows ? (
-            <div className="p-6 text-center text-[12px] text-muted-foreground">设置行数后点「生成预览」</div>
+            <div className="p-6 text-center text-xs text-muted-foreground">设置行数后点「生成预览」</div>
           ) : (
-            <table className="w-full border-collapse text-[11px]">
+            <table className="w-full border-collapse text-2xs">
               <thead className="sticky top-0 z-10 bg-muted/80 backdrop-blur">
                 <tr className="border-b border-border text-left text-muted-foreground">
                   <th className="whitespace-nowrap px-2 py-1.5 font-medium">#</th>

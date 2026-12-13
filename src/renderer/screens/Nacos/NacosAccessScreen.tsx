@@ -219,16 +219,16 @@ export function NacosAccessScreen({ connectionId }: { connectionId: string }) {
   const resourceLabel = (r: string): string => (r === '*:*:*' ? '全部资源' : r);
 
   const tabBtn = (active: boolean) =>
-    `flex h-7 items-center gap-1.5 rounded-md border px-3 text-[12px] transition-colors ${
+    `flex h-7 items-center gap-1.5 rounded-md border px-3 text-xs transition-colors ${
       active ? 'border-primary/50 bg-primary/10 text-foreground' : 'border-transparent text-muted-foreground hover:bg-secondary hover:text-foreground'
     }`;
-  const chipBtn = 'flex h-6 items-center gap-1 rounded-md border border-border bg-background px-2 text-[11.5px] text-foreground';
-  const opBtn = 'flex h-7 items-center gap-1.5 rounded-md border border-border bg-background px-2.5 text-[11.5px] text-muted-foreground transition-colors hover:border-primary/50 hover:text-foreground disabled:opacity-40';
+  const chipBtn = 'flex h-6 items-center gap-1 rounded-md border border-border bg-background px-2 text-2xs text-foreground';
+  const opBtn = 'flex h-7 items-center gap-1.5 rounded-md border border-border bg-background px-2.5 text-2xs text-muted-foreground transition-colors hover:border-primary/50 hover:text-foreground disabled:opacity-40';
   /** 危险操作按钮：静止即红（destructive 语义色），仅用于删除 / 解绑 / 移除等破坏性动作 */
-  const dangerBtn = 'flex h-7 items-center gap-1.5 rounded-md border border-destructive/40 bg-destructive/5 px-2.5 text-[11.5px] text-destructive transition-colors hover:bg-destructive/15 disabled:opacity-40';
+  const dangerBtn = 'flex h-7 items-center gap-1.5 rounded-md border border-destructive/40 bg-destructive/5 px-2.5 text-2xs text-destructive transition-colors hover:bg-destructive/15 disabled:opacity-40';
   const dangerIconBtn = 'grid h-7 w-7 shrink-0 place-items-center rounded-md text-destructive hover:bg-destructive/10 disabled:opacity-40';
   const dangerChipX = 'grid h-4 w-4 place-items-center rounded text-destructive hover:bg-destructive/10';
-  const dangerLinkBtn = 'inline-flex h-5 items-center gap-1 rounded px-1.5 text-[11px] text-destructive hover:bg-destructive/10';
+  const dangerLinkBtn = 'inline-flex h-5 items-center gap-1 rounded px-1.5 text-2xs text-destructive hover:bg-destructive/10';
 
   return (
     <div className="relative flex h-full min-h-0 flex-col bg-background text-foreground">
@@ -243,7 +243,7 @@ export function NacosAccessScreen({ connectionId }: { connectionId: string }) {
           角色
         </button>
         <div className="h-4 w-px shrink-0 bg-border" />
-        <span className="text-[12px] text-muted-foreground">
+        <span className="text-xs text-muted-foreground">
           访问控制 <span className="text-muted-foreground/60">管理 Nacos 用户和角色权限</span>
         </span>
         <button className={`${opBtn} ml-auto`} disabled={loading} onClick={() => void loadAll()} title="重新加载用户 / 角色 / 权限">
@@ -253,7 +253,7 @@ export function NacosAccessScreen({ connectionId }: { connectionId: string }) {
       </div>
 
       {error ? (
-        <div className="flex min-h-0 flex-1 items-center justify-center gap-2 text-[12px] text-destructive">
+        <div className="flex min-h-0 flex-1 items-center justify-center gap-2 text-xs text-destructive">
           {error}
           <button className="text-primary hover:underline" onClick={() => void loadAll()}>
             重试
@@ -272,7 +272,7 @@ export function NacosAccessScreen({ connectionId }: { connectionId: string }) {
                       value={userKw}
                       onChange={(e) => setUserKw(e.target.value)}
                       placeholder="搜索用户"
-                      className="min-w-0 flex-1 bg-transparent text-[12px] text-foreground outline-none placeholder:text-muted-foreground"
+                      className="min-w-0 flex-1 bg-transparent text-xs text-foreground outline-none placeholder:text-muted-foreground"
                     />
                   </div>
                   <button
@@ -284,9 +284,9 @@ export function NacosAccessScreen({ connectionId }: { connectionId: string }) {
                   </button>
                 </div>
                 <div className="min-h-0 flex-1 overflow-auto py-1">
-                  {loading && (!users || users.length === 0) && <div className="px-3 py-2 text-[11.5px] text-muted-foreground">加载用户…</div>}
+                  {loading && (!users || users.length === 0) && <div className="px-3 py-2 text-2xs text-muted-foreground">加载用户…</div>}
                   {shownUsers.length === 0 && users != null && users.length > 0 && (
-                    <div className="px-3 py-2 text-[11.5px] text-muted-foreground">无匹配「{userKw}」的用户</div>
+                    <div className="px-3 py-2 text-2xs text-muted-foreground">无匹配「{userKw}」的用户</div>
                   )}
                   {shownUsers.map((u) => {
                     const on = selectedUser === u;
@@ -301,8 +301,8 @@ export function NacosAccessScreen({ connectionId }: { connectionId: string }) {
                         }}
                       >
                         <Icon name="user" className={`h-3.5 w-3.5 shrink-0 ${on ? 'text-primary' : 'text-muted-foreground'}`} />
-                        <span className="min-w-0 flex-1 truncate text-[12.5px]">{u}</span>
-                        {isAdmin && <span className="shrink-0 rounded bg-secondary px-1.5 text-[10px] leading-4 text-muted-foreground">Admin</span>}
+                        <span className="min-w-0 flex-1 truncate text-xs">{u}</span>
+                        {isAdmin && <span className="shrink-0 rounded bg-secondary px-1.5 text-2xs leading-4 text-muted-foreground">Admin</span>}
                       </div>
                     );
                   })}
@@ -310,9 +310,9 @@ export function NacosAccessScreen({ connectionId }: { connectionId: string }) {
               </>
             ) : (
               <div className="min-h-0 flex-1 overflow-auto py-1">
-                {loading && (!roles || roles.length === 0) && <div className="px-3 py-2 text-[11.5px] text-muted-foreground">加载角色…</div>}
+                {loading && (!roles || roles.length === 0) && <div className="px-3 py-2 text-2xs text-muted-foreground">加载角色…</div>}
                 {uniqueRoles.length === 0 && roles != null && (
-                  <div className="px-3 py-2 text-[11.5px] text-muted-foreground">
+                  <div className="px-3 py-2 text-2xs text-muted-foreground">
                     （暂无角色。在「用户」页签为用户绑定角色时会自动创建）
                   </div>
                 )}
@@ -325,14 +325,14 @@ export function NacosAccessScreen({ connectionId }: { connectionId: string }) {
                       onClick={() => setSelectedRole(role)}
                     >
                       <Icon name="shield" className={`h-3.5 w-3.5 shrink-0 ${on ? 'text-primary' : 'text-muted-foreground'}`} />
-                      <span className="min-w-0 flex-1 truncate font-mono text-[12.5px]">{role}</span>
-                      <span className="shrink-0 rounded bg-secondary px-1 text-[10px] text-muted-foreground">{count}</span>
+                      <span className="min-w-0 flex-1 truncate font-mono text-xs">{role}</span>
+                      <span className="shrink-0 rounded bg-secondary px-1 text-2xs text-muted-foreground">{count}</span>
                     </div>
                   );
                 })}
               </div>
             )}
-            <div className="flex h-8 shrink-0 items-center border-t border-border px-3 text-[11px] text-muted-foreground">
+            <div className="flex h-8 shrink-0 items-center border-t border-border px-3 text-2xs text-muted-foreground">
               {tab === 'user' ? `共 ${users?.length ?? 0} 个用户` : `共 ${uniqueRoles.length} 个角色`}
             </div>
           </div>
@@ -345,8 +345,8 @@ export function NacosAccessScreen({ connectionId }: { connectionId: string }) {
                 <div className="flex shrink-0 items-start gap-2.5 px-5 pb-3 pt-4">
                   <Icon name="user" className="mt-0.5 h-5 w-5 shrink-0 text-muted-foreground" />
                   <div className="min-w-0 flex-1">
-                    <div className="text-[14px] font-semibold">{selectedUser}</div>
-                    <div className="mt-0.5 text-[11.5px] text-muted-foreground">无数据角色与终端生效的命名空间权限</div>
+                    <div className="text-sm font-semibold">{selectedUser}</div>
+                    <div className="mt-0.5 text-2xs text-muted-foreground">无数据角色与终端生效的命名空间权限</div>
                   </div>
                   <button className={opBtn} disabled={busy} onClick={() => resetPassword(selectedUser)} title="为该用户设置新密码">
                     <Icon name="key-2" className="h-3.5 w-3.5" />
@@ -365,12 +365,12 @@ export function NacosAccessScreen({ connectionId }: { connectionId: string }) {
                 {/* 关联角色 */}
                 <div className="shrink-0 border-t border-border px-5 py-3">
                   <div className="flex items-center gap-2">
-                    <span className="text-[13px] font-semibold">关联角色</span>
-                    <span className="rounded-full border border-border px-1.5 text-[10.5px] leading-4 tabular-nums text-muted-foreground">
+                    <span className="text-md font-semibold">关联角色</span>
+                    <span className="rounded-full border border-border px-1.5 text-2xs leading-4 tabular-nums text-muted-foreground">
                       {(rolesOfUser[selectedUser] ?? []).length}
                     </span>
                     <button
-                      className="ml-auto flex h-6 items-center gap-1 rounded px-1.5 text-[11.5px] text-muted-foreground hover:bg-secondary hover:text-foreground"
+                      className="ml-auto flex h-6 items-center gap-1 rounded px-1.5 text-2xs text-muted-foreground hover:bg-secondary hover:text-foreground"
                       onClick={() => {
                         setEditingRoles((v) => !v);
                         setNewRole('');
@@ -380,7 +380,7 @@ export function NacosAccessScreen({ connectionId }: { connectionId: string }) {
                       {editingRoles ? '完成' : '编辑'}
                     </button>
                   </div>
-                  <div className="mt-0.5 text-[11px] text-muted-foreground">用户角色定义所关联角色的权限。</div>
+                  <div className="mt-0.5 text-2xs text-muted-foreground">用户角色定义所关联角色的权限。</div>
                   <div className="mt-2 flex flex-wrap items-center gap-1.5">
                     {(rolesOfUser[selectedUser] ?? []).map((role) => (
                       <span key={role} className={chipBtn}>
@@ -399,7 +399,7 @@ export function NacosAccessScreen({ connectionId }: { connectionId: string }) {
                       </span>
                     ))}
                     {(rolesOfUser[selectedUser] ?? []).length === 0 && !editingRoles && (
-                      <span className="text-[11.5px] text-muted-foreground">（未关联任何角色）</span>
+                      <span className="text-2xs text-muted-foreground">（未关联任何角色）</span>
                     )}
                     {editingRoles && (
                       <input
@@ -408,7 +408,7 @@ export function NacosAccessScreen({ connectionId }: { connectionId: string }) {
                         onKeyDown={(e) => e.key === 'Enter' && bindRole(selectedUser, newRole)}
                         placeholder="输入角色名，Enter 绑定（不存在则创建）"
                         disabled={busy}
-                        className="h-6 w-56 rounded-md border border-border bg-background px-2 text-[11.5px] text-foreground outline-none focus:border-primary"
+                        className="h-6 w-56 rounded-md border border-border bg-background px-2 text-2xs text-foreground outline-none focus:border-primary"
                       />
                     )}
                   </div>
@@ -416,9 +416,9 @@ export function NacosAccessScreen({ connectionId }: { connectionId: string }) {
 
                 {/* 有效权限 */}
                 <div className="shrink-0 border-t border-border px-5 py-3">
-                  <div className="text-[13px] font-semibold">有效权限</div>
-                  <div className="mt-0.5 text-[11px] text-muted-foreground">合并显示所有权限，并标明每项权限的来源角色。</div>
-                  <table className="mt-2 w-full border-collapse text-[12px]" style={{ tableLayout: 'fixed' }}>
+                  <div className="text-md font-semibold">有效权限</div>
+                  <div className="mt-0.5 text-2xs text-muted-foreground">合并显示所有权限，并标明每项权限的来源角色。</div>
+                  <table className="mt-2 w-full border-collapse text-xs" style={{ tableLayout: 'fixed' }}>
                     <thead>
                       <tr className="border-b border-border bg-muted/50 text-left text-muted-foreground">
                         <th className="w-1/2 px-3 py-1.5 font-normal">命名空间</th>
@@ -438,13 +438,13 @@ export function NacosAccessScreen({ connectionId }: { connectionId: string }) {
                           <tr key={`${p.role}:${p.resource}:${p.action}:${i}`} className="border-b border-border/60">
                             <td className="px-3 py-1.5">
                               <span className="block truncate">{resourceLabel(p.resource)}</span>
-                              <span className="block truncate font-mono text-[10.5px] text-muted-foreground">{p.resource}</span>
+                              <span className="block truncate font-mono text-2xs text-muted-foreground">{p.resource}</span>
                             </td>
                             <td className="px-3 py-1.5">
-                              <span className={`inline-flex rounded border px-1.5 text-[11px] leading-4 ${actionCls(p.action)}`}>{actionLabel(p.action)}</span>
+                              <span className={`inline-flex rounded border px-1.5 text-2xs leading-4 ${actionCls(p.action)}`}>{actionLabel(p.action)}</span>
                             </td>
                             <td className="px-3 py-1.5">
-                              <span className="inline-flex rounded border border-border px-1.5 font-mono text-[11px] leading-4 text-muted-foreground">{p.role}</span>
+                              <span className="inline-flex rounded border border-border px-1.5 font-mono text-2xs leading-4 text-muted-foreground">{p.role}</span>
                             </td>
                           </tr>
                         ))
@@ -456,7 +456,7 @@ export function NacosAccessScreen({ connectionId }: { connectionId: string }) {
             )}
 
             {tab === 'user' && !selectedUser && (
-              <div className="flex flex-1 items-center justify-center text-[12px] text-muted-foreground">在左侧选择一个用户</div>
+              <div className="flex flex-1 items-center justify-center text-xs text-muted-foreground">在左侧选择一个用户</div>
             )}
 
             {tab === 'role' && selectedRole && (
@@ -465,10 +465,10 @@ export function NacosAccessScreen({ connectionId }: { connectionId: string }) {
                 <div className="flex shrink-0 items-start gap-2.5 px-5 pb-3 pt-4">
                   <Icon name="shield" className="mt-0.5 h-5 w-5 shrink-0 text-muted-foreground" />
                   <div className="min-w-0 flex-1">
-                    <div className="truncate font-mono text-[14px] font-semibold" title={selectedRole}>
+                    <div className="truncate font-mono text-sm font-semibold" title={selectedRole}>
                       {selectedRole}
                     </div>
-                    <div className="mt-0.5 text-[11.5px] text-muted-foreground">
+                    <div className="mt-0.5 text-2xs text-muted-foreground">
                       绑定用户 {(roles ?? []).filter((r) => r.role === selectedRole).length} 个 · 权限 {(permCache[selectedRole] ?? []).length} 条
                     </div>
                   </div>
@@ -480,7 +480,7 @@ export function NacosAccessScreen({ connectionId }: { connectionId: string }) {
 
                 {/* 绑定的用户 */}
                 <div className="shrink-0 border-t border-border px-5 py-3">
-                  <div className="text-[13px] font-semibold">绑定用户</div>
+                  <div className="text-md font-semibold">绑定用户</div>
                   <div className="mt-1.5 flex flex-wrap gap-1.5">
                     {(roles ?? []).filter((r) => r.role === selectedRole).map((r) => (
                       <span key={`${r.role}:${r.username}`} className={chipBtn}>
@@ -497,15 +497,15 @@ export function NacosAccessScreen({ connectionId }: { connectionId: string }) {
                       </span>
                     ))}
                     {(roles ?? []).filter((r) => r.role === selectedRole).length === 0 && (
-                      <span className="text-[11.5px] text-muted-foreground">（未绑定用户，可在「用户」页签编辑关联角色）</span>
+                      <span className="text-2xs text-muted-foreground">（未绑定用户，可在「用户」页签编辑关联角色）</span>
                     )}
                   </div>
                 </div>
 
                 {/* 权限表 */}
                 <div className="shrink-0 border-t border-border px-5 py-3">
-                  <div className="text-[13px] font-semibold">命名空间权限</div>
-                  <table className="mt-2 w-full border-collapse text-[12px]" style={{ tableLayout: 'fixed' }}>
+                  <div className="text-md font-semibold">命名空间权限</div>
+                  <table className="mt-2 w-full border-collapse text-xs" style={{ tableLayout: 'fixed' }}>
                     <thead>
                       <tr className="border-b border-border bg-muted/50 text-left text-muted-foreground">
                         <th className="w-1/2 px-3 py-1.5 font-normal">命名空间（资源）</th>
@@ -523,10 +523,10 @@ export function NacosAccessScreen({ connectionId }: { connectionId: string }) {
                           <tr key={`${p.resource}:${p.action}:${i}`} className="border-b border-border/60">
                             <td className="px-3 py-1.5">
                               <span className="block truncate">{resourceLabel(p.resource)}</span>
-                              <span className="block truncate font-mono text-[10.5px] text-muted-foreground">{p.resource}</span>
+                              <span className="block truncate font-mono text-2xs text-muted-foreground">{p.resource}</span>
                             </td>
                             <td className="px-3 py-1.5">
-                              <span className={`inline-flex rounded border px-1.5 text-[11px] leading-4 ${actionCls(p.action)}`}>{actionLabel(p.action)}</span>
+                              <span className={`inline-flex rounded border px-1.5 text-2xs leading-4 ${actionCls(p.action)}`}>{actionLabel(p.action)}</span>
                             </td>
                             <td className="px-3 py-1.5 text-right">
                               <button
@@ -551,10 +551,10 @@ export function NacosAccessScreen({ connectionId }: { connectionId: string }) {
                       onChange={(e) => setPermResource(e.target.value)}
                       placeholder="资源，如 dev:*:*（全部资源 *:*:*）"
                       disabled={busy}
-                      className="h-7 min-w-0 flex-1 rounded-md border border-border bg-background px-2 font-mono text-[12px] text-foreground outline-none focus:border-primary"
+                      className="h-7 min-w-0 flex-1 rounded-md border border-border bg-background px-2 font-mono text-xs text-foreground outline-none focus:border-primary"
                     />
                     <Select value={permAction} onValueChange={setPermAction} disabled={busy}>
-                      <SelectTrigger className="h-7 w-20 shrink-0 text-[12px]"><SelectValue /></SelectTrigger>
+                      <SelectTrigger className="h-7 w-20 shrink-0 text-xs"><SelectValue /></SelectTrigger>
                       <SelectContent>
                         <SelectItem value="rw">读写</SelectItem>
                         <SelectItem value="r">只读</SelectItem>
@@ -571,7 +571,7 @@ export function NacosAccessScreen({ connectionId }: { connectionId: string }) {
             )}
 
             {tab === 'role' && !selectedRole && (
-              <div className="flex flex-1 items-center justify-center text-[12px] text-muted-foreground">在左侧选择一个角色</div>
+              <div className="flex flex-1 items-center justify-center text-xs text-muted-foreground">在左侧选择一个角色</div>
             )}
           </div>
         </div>
@@ -580,7 +580,7 @@ export function NacosAccessScreen({ connectionId }: { connectionId: string }) {
       {/* toast */}
       {toast && (
         <div
-          className={`absolute right-4 top-12 z-50 flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-[12px] shadow-lg ${
+          className={`absolute right-4 top-12 z-50 flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs shadow-lg ${
             toast.ok ? 'border-success/40 bg-card text-foreground' : 'border-warning/40 bg-card text-warning'
           }`}
         >

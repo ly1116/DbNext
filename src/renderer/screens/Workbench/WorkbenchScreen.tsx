@@ -317,11 +317,11 @@ export function WorkbenchScreen() {
                           title={`${c ? `${c.name} · ${c.host}:${c.port}` : t.connId}（终端会话）`}
                         >
                           <TerminalGlyph />
-                          <span className="max-w-[160px] truncate text-[length:calc(var(--pref-fs)*0.857)]">{label}</span>
+                          <span className="max-w-[160px] truncate text-[length:calc(var(--pref-fs)*0.95)]">{label}</span>
                         </button>
                         <button
                           onClick={() => closeTerminal(t.id)}
-                          className={`flex h-4 w-4 items-center justify-center rounded-full text-[10px] leading-none text-muted-foreground transition-opacity hover:bg-line2/40 hover:text-destructive ${isActive ? 'opacity-70 hover:opacity-100' : 'opacity-0 group-hover:opacity-100'}`}
+                          className={`flex h-4 w-4 items-center justify-center rounded-full text-2xs leading-none text-muted-foreground transition-opacity hover:bg-line2/40 hover:text-destructive ${isActive ? 'opacity-70 hover:opacity-100' : 'opacity-0 group-hover:opacity-100'}`}
                           title="关闭终端"
                         >
                           ✕
@@ -342,11 +342,11 @@ export function WorkbenchScreen() {
                       >
                         <button onClick={() => setActiveEditor(t.id)} className="flex items-center gap-1.5">
                           <FileGlyph />
-                          <span className={`max-w-[160px] truncate text-[length:calc(var(--pref-fs)*0.857)] ${t.preview ? 'italic' : ''}`}>{t.title}</span>
+                          <span className={`max-w-[160px] truncate text-[length:calc(var(--pref-fs)*0.95)] ${t.preview ? 'italic' : ''}`}>{t.title}</span>
                         </button>
                         <button
                           onClick={() => closeEditor(t.id)}
-                          className={`flex h-4 w-4 items-center justify-center rounded-full text-[10px] leading-none text-muted-foreground transition-opacity hover:bg-line2/40 hover:text-destructive ${isActive ? 'opacity-70 hover:opacity-100' : 'opacity-0 group-hover:opacity-100'}`}
+                          className={`flex h-4 w-4 items-center justify-center rounded-full text-2xs leading-none text-muted-foreground transition-opacity hover:bg-line2/40 hover:text-destructive ${isActive ? 'opacity-70 hover:opacity-100' : 'opacity-0 group-hover:opacity-100'}`}
                           title="关闭编辑器标签"
                         >
                           ✕
@@ -379,11 +379,11 @@ export function WorkbenchScreen() {
                                 <button
                                   key={t.id}
                                   onClick={() => activateTermFromMore(t.id)}
-                                  className={`flex w-full items-center gap-2 px-2.5 py-1 text-left text-[length:calc(var(--pref-fs)*0.857)] ${isActive ? 'bg-secondary text-primary' : 'text-foreground hover:bg-secondary'}`}
+                                  className={`flex w-full items-center gap-2 px-2.5 py-1 text-left text-[length:calc(var(--pref-fs)*0.95)] ${isActive ? 'bg-secondary text-primary' : 'text-foreground hover:bg-secondary'}`}
                                 >
                                   <TerminalGlyph />
                                   <span className="min-w-0 flex-1 truncate">{label}</span>
-                                  <span className="text-[9px] text-muted-foreground">终端</span>
+                                  <span className="text-2xs text-muted-foreground">终端</span>
                                   <span
                                     role="button"
                                     tabIndex={-1}
@@ -455,7 +455,7 @@ export function WorkbenchScreen() {
                             />
                             {t.panes && t.panes.length > 1 && (
                               <button
-                                className="absolute right-2 top-1 z-10 rounded px-1 text-[10px] text-muted-foreground opacity-40 hover:bg-destructive/20 hover:text-destructive hover:opacity-100"
+                                className="absolute right-2 top-1 z-10 rounded px-1 text-2xs text-muted-foreground opacity-40 hover:bg-destructive/20 hover:text-destructive hover:opacity-100"
                                 title="关闭此窗格"
                                 onClick={() => closeTermPane(t.id, p.id)}
                               >✕</button>
@@ -516,11 +516,11 @@ export function WorkbenchScreen() {
                       <button onClick={() => setActiveDbTab(t.id)} className="flex min-w-0 items-center gap-1.5" title={hoverTitle}>
                         {glyph}
                         <TabEnvBadge conn={conn} />
-                        <span className="max-w-[150px] truncate text-[length:calc(var(--pref-fs)*0.857)]">{t.title}</span>
+                        <span className="max-w-[150px] truncate text-[length:calc(var(--pref-fs)*0.95)]">{t.title}</span>
                       </button>
                       <button
                         onClick={() => closeDbTab(t.id)}
-                        className={`flex h-4 w-4 items-center justify-center rounded-full text-[10px] leading-none text-muted-foreground transition-opacity hover:bg-line2/40 hover:text-destructive ${isActive ? 'opacity-70 hover:opacity-100' : 'opacity-0 group-hover:opacity-100'}`}
+                        className={`flex h-4 w-4 items-center justify-center rounded-full text-2xs leading-none text-muted-foreground transition-opacity hover:bg-line2/40 hover:text-destructive ${isActive ? 'opacity-70 hover:opacity-100' : 'opacity-0 group-hover:opacity-100'}`}
                         title="关闭"
                       >
                         ✕
@@ -554,7 +554,7 @@ export function WorkbenchScreen() {
                                 key={t.id}
                                 onClick={() => activateDbTabFromMore(t.id)}
                                 title={tabHoverTitle(t, conn)}
-                                className={`flex w-full items-center gap-2 px-2.5 py-1 text-left text-[length:calc(var(--pref-fs)*0.857)] ${isActive ? 'bg-secondary text-primary' : 'text-foreground hover:bg-secondary'}`}
+                                className={`flex w-full items-center gap-2 px-2.5 py-1 text-left text-[length:calc(var(--pref-fs)*0.95)] ${isActive ? 'bg-secondary text-primary' : 'text-foreground hover:bg-secondary'}`}
                               >
                                 {glyph}
                                 <TabEnvBadge conn={conn} />
@@ -674,7 +674,7 @@ export function WorkbenchScreen() {
 }
 
 function Empty({ text }: { text: string }) {
-  return <div className="flex h-full w-full items-center justify-center p-6 text-center text-[length:calc(var(--pref-fs)*0.857)] text-muted-foreground">{text}</div>;
+  return <div className="flex h-full w-full items-center justify-center p-6 text-center text-[length:calc(var(--pref-fs)*0.95)] text-muted-foreground">{text}</div>;
 }
 
 /** 最左窄图标导航按钮（切换 数据库树 / SSH 主机树 / 注册与配置树） */
@@ -732,7 +732,7 @@ function SequenceGlyph() {
 }
 function FunctionGlyph() {
   // 函数：斜体 f（与树节点同形同色）
-  return <span className="flex h-3.5 w-3.5 shrink-0 items-center justify-center text-[length:calc(var(--pref-fs)*0.786)] font-semibold italic leading-none text-ai2">f</span>;
+  return <span className="flex h-3.5 w-3.5 shrink-0 items-center justify-center text-[length:calc(var(--pref-fs)*0.9)] font-semibold italic leading-none text-ai2">f</span>;
 }
 function ProcedureGlyph() {
   // 存储过程：齿轮 + 内部闪电（与树节点同形同色）
@@ -760,7 +760,7 @@ function TabEnvBadge({ conn }: { conn: ConnectionSummary | undefined }) {
   return (
     <span className="flex shrink-0 items-center gap-1">
       <span className={`h-1.5 w-1.5 rounded-full ${env.isProd ? 'bg-destructive' : 'bg-primary'}`} />
-      <span className={`text-[9px] leading-[14px] ${env.isProd ? 'text-destructive' : 'text-primary'}`}>
+      <span className={`text-2xs leading-[14px] ${env.isProd ? 'text-destructive' : 'text-primary'}`}>
         {env.label}
       </span>
     </span>
@@ -863,7 +863,7 @@ function TerminalToolbar({
     <button
       title={title}
       onClick={onClick}
-      className={`inline-flex h-7 w-7 items-center justify-center rounded-md text-[12px] transition-colors ${
+      className={`inline-flex h-7 w-7 items-center justify-center rounded-md text-xs transition-colors ${
         active ? 'bg-secondary text-primary' : 'text-muted-foreground hover:bg-secondary hover:text-foreground'
       }`}
     >
@@ -874,10 +874,10 @@ function TerminalToolbar({
   return (
     <div className="relative flex h-9 shrink-0 items-center gap-2 border-b border-border bg-background px-2.5">
       <Icon name="terminal" className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-      <span className="max-w-[180px] truncate text-[13px] font-medium text-foreground" title={hostLabel ?? tab.connId}>
+      <span className="max-w-[180px] truncate text-md font-medium text-foreground" title={hostLabel ?? tab.connId}>
         {hostLabel ?? tab.connId}
       </span>
-      <span className={`inline-flex items-center gap-1 rounded-full border border-border px-1.5 py-[1px] text-[10px] ${badge.text}`} title={`连接状态：${badge.label}`}>
+      <span className={`inline-flex items-center gap-1 rounded-full border border-border px-1.5 py-[1px] text-2xs ${badge.text}`} title={`连接状态：${badge.label}`}>
         <span className={`h-1.5 w-1.5 rounded-full ${badge.dot}`} />
         {badge.label}
       </span>
@@ -891,10 +891,10 @@ function TerminalToolbar({
 
       <div className="ml-auto flex items-center gap-0.5">
         <ToolBtn title="缩小字号" onClick={() => onFontDelta(-1)}>
-          <span className="text-[11px]">A−</span>
+          <span className="text-2xs">A−</span>
         </ToolBtn>
         <ToolBtn title="放大字号" onClick={() => onFontDelta(1)}>
-          <span className="text-[13px] font-semibold">A+</span>
+          <span className="text-md font-semibold">A+</span>
         </ToolBtn>
         <span className="mx-0.5 h-4 w-px bg-border" />
         <ToolBtn title="清屏（Ctrl+L）" onClick={clear}>
@@ -908,13 +908,13 @@ function TerminalToolbar({
         </ToolBtn>
         <span className="mx-0.5 h-4 w-px bg-border" />
         <ToolBtn title="左右分屏（新开独立 shell）" onClick={onSplitH}>
-          <span className="text-[14px] leading-none">⇥</span>
+          <span className="text-sm leading-none">⇥</span>
         </ToolBtn>
         <ToolBtn title="上下分屏（新开独立 shell）" onClick={onSplitV}>
-          <span className="text-[14px] leading-none">⇣</span>
+          <span className="text-sm leading-none">⇣</span>
         </ToolBtn>
         <ToolBtn title="快捷命令（一键发送 / 广播到所有窗格）" onClick={onQuickCommands}>
-          <span className="text-[13px] leading-none">⌘</span>
+          <span className="text-md leading-none">⌘</span>
         </ToolBtn>
         <ToolBtn title="新终端标签（同一主机可开多个）" onClick={onNewTab}>
           <Icon name="plus" className="h-3.5 w-3.5" />
@@ -927,7 +927,7 @@ function TerminalToolbar({
       {infoOpen && connection && (
         <>
           <div className="fixed inset-0 z-40" onClick={() => setInfoOpen(false)} />
-          <div className="absolute left-2 top-full z-50 min-w-[220px] rounded-md border border-border bg-popover px-3 py-2 text-[12px] shadow-lg">
+          <div className="absolute left-2 top-full z-50 min-w-[220px] rounded-md border border-border bg-popover px-3 py-2 text-xs shadow-lg">
             <Row k="主机" v={`${connection.host}:${connection.port}`} />
             <Row k="用户" v={connection.username ?? '—'} />
             <Row k="类型" v={connection.kind} />

@@ -239,16 +239,16 @@ export function NacosTree({ width = 252 }: { width?: number }) {
           <StatusDot status={c.status} />
           <TreeConnIcon kind="nacos" />
           <span className="min-w-0 flex-1 truncate text-foreground">{c.name}</span>
-          <span className="shrink-0 text-[10px] text-muted-foreground">{c.environment === 'prod' ? '生产' : c.environment === 'staging' ? '预发' : '开发'}</span>
+          <span className="shrink-0 text-2xs text-muted-foreground">{c.environment === 'prod' ? '生产' : c.environment === 'staging' ? '预发' : '开发'}</span>
         </div>
 
         {/* —— 命名空间子节点（懒加载；服务端鉴权时仅返回有权限的空间）—— */}
         {isOpen && (
           <div className="ml-4 border-l border-border pl-1">
-            {!ns && <div className="py-0.5 pl-2 text-[11px] text-muted-foreground">加载命名空间…</div>}
-            {ns?.loading && (!ns.items || ns.items.length === 0) && <div className="py-0.5 pl-2 text-[11px] text-muted-foreground">加载命名空间…</div>}
+            {!ns && <div className="py-0.5 pl-2 text-2xs text-muted-foreground">加载命名空间…</div>}
+            {ns?.loading && (!ns.items || ns.items.length === 0) && <div className="py-0.5 pl-2 text-2xs text-muted-foreground">加载命名空间…</div>}
             {ns?.error && (
-              <div className="py-1 pl-2 pr-1 text-[11px] leading-relaxed text-destructive" title={ns.error}>
+              <div className="py-1 pl-2 pr-1 text-2xs leading-relaxed text-destructive" title={ns.error}>
                 {ns.error}
                 <button className="ml-1 text-primary hover:underline" onClick={() => void fetchNs(c.id)}>
                   重试
@@ -256,7 +256,7 @@ export function NacosTree({ width = 252 }: { width?: number }) {
               </div>
             )}
             {ns && !ns.error && ns.items.length === 0 && !ns.loading && (
-              <div className="py-0.5 pl-2 text-[11px] text-muted-foreground">（无可见 / 有权限的命名空间）</div>
+              <div className="py-0.5 pl-2 text-2xs text-muted-foreground">（无可见 / 有权限的命名空间）</div>
             )}
             {ns?.items.map((item) => (
               <div
@@ -267,7 +267,7 @@ export function NacosTree({ width = 252 }: { width?: number }) {
               >
                 <Icon name="cluster" className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
                 <span className="min-w-0 flex-1 truncate">{item.namespaceId === '' ? 'public' : item.namespaceShowName || item.namespaceId}</span>
-                <span className="shrink-0 rounded bg-secondary px-1 text-[10px] text-muted-foreground">{item.configCount ?? 0}</span>
+                <span className="shrink-0 rounded bg-secondary px-1 text-2xs text-muted-foreground">{item.configCount ?? 0}</span>
               </div>
             ))}
             {/* 用户和角色（访问控制）：固定挂在命名空间之后 */}
@@ -291,7 +291,7 @@ export function NacosTree({ width = 252 }: { width?: number }) {
   return (
     <div className="flex shrink-0 flex-col bg-background" style={{ width }}>
       <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border px-4">
-        <span className="text-[length:calc(var(--pref-fs)*0.786)] font-semibold uppercase tracking-wider text-muted-foreground">注册与配置</span>
+        <span className="text-[length:calc(var(--pref-fs)*0.9)] font-semibold uppercase tracking-wider text-muted-foreground">注册与配置</span>
         <div className="ml-auto flex items-center gap-1">
           <button
             className="flex h-6 w-6 items-center justify-center rounded text-muted-foreground hover:bg-secondary hover:text-foreground"
@@ -334,7 +334,7 @@ export function NacosTree({ width = 252 }: { width?: number }) {
               if (e.key === 'Escape') setFilter('');
             }}
             placeholder="筛选连接…"
-            className="flex-1 bg-transparent text-[length:calc(var(--pref-fs)*0.786)] text-foreground outline-none placeholder:text-muted-foreground"
+            className="flex-1 bg-transparent text-[length:calc(var(--pref-fs)*0.9)] text-foreground outline-none placeholder:text-muted-foreground"
           />
         </div>
       </div>
@@ -357,14 +357,14 @@ export function NacosTree({ width = 252 }: { width?: number }) {
               }}
               onBlur={submitCreate}
               placeholder="文件夹名称，Enter 确认"
-              className="flex-1 bg-transparent text-[length:calc(var(--pref-fs)*0.786)] text-foreground outline-none placeholder:text-muted-foreground"
+              className="flex-1 bg-transparent text-[length:calc(var(--pref-fs)*0.9)] text-foreground outline-none placeholder:text-muted-foreground"
             />
           </div>
         </div>
       )}
 
       <div
-        className="flex-1 overflow-y-auto px-1 py-1 text-[length:calc(var(--pref-fs)*0.857)]"
+        className="flex-1 overflow-y-auto px-1 py-1 text-[length:calc(var(--pref-fs)*0.95)]"
         onDragOver={(e) => {
           // 拖动连接经过树的空白区域：允许放置 = 移出文件夹
           if (!dragConn) return;
@@ -379,7 +379,7 @@ export function NacosTree({ width = 252 }: { width?: number }) {
         }}
       >
         {conns.length === 0 && myFolders.length === 0 && (
-          <div className="px-3 py-6 text-center text-[11px] text-muted-foreground">
+          <div className="px-3 py-6 text-center text-2xs text-muted-foreground">
             暂无 Nacos 连接
             <br />
             点右上角「+」新建
@@ -409,7 +409,7 @@ export function NacosTree({ width = 252 }: { width?: number }) {
                             if (e.key === 'Escape') setRenaming(null);
                           }}
                           onBlur={submitRename}
-                          className="flex-1 rounded border border-primary bg-background px-1.5 py-0.5 text-[length:calc(var(--pref-fs)*0.857)] text-foreground outline-none"
+                          className="flex-1 rounded border border-primary bg-background px-1.5 py-0.5 text-[length:calc(var(--pref-fs)*0.95)] text-foreground outline-none"
                         />
                       </div>
                     ) : (
@@ -451,7 +451,7 @@ export function NacosTree({ width = 252 }: { width?: number }) {
 
                     {!collapsedF[f.id] &&
                       (items.length === 0 ? (
-                        <div className="py-0.5 pl-[1.5rem] pr-2 text-[length:calc(var(--pref-fs)*0.714)] text-muted-foreground">（空）右键连接 → 移动到文件夹</div>
+                        <div className="py-0.5 pl-[1.5rem] pr-2 text-[length:calc(var(--pref-fs)*0.82)] text-muted-foreground">（空）右键连接 → 移动到文件夹</div>
                       ) : (
                         /* 目录内容整体缩进 + 左侧树状引导线，清晰表达 目录 → 连接 的层级 */
                         <div className="ml-3 border-l border-border pl-1">{items.map((c) => renderConn(c))}</div>

@@ -78,7 +78,7 @@ export function ContextMenu({
           /* 带子菜单的项：悬停展开二级面板 */
           <div key={i} className="relative" onMouseEnter={() => setSub(i)}>
             <button
-              className={`flex w-full items-center gap-2 px-3 py-1 text-left text-[12px] ${
+              className={`flex w-full items-center gap-2 px-3 py-1 text-left text-xs ${
                 it.disabled ? 'cursor-not-allowed text-muted-foreground' : it.danger ? 'text-destructive hover:bg-secondary' : 'text-foreground hover:bg-secondary'
               }`}
               disabled={it.disabled}
@@ -100,7 +100,7 @@ export function ContextMenu({
                         onClose();
                         child.onClick?.();
                       }}
-                      className={`flex w-full items-center gap-2 px-3 py-1 text-left text-[12px] ${
+                      className={`flex w-full items-center gap-2 px-3 py-1 text-left text-xs ${
                         child.disabled
                           ? 'cursor-not-allowed text-muted-foreground'
                           : child.danger
@@ -125,7 +125,7 @@ export function ContextMenu({
               onClose();
               it.onClick?.();
             }}
-            className={`flex w-full items-center gap-2 px-3 py-1 text-left text-[12px] ${
+            className={`flex w-full items-center gap-2 px-3 py-1 text-left text-xs ${
               it.disabled
                 ? 'cursor-not-allowed text-muted-foreground'
                 : it.danger

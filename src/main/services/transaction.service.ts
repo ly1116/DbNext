@@ -1,5 +1,5 @@
 import type { QueryResult } from '@shared/types';
-import { getMysql, getMysqlPool, getOracle, getPg, getPgPool, getConnDatabase } from '../clients/manager';
+import { getMysql, getMysqlPool, getOracle, getPg, getPgPool, getConnDatabase, onConnectionLost } from '../clients/manager';
 import { colName, mapPgResult, mysqlColType } from './sql.service';
 import { audit, isWriteSql } from './audit.service';
 
@@ -152,3 +152,6 @@ function release(s: TxSession): void {
 export function defaultDb(connectionId: string): string {
   return getConnDatabase(connectionId);
 }
+
+// 连接断开/出错时自动清理该连接的事务会话（避免悬挂 client 占用连接池）
+onConnectionLost((id) => abortTx(id));

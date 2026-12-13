@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { FullScreenHeader } from '@renderer/components/shell/FullScreenHeader';
 import { ConnectionPicker } from '@renderer/components/common/ConnectionPicker';
+import { DbSchemaPicker } from '@renderer/components/common/DbSchemaPicker';
 import { Button } from '@renderer/components/ui/button';
 import { Input } from '@renderer/components/ui/input';
 import { Badge } from '@renderer/components/ui/badge';
@@ -79,26 +80,22 @@ export function DataDiffScreen() {
   const side = (title: string, tone: string, connId: string, setConn: (v: string) => void, db: string, setDb: (v: string) => void, schema: string, setSchema: (v: string) => void, table: string, setTable: (v: string) => void) => (
     <Card>
       <CardHeader className="pb-2">
-        <CardTitle className="flex items-center gap-2 text-[13px]">
+        <CardTitle className="flex items-center gap-2 text-md">
           <span className={`h-2 w-2 rounded-full ${tone}`} />{title}
         </CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-2">
         <label className="flex items-center gap-2">
-          <span className="w-10 shrink-0 text-[11px] text-muted-foreground">连接</span>
+          <span className="w-10 shrink-0 text-2xs text-muted-foreground">连接</span>
           <ConnectionPicker kind={['mysql', 'postgres', 'oracle']} value={connId} onChange={setConn} placeholder="选择连接…" />
         </label>
         <label className="flex items-center gap-2">
-          <span className="w-10 shrink-0 text-[11px] text-muted-foreground">库/模式</span>
-          <Input value={db} onChange={(e) => setDb(e.target.value)} placeholder="MySQL=库名；PG=库名" className="h-8 flex-1 text-[12px]" />
+          <span className="w-10 shrink-0 text-2xs text-muted-foreground">库/模式</span>
+          <DbSchemaPicker connId={connId} db={db} schema={schema} onDbChange={setDb} onSchemaChange={setSchema} compact />
         </label>
         <label className="flex items-center gap-2">
-          <span className="w-10 shrink-0 text-[11px] text-muted-foreground">Schema</span>
-          <Input value={schema} onChange={(e) => setSchema(e.target.value)} placeholder="public" className="h-8 flex-1 text-[12px]" />
-        </label>
-        <label className="flex items-center gap-2">
-          <span className="w-10 shrink-0 text-[11px] text-muted-foreground">表名</span>
-          <Input value={table} onChange={(e) => setTable(e.target.value)} placeholder="要对比的表" className="h-8 flex-1 text-[12px]" />
+          <span className="w-10 shrink-0 text-2xs text-muted-foreground">表名</span>
+          <Input value={table} onChange={(e) => setTable(e.target.value)} placeholder="要对比的表" className="h-8 flex-1 text-xs" />
         </label>
       </CardContent>
     </Card>
@@ -110,7 +107,7 @@ export function DataDiffScreen() {
         title="数据对比"
         subtitle="以左表为基准，按主键比对右表行差异，生成把右表同步成左表的 SQL"
         actions={result && (
-          <span className="flex items-center gap-2 text-[11px]">
+          <span className="flex items-center gap-2 text-2xs">
             <span className="text-success">+{result.counts.insert}</span>
             <span className="text-warning">~{result.counts.update}</span>
             <span className="text-destructive">-{result.counts.delete}</span>
@@ -122,25 +119,25 @@ export function DataDiffScreen() {
         {/* 左栏：配置 */}
         <div className="flex flex-col gap-3 xl:min-h-0 xl:overflow-auto">
           {side('左表（基准）', 'bg-primary', leftId, setLeftId, leftDb, setLeftDb, leftSchema, setLeftSchema, leftTable, setLeftTable)}
-          <div className="flex items-center gap-2 pl-1 text-[11px] text-muted-foreground">
+          <div className="flex items-center gap-2 pl-1 text-2xs text-muted-foreground">
             <Icon name="arrowRight" className="h-3.5 w-3.5 shrink-0 text-primary" />对比方向（右 → 左）
           </div>
           {side('右表（被同步）', 'bg-warning', rightId, setRightId, rightDb, setRightDb, rightSchema, setRightSchema, rightTable, setRightTable)}
           <Card>
-            <CardHeader className="pb-2"><CardTitle className="text-[13px]">对比选项</CardTitle></CardHeader>
+            <CardHeader className="pb-2"><CardTitle className="text-md">对比选项</CardTitle></CardHeader>
             <CardContent className="flex flex-col gap-2">
               <label className="flex items-center gap-2">
-                <span className="w-16 shrink-0 text-[11px] text-muted-foreground">主键列</span>
-                <Input value={pkCols} onChange={(e) => setPkCols(e.target.value)} placeholder="留空自动推断" className="h-8 flex-1 text-[12px]" />
+                <span className="w-16 shrink-0 text-2xs text-muted-foreground">主键列</span>
+                <Input value={pkCols} onChange={(e) => setPkCols(e.target.value)} placeholder="留空自动推断" className="h-8 flex-1 text-xs" />
               </label>
               <label className="flex items-center gap-2">
-                <span className="w-16 shrink-0 text-[11px] text-muted-foreground">最大行数</span>
-                <Input value={maxRows} onChange={(e) => setMaxRows(e.target.value)} placeholder="10000" className="h-8 flex-1 text-[12px]" />
+                <span className="w-16 shrink-0 text-2xs text-muted-foreground">最大行数</span>
+                <Input value={maxRows} onChange={(e) => setMaxRows(e.target.value)} placeholder="10000" className="h-8 flex-1 text-xs" />
               </label>
             </CardContent>
           </Card>
           {error && <InlineError text={error} tone="prod" />}
-          <Button onClick={() => void run()} disabled={running || !leftId || !rightId || !leftTable || !rightTable} className="h-9 w-full text-[12px]">
+          <Button onClick={() => void run()} disabled={running || !leftId || !rightId || !leftTable || !rightTable} className="h-9 w-full text-xs">
             {running ? '对比中…' : '开始对比'}
           </Button>
         </div>
@@ -160,11 +157,11 @@ export function DataDiffScreen() {
                     {f === 'all' ? result.items.length : result.counts[f]}
                   </Button>
                 ))}
-                <span className="text-[11px] text-muted-foreground">
+                <span className="text-2xs text-muted-foreground">
                   相同 {result.counts.same} 行 · 主键 {result.pkCols.join(', ')}
                 </span>
                 {(result.left.truncated || result.right.truncated) && (
-                  <span className="text-[11px] text-warning">⚠ 部分表超过 {maxRows} 行被截断，结果不完整</span>
+                  <span className="inline-flex items-center gap-1 text-2xs text-warning"><Icon name="warning" className="h-3 w-3" /> 部分表超过 {maxRows} 行被截断，结果不完整</span>
                 )}
                 <span className="flex-1" />
                 <Button variant="outline" size="sm" className="h-7" onClick={() => setShowSql((v) => !v)}>{showSql ? '隐藏 SQL' : '查看同步 SQL'}</Button>
@@ -173,12 +170,12 @@ export function DataDiffScreen() {
               {showSql ? (
                 <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-card">
                   <div className="flex h-9 shrink-0 items-center gap-2 border-b border-border px-3">
-                    <span className="text-[12px] font-semibold">同步 SQL（把右表改成左表）</span>
-                    <span className="text-[11px] text-muted-foreground">{result.syncSql.length} 条</span>
+                    <span className="text-xs font-semibold">同步 SQL（把右表改成左表）</span>
+                    <span className="text-2xs text-muted-foreground">{result.syncSql.length} 条</span>
                     <span className="flex-1" />
-                    <Button variant="link" size="sm" className="h-auto p-0 text-[12px]" onClick={() => void copySql()}>{copied ? '已复制' : '复制全部'}</Button>
+                    <Button variant="link" size="sm" className="h-auto p-0 text-xs" onClick={() => void copySql()}>{copied ? '已复制' : '复制全部'}</Button>
                   </div>
-                  <pre className="min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-all p-3 font-mono text-[11px] leading-5">
+                  <pre className="min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-all p-3 font-mono text-2xs leading-5">
                     {result.syncSql.length ? result.syncSql.join('\n') : '-- 无差异，无需同步'}
                   </pre>
                 </div>
@@ -186,7 +183,7 @@ export function DataDiffScreen() {
                 <Empty text="没有匹配的差异" />
               ) : (
                 <div className="min-h-0 flex-1 overflow-auto rounded-lg border border-border">
-                  <table className="w-full border-collapse text-[12px]">
+                  <table className="w-full border-collapse text-xs">
                     <thead className="sticky top-0 z-10 bg-muted/80 backdrop-blur">
                       <tr className="border-b border-border text-left text-muted-foreground">
                         <th className="px-2 py-1.5 font-medium">类型</th>

@@ -27,11 +27,11 @@ export function FullScreenHeader({
     <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border px-4" style={{ height: 40 }}>
       <span className={`h-4 w-1 shrink-0 rounded-full ${accent === 'ai' ? 'bg-secondary' : 'bg-primary'}`} />
       <span className="text-sm font-semibold text-foreground">{title}</span>
-      {subtitle && <span className="truncate text-[11px] text-muted-foreground">{subtitle}</span>}
+      {subtitle && <span className="truncate text-2xs text-muted-foreground">{subtitle}</span>}
       {actions && <div className="text-muted-foreground hover:text-foreground">{actions}</div>}
       <button
         onClick={closeOverlay}
-        className={`${actions ? '' : 'ml-auto '}inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-[13px] transition-colors hover:bg-secondary !h-7 shrink-0 border border-border bg-muted pl-2.5 pr-2`}
+        className={`${actions ? '' : 'ml-auto '}inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md border border-border bg-muted px-2.5 text-xs transition-colors hover:bg-secondary`}
         title="关闭（Esc）"
       >
         <Icon name="close" className="h-3.5 w-3.5"  />

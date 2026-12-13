@@ -2,6 +2,7 @@ import oracledb from 'oracledb';
 import type { DataTransferMode, DataTransferProgress, DataTransferSpec, DbColumn, DbForeignKey, DbIndex } from '@shared/types';
 import { getMysql, getPg, getOracle, getMysqlPool, getPgPool } from '../clients/manager';
 import { getConnection } from '../services/connection-store';
+import { audit } from './audit.service';
 import { listColumns, listIndexes, listForeignKeys, getViewDefinition, getFunctionDefinition, getSequenceInfo } from './sql.service';
 import type { DbSequenceInfo } from '@shared/types';
 
@@ -544,7 +545,21 @@ class TargetWriter {
   /** 分批参数化插入一批行（rows 键大小写不敏感匹配列名）。
    *  返回实际插入行数；当 pkCols 提供且目标为 PG/MySQL 时，对主键冲突行采用「跳过」策略，
    *  避免因源端主键重复 / 重跑导致整表数据写入中断。无 PK 时退化为普通 INSERT（行为不变）。 */
+  /** 批量写入（审计包装：记录行数/成功失败，SQL 文本不记以免日志爆炸） */
   async insertRows(table: string, cols: DbColumn[], rows: Record<string, unknown>[], pkCols?: string[]): Promise<number> {
+    if (!rows.length) return 0;
+    const start = Date.now();
+    try {
+      const n = await this.insertRowsInner(table, cols, rows, pkCols);
+      audit({ connId: this.connId, db: this.db, sql: `/* TRANSFER INSERT ${table} × ${n} */`, ok: true, elapsedMs: Date.now() - start, affectedRows: n, source: 'transfer' });
+      return n;
+    } catch (e) {
+      audit({ connId: this.connId, db: this.db, sql: `/* TRANSFER INSERT ${table} 失败 */`, ok: false, elapsedMs: Date.now() - start, source: 'transfer' });
+      throw e;
+    }
+  }
+
+  private async insertRowsInner(table: string, cols: DbColumn[], rows: Record<string, unknown>[], pkCols?: string[]): Promise<number> {
     if (!rows.length) return 0;
     const names = cols.map((c) => c.name);
     const colList = names.map((n) => qi(this.d, n)).join(', ');

@@ -66,7 +66,7 @@ function RoutineBrowserTab({ connId, kind, pgDb, schema }: { connId: string; kin
         title={label}
         subtitle={
           <>
-            <span className="inline-flex shrink-0 items-center rounded-md border border-border bg-secondary px-1.5 text-[length:calc(var(--pref-fs)*0.714)] font-medium leading-[18px] text-secondary-foreground">{dialectLabel}</span>
+            <span className="inline-flex shrink-0 items-center rounded-md border border-border bg-secondary px-1.5 text-[length:calc(var(--pref-fs)*0.82)] font-medium leading-[18px] text-secondary-foreground">{dialectLabel}</span>
             <span className="truncate font-mono">{schema}</span>
             {!loading && !error && <span className="truncate">{filtered.length}{k ? ` / ${names.length}` : ''} 个{label}</span>}
           </>
@@ -88,15 +88,15 @@ function RoutineBrowserTab({ connId, kind, pgDb, schema }: { connId: string; kin
             {error ? (
               <ErrorBox message={error} onRetry={() => void loadAll()} />
             ) : loading ? (
-              <div className="p-3 text-[length:calc(var(--pref-fs)*0.786)] text-muted-foreground">加载{label}列表…</div>
+              <div className="p-3 text-[length:calc(var(--pref-fs)*0.9)] text-muted-foreground">加载{label}列表…</div>
             ) : filtered.length === 0 ? (
-              <div className="p-6 text-center text-[length:calc(var(--pref-fs)*0.786)] text-muted-foreground">
+              <div className="p-6 text-center text-[length:calc(var(--pref-fs)*0.9)] text-muted-foreground">
                 {names.length === 0 ? `该 schema 下没有${label}` : '无匹配项'}
               </div>
             ) : (
-              <table className="w-full table-fixed border-collapse text-[length:calc(var(--pref-fs)*0.786)]">
+              <table className="w-full table-fixed border-collapse text-[length:calc(var(--pref-fs)*0.9)]">
                 <thead className="sticky top-0 z-10">
-                  <tr className="bg-muted text-left text-[length:calc(var(--pref-fs)*0.714)] tracking-wide text-muted-foreground">
+                  <tr className="bg-muted text-left text-[length:calc(var(--pref-fs)*0.82)] tracking-wide text-muted-foreground">
                     <th className="border-b border-border px-3 py-1.5 font-medium">名称</th>
                   </tr>
                 </thead>
@@ -125,7 +125,7 @@ function RoutineBrowserTab({ connId, kind, pgDb, schema }: { connId: string; kin
         {sel ? (
           <RoutineStudio key={sel} connId={connId} pgDb={pgDb} schema={schema} name={sel} kind={kind} embedded />
         ) : (
-          <div className="flex min-w-0 flex-1 items-center justify-center rounded-lg border border-border bg-card text-[length:calc(var(--pref-fs)*0.786)] text-muted-foreground shadow-sm">
+          <div className="flex min-w-0 flex-1 items-center justify-center rounded-lg border border-border bg-card text-[length:calc(var(--pref-fs)*0.9)] text-muted-foreground shadow-sm">
             请选择左侧{label}
           </div>
         )}
@@ -192,14 +192,14 @@ function CreateSeqDialog({
         onMouseDown={(e) => e.stopPropagation()}
       >
         <div className="px-4 pt-3.5">
-          <div className="text-[length:calc(var(--pref-fs)*0.929)] font-semibold text-foreground">新建序列</div>
-          <div className="mt-0.5 text-[length:calc(var(--pref-fs)*0.714)] text-muted-foreground">
+          <div className="text-[length:calc(var(--pref-fs)*1)] font-semibold text-foreground">新建序列</div>
+          <div className="mt-0.5 text-[length:calc(var(--pref-fs)*0.82)] text-muted-foreground">
             <span className="font-mono">{schema}</span> · 未填写的选项取数据库默认值
           </div>
         </div>
         <div className="space-y-2 px-4 pt-3">
           <div className="flex items-center gap-2">
-            <span className="w-14 shrink-0 text-right text-[12px] text-muted-foreground">名称</span>
+            <span className="w-14 shrink-0 text-right text-xs text-muted-foreground">名称</span>
             <Input
               ref={inputRef}
               value={name}
@@ -210,24 +210,24 @@ function CreateSeqDialog({
               }}
               placeholder="序列名"
               spellCheck={false}
-              className="h-7 flex-1 text-[12px]"
+              className="h-7 flex-1 text-xs"
             />
           </div>
           {rows.map(([label, val, ph, set]) => (
             <div key={label} className="flex items-center gap-2">
-              <span className="w-14 shrink-0 text-right text-[12px] text-muted-foreground">{label}</span>
+              <span className="w-14 shrink-0 text-right text-xs text-muted-foreground">{label}</span>
               <Input
                 value={val}
                 onChange={(e) => set(e.target.value)}
                 placeholder={ph}
                 spellCheck={false}
-                className="h-7 flex-1 text-[12px]"
+                className="h-7 flex-1 text-xs"
               />
             </div>
           ))}
           <div className="flex items-center gap-2">
             <span className="w-14 shrink-0" />
-            <label className="flex cursor-pointer select-none items-center gap-1.5 text-[12px] text-muted-foreground">
+            <label className="flex cursor-pointer select-none items-center gap-1.5 text-xs text-muted-foreground">
               <input
                 type="checkbox"
                 checked={cycle}
@@ -238,7 +238,7 @@ function CreateSeqDialog({
             </label>
           </div>
           {sql && (
-            <div className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-[length:calc(var(--pref-fs)*0.714)] leading-relaxed text-muted-foreground" title="将执行的 SQL">
+            <div className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-[length:calc(var(--pref-fs)*0.82)] leading-relaxed text-muted-foreground" title="将执行的 SQL">
               {sql}
             </div>
           )}
@@ -425,8 +425,8 @@ export function SequenceTab({ connId, pgDb, schema, name }: { connId: string; pg
   if (isMysql) {
     return (
       <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 p-6 text-center">
-        <div className="text-[length:calc(var(--pref-fs)*0.929)] font-semibold text-foreground">MySQL 不支持序列对象</div>
-        <div className="text-[length:calc(var(--pref-fs)*0.786)] text-muted-foreground">MySQL 使用 AUTO_INCREMENT 自增列替代序列，请在表结构中查看自增列。</div>
+        <div className="text-[length:calc(var(--pref-fs)*1)] font-semibold text-foreground">MySQL 不支持序列对象</div>
+        <div className="text-[length:calc(var(--pref-fs)*0.9)] text-muted-foreground">MySQL 使用 AUTO_INCREMENT 自增列替代序列，请在表结构中查看自增列。</div>
       </div>
     );
   }
@@ -441,7 +441,7 @@ export function SequenceTab({ connId, pgDb, schema, name }: { connId: string; pg
         title="序列"
         subtitle={
           <>
-            <span className="inline-flex shrink-0 items-center rounded-md border border-border bg-secondary px-1.5 text-[length:calc(var(--pref-fs)*0.714)] font-medium leading-[18px] text-secondary-foreground">{dialectLabel}</span>
+            <span className="inline-flex shrink-0 items-center rounded-md border border-border bg-secondary px-1.5 text-[length:calc(var(--pref-fs)*0.82)] font-medium leading-[18px] text-secondary-foreground">{dialectLabel}</span>
             <span className="truncate font-mono">{schema}</span>
             {!loading && !error && <span className="truncate">{filtered.length}{k ? ` / ${names.length}` : ''} 个序列</span>}
           </>
@@ -449,7 +449,7 @@ export function SequenceTab({ connId, pgDb, schema, name }: { connId: string; pg
         search={{ value: kw, onChange: setKw, placeholder: '筛选序列名…' }}
         actions={
           <>
-            {msg && <span className={`shrink-0 text-[length:calc(var(--pref-fs)*0.786)] ${msg.err ? 'text-destructive' : 'text-success'}`}>{msg.text}</span>}
+            {msg && <span className={`shrink-0 text-[length:calc(var(--pref-fs)*0.9)] ${msg.err ? 'text-destructive' : 'text-success'}`}>{msg.text}</span>}
             <Button variant="outline" size="sm" onClick={() => void loadAll()} disabled={loading} title="重新读取序列列表">
               <Icon name="refresh-4" className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`}  />
               刷新
@@ -470,13 +470,13 @@ export function SequenceTab({ connId, pgDb, schema, name }: { connId: string; pg
             {error ? (
               <ErrorBox message={error} onRetry={() => void loadAll()} />
             ) : loading ? (
-              <div className="p-3 text-[length:calc(var(--pref-fs)*0.786)] text-muted-foreground">加载序列列表…</div>
+              <div className="p-3 text-[length:calc(var(--pref-fs)*0.9)] text-muted-foreground">加载序列列表…</div>
             ) : filtered.length === 0 ? (
-              <div className="p-6 text-center text-[length:calc(var(--pref-fs)*0.786)] text-muted-foreground">
+              <div className="p-6 text-center text-[length:calc(var(--pref-fs)*0.9)] text-muted-foreground">
                 {names.length === 0 ? '该 schema 下没有序列' : '无匹配序列'}
               </div>
             ) : (
-              <table className="w-full table-fixed border-collapse text-[length:calc(var(--pref-fs)*0.786)]">
+              <table className="w-full table-fixed border-collapse text-[length:calc(var(--pref-fs)*0.9)]">
                 <colgroup>
                   <col className="w-[42%]" />
                   <col className="w-[22%]" />
@@ -484,7 +484,7 @@ export function SequenceTab({ connId, pgDb, schema, name }: { connId: string; pg
                   <col className="w-[18%]" />
                 </colgroup>
                 <thead className="sticky top-0 z-10">
-                  <tr className="bg-muted text-left text-[length:calc(var(--pref-fs)*0.714)] tracking-wide text-muted-foreground">
+                  <tr className="bg-muted text-left text-[length:calc(var(--pref-fs)*0.82)] tracking-wide text-muted-foreground">
                     <th className="border-b border-border px-3 py-1.5 font-medium">序列名</th>
                     <th className="border-b border-border px-3 py-1.5 text-right font-medium">当前值</th>
                     <th className="border-b border-border px-3 py-1.5 text-right font-medium">步长</th>
@@ -517,22 +517,22 @@ export function SequenceTab({ connId, pgDb, schema, name }: { connId: string; pg
         {/* 右：选中序列详情 */}
         <div className="flex min-w-[320px] max-w-[460px] flex-1 flex-col overflow-hidden rounded-lg border border-border bg-card shadow-sm">
           {!info ? (
-            <div className="flex flex-1 items-center justify-center p-6 text-center text-[length:calc(var(--pref-fs)*0.786)] text-muted-foreground">
+            <div className="flex flex-1 items-center justify-center p-6 text-center text-[length:calc(var(--pref-fs)*0.9)] text-muted-foreground">
               {sel ? '读取序列信息失败' : '请选择左侧序列'}
             </div>
           ) : (
             <>
               <div className="shrink-0 border-b border-border px-4 py-3">
-                <div className="truncate font-mono text-[length:calc(var(--pref-fs)*0.929)] font-semibold text-foreground">{sel}</div>
-                <div className="mt-0.5 text-[length:calc(var(--pref-fs)*0.714)] text-muted-foreground">{schema}</div>
-                <div className="mt-2.5 flex items-baseline gap-2 text-[length:calc(var(--pref-fs)*0.786)] text-muted-foreground">
+                <div className="truncate font-mono text-[length:calc(var(--pref-fs)*1)] font-semibold text-foreground">{sel}</div>
+                <div className="mt-0.5 text-[length:calc(var(--pref-fs)*0.82)] text-muted-foreground">{schema}</div>
+                <div className="mt-2.5 flex items-baseline gap-2 text-[length:calc(var(--pref-fs)*0.9)] text-muted-foreground">
                   下一个值
-                  <b className="font-mono text-[20px] font-semibold leading-none tabular-nums text-foreground">{predictNext()}</b>
+                  <b className="font-mono text-lg font-semibold leading-none tabular-nums text-foreground">{predictNext()}</b>
                 </div>
               </div>
               <div className="min-h-0 flex-1 overflow-auto px-4 py-3">
-                <div className="mb-1.5 text-[length:calc(var(--pref-fs)*0.714)] text-muted-foreground">属性</div>
-                <table className="w-full border-collapse text-[length:calc(var(--pref-fs)*0.786)]">
+                <div className="mb-1.5 text-[length:calc(var(--pref-fs)*0.82)] text-muted-foreground">属性</div>
+                <table className="w-full border-collapse text-[length:calc(var(--pref-fs)*0.9)]">
                   <tbody>
                     {[
                       ['当前值', info.currentValue == null ? '（尚未调用）' : String(info.currentValue)],
@@ -550,16 +550,16 @@ export function SequenceTab({ connId, pgDb, schema, name }: { connId: string; pg
                 </table>
               </div>
               <div className="flex shrink-0 items-center gap-1 border-t border-border bg-muted px-3 py-2">
-                <Button variant="ghost" size="sm" className="h-6 px-1.5 text-[length:calc(var(--pref-fs)*0.714)]" onClick={() => void takeNext()} disabled={busy} title="推进序列并取回下一个值">
+                <Button variant="ghost" size="sm" className="h-6 px-1.5 text-[length:calc(var(--pref-fs)*0.82)]" onClick={() => void takeNext()} disabled={busy} title="推进序列并取回下一个值">
                   取下一个值
                 </Button>
-                <Button variant="ghost" size="sm" className="h-6 px-1.5 text-[length:calc(var(--pref-fs)*0.714)]" onClick={() => void setCurrent()} disabled={busy}>
+                <Button variant="ghost" size="sm" className="h-6 px-1.5 text-[length:calc(var(--pref-fs)*0.82)]" onClick={() => void setCurrent()} disabled={busy}>
                   设置当前值…
                 </Button>
-                <Button variant="ghost" size="sm" className="h-6 px-1.5 text-[length:calc(var(--pref-fs)*0.714)]" onClick={() => void rename()} disabled={busy}>
+                <Button variant="ghost" size="sm" className="h-6 px-1.5 text-[length:calc(var(--pref-fs)*0.82)]" onClick={() => void rename()} disabled={busy}>
                   重命名
                 </Button>
-                <Button variant="ghost" size="sm" className="ml-auto h-6 px-1.5 text-[length:calc(var(--pref-fs)*0.714)] hover:text-destructive" onClick={() => void drop()} disabled={busy}>
+                <Button variant="ghost" size="sm" className="ml-auto h-6 px-1.5 text-[length:calc(var(--pref-fs)*0.82)] hover:text-destructive" onClick={() => void drop()} disabled={busy}>
                   删除
                 </Button>
               </div>

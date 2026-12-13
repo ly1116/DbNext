@@ -168,7 +168,9 @@ function dedup(list: string[]): string[] {
  * 返回 Monaco CompletionItem[]；由 SqlEditor 注册为 registerCompletionItemProvider。
  * 触发字符含 '.'，保证 `表.` / `别名.` 后自动弹出字段候选。
  */
-export function makeMonacoSqlItems(schema: Record<string, string[]>, dialect?: Dialect) {
+export type FkInfo = { table: string; columns: string[]; refTable: string; refColumns: string[] };
+
+export function makeMonacoSqlItems(schema: Record<string, string[]>, dialect?: Dialect, fkMap?: Record<string, FkInfo[]>) {
   const idx = indexSchema(schema);
   const keywords = dedup([...BASE_KEYWORDS, ...(dialect ? DIALECT_KEYWORDS[dialect] : [])]);
   const funcMap = new Map<string, string>();
@@ -182,6 +184,38 @@ export function makeMonacoSqlItems(schema: Record<string, string[]>, dialect?: D
     const item = (label: string, kind: 'keyword' | 'function' | 'property' | 'type', boost: number, detail?: string) => ({
       label, insertText: label, kind, boost, ...(detail ? { detail } : {}),
     });
+
+    // JOIN 建议：光标前是 JOIN <部分表名> 时，优先推荐与当前 FROM 表有外键关系的表
+    const joinM = before.match(/\bJOIN\s+([\w$]*)$/i);
+    if (joinM && fkMap && Object.keys(fkMap).length) {
+      const { tables } = parseTables(before);
+      const related: string[] = [];
+      for (const t of tables) {
+        const base = t.split('.').pop()?.toLowerCase() ?? '';
+        const fks = fkMap[base] ?? fkMap[t] ?? [];
+        for (const fk of fks) {
+          const target = fk.refTable.split('.').pop() ?? fk.refTable;
+          if (!related.includes(target)) related.push(target);
+          // 反向：以 target 为源表的关系
+          for (const [src, list] of Object.entries(fkMap)) {
+            if (src.toLowerCase() !== target.toLowerCase()) continue;
+            for (const back of list) {
+              const bt = back.refTable.split('.').pop() ?? back.refTable;
+              if (!related.includes(bt)) related.push(bt);
+            }
+          }
+        }
+      }
+      if (related.length) {
+        return related.map((t) => ({
+          label: t,
+          insertText: t,
+          kind: 'type' as const,
+          boost: 100,
+          detail: `JOIN 建议（外键关联）`,
+        }));
+      }
+    }
 
     if (token.endsWith('.')) {
       const head = unquote(token.slice(0, -1)).toLowerCase();

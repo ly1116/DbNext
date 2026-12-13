@@ -95,7 +95,7 @@ export function WorkbenchStatusBar() {
       <span className="sep" />
 
       {/* 环境（朴素 chip） */}
-      <span className="chip h-[18px] px-1.5 text-[10px]">{ENV_LABEL[conn.environment]}</span>
+      <span className="chip h-[18px] px-1.5 text-2xs">{ENV_LABEL[conn.environment]}</span>
 
       <span className="sep" />
 

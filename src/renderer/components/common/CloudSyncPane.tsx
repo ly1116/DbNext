@@ -198,7 +198,7 @@ export function CloudSyncPane() {
   };
 
   return (
-    <div className="space-y-4 text-[12px]">
+    <div className="space-y-4 text-xs">
       {connections.length === 0 && <Empty text="当前没有任何连接可同步。先在工作台新建连接。" />}
 
       {/* —— Gitee 云同步 —— */}
@@ -238,7 +238,7 @@ export function CloudSyncPane() {
             </div>
           </Field>
 
-          <p className="text-[11px] leading-relaxed text-muted-foreground">
+          <p className="text-2xs leading-relaxed text-muted-foreground">
             令牌在 <span className="text-foreground">gitee.com → 设置 → 私人令牌</span> 生成，勾选 <b>gists</b> 权限。
             全部内容（连接与文件夹 / 主题偏好 / AI 设置）写入<span className="text-foreground">同一个私有 gist</span>，
             以<span className="text-foreground">明文 JSON</span>写入（含连接凭据），Gitee 侧即为明文；请务必使用私有 gist，且令牌仅授予 gists 权限。<br />
@@ -266,9 +266,9 @@ export function CloudSyncPane() {
           </div>
 
           {cfg?.syncedAt && (
-            <div className="text-[11px] text-muted-foreground">上次同步：{new Date(cfg.syncedAt).toLocaleString()}</div>
+            <div className="text-2xs text-muted-foreground">上次同步：{new Date(cfg.syncedAt).toLocaleString()}</div>
           )}
-          {savedAt && <div className="text-[11px] text-success">配置已保存（{savedAt}）</div>}
+          {savedAt && <div className="text-2xs text-success">配置已保存（{savedAt}）</div>}
         </div>
       </div>
 
@@ -299,10 +299,10 @@ export function CloudSyncPane() {
                 onChange={(e) => void patchAuto({ pullOnStartup: e.target.checked })}
                 className="h-3.5 w-3.5 accent-primary"
               />
-              <span className="text-[11px] text-muted-foreground">程序打开时自动从云上拉取最新（配置了令牌与主片段后生效）</span>
+              <span className="text-2xs text-muted-foreground">程序打开时自动从云上拉取最新（配置了令牌与主片段后生效）</span>
             </label>
           </Field>
-          <p className="text-[11px] leading-relaxed text-muted-foreground">
+          <p className="text-2xs leading-relaxed text-muted-foreground">
             「改动立即上传」监听连接、文件夹、偏好与 AI 设置的变化，停顿约 8 秒后自动推送（避免频繁改动连续请求）。
           </p>
         </div>
@@ -314,7 +314,7 @@ export function CloudSyncPane() {
       {/* —— 本地备份 / 恢复 —— */}
       <div className="rounded-lg border border-border bg-background p-4">
         <div className="mb-2 text-foreground">本地备份与恢复</div>
-        <div className="text-[11px] text-muted-foreground">将连接配置导出为加密 profile 文件，或导入他人/他机的 profile（离线迁移用）。</div>
+        <div className="text-2xs text-muted-foreground">将连接配置导出为加密 profile 文件，或导入他人/他机的 profile（离线迁移用）。</div>
         <div className="mt-2 flex items-center gap-2">
           <button disabled={localBusy} onClick={() => void doExport()} className="rounded bg-primary px-3 py-1.5 font-medium text-white hover:bg-primary disabled:opacity-60">导出</button>
           <button disabled={localBusy} onClick={() => void doImport()} className="rounded border border-border px-3 py-1.5 text-foreground hover:bg-secondary disabled:opacity-60">导入</button>
@@ -323,7 +323,7 @@ export function CloudSyncPane() {
         {localErr && <ErrorBox message={localErr} />}
       </div>
 
-      <p className="text-[11px] leading-relaxed text-muted-foreground">
+      <p className="text-2xs leading-relaxed text-muted-foreground">
         凭据（口令/私钥/API Key）在本地经本机保险箱加密；云同步按需求<span className="text-foreground">明文</span>写入私有 gist，
         含连接凭据与全部设置（含主题）。请仅用私有 gist，并妥善保管 Gitee 令牌。
       </p>
@@ -333,14 +333,14 @@ export function CloudSyncPane() {
 
 function Badge({ ok, children }: { ok?: boolean; children: React.ReactNode }) {
   return (
-    <span className={`rounded px-1.5 py-0.5 text-[10px] ${ok ? 'bg-success/15 text-success' : 'bg-secondary text-muted-foreground'}`}>{children}</span>
+    <span className={`rounded px-1.5 py-0.5 text-2xs ${ok ? 'bg-success/15 text-success' : 'bg-secondary text-muted-foreground'}`}>{children}</span>
   );
 }
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <label className="flex items-center gap-3">
-      <span className="w-16 shrink-0 text-right text-[11px] text-muted-foreground">{label}</span>
+      <span className="w-16 shrink-0 text-right text-2xs text-muted-foreground">{label}</span>
       <div className="min-w-0 flex-1">{children}</div>
     </label>
   );

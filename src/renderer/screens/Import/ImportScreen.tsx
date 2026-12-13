@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { FullScreenHeader } from '@renderer/components/shell/FullScreenHeader';
 import { ConnectionPicker } from '@renderer/components/common/ConnectionPicker';
+import { DbSchemaPicker } from '@renderer/components/common/DbSchemaPicker';
+import { SectionCard } from '@renderer/components/ui/section-card';
 import { Button } from '@renderer/components/ui/button';
-import { Input } from '@renderer/components/ui/input';
 import { Badge } from '@renderer/components/ui/badge';
 import { api } from '@renderer/api';
 import type { DbColumn } from '@shared/types';
@@ -127,39 +128,36 @@ export function ImportScreen({ initialConnectionId }: { initialConnectionId?: st
       <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 overflow-auto p-3 xl:grid-cols-[minmax(280px,320px)_1fr] xl:overflow-hidden">
         {/* 左栏：配置 */}
         <div className="flex flex-col gap-3 xl:min-h-0 xl:overflow-auto">
-          <div className="rounded-lg border border-border bg-card p-3">
-            <h3 className="mb-2 text-[13px] font-semibold">① 目标表</h3>
+          <SectionCard title="① 目标表">
             <div className="flex flex-col gap-2">
-              <label className="flex items-center gap-2"><span className="w-12 shrink-0 text-[11px] text-muted-foreground">连接</span><ConnectionPicker kind={['mysql', 'postgres', 'oracle']} value={connId} onChange={setConnId} placeholder="选择连接…" /></label>
-              <label className="flex items-center gap-2"><span className="w-12 shrink-0 text-[11px] text-muted-foreground">库</span><Input value={db} onChange={(e) => setDb(e.target.value)} placeholder="留空=默认库" className="h-8 flex-1 text-[12px]" /></label>
-              <label className="flex items-center gap-2"><span className="w-12 shrink-0 text-[11px] text-muted-foreground">Schema</span><Input value={schema} onChange={(e) => setSchema(e.target.value)} placeholder="public" className="h-8 flex-1 text-[12px]" /></label>
+              <label className="flex items-center gap-2"><span className="w-12 shrink-0 text-2xs text-muted-foreground">连接</span><ConnectionPicker kind={['mysql', 'postgres', 'oracle']} value={connId} onChange={setConnId} placeholder="选择连接…" /></label>
+              <label className="flex items-center gap-2"><span className="w-12 shrink-0 text-2xs text-muted-foreground">库</span><DbSchemaPicker connId={connId} db={db} schema={schema} onDbChange={setDb} onSchemaChange={setSchema} compact /></label>
               <label className="flex items-center gap-2">
-                <span className="w-12 shrink-0 text-[11px] text-muted-foreground">表</span>
-                <select value={table} onChange={(e) => setTable(e.target.value)} className="h-8 min-w-0 flex-1 rounded border border-border bg-background px-2 text-[12px]">
+                <span className="w-12 shrink-0 text-2xs text-muted-foreground">表</span>
+                <select value={table} onChange={(e) => setTable(e.target.value)} className="h-8 min-w-0 flex-1 rounded border border-border bg-background px-2 text-xs">
                   <option value="">选择表…</option>
                   {tables.map((t) => <option key={t} value={t}>{t}</option>)}
                 </select>
               </label>
             </div>
-          </div>
+          </SectionCard>
 
-          <div className="rounded-lg border border-border bg-card p-3">
-            <h3 className="mb-2 text-[13px] font-semibold">② 源文件</h3>
+          <SectionCard title="② 源文件">
             <input ref={fileRef} type="file" accept=".csv,.tsv,.txt,.xlsx,.json" className="hidden" onChange={(e) => void pickFile(e.target.files?.[0])} />
             <Button variant="outline" size="sm" className="h-8 w-full" onClick={() => fileRef.current?.click()}>选择文件…</Button>
-            {fileName && <p className="mt-2 truncate text-[11px] text-muted-foreground" title={fileName}>{fileName}</p>}
-            <label className="mt-2 flex items-center gap-2 text-[11px]">
+            {fileName && <p className="mt-2 truncate text-2xs text-muted-foreground" title={fileName}>{fileName}</p>}
+            <label className="mt-2 flex items-center gap-2 text-2xs">
               <input type="checkbox" checked={hasHeader} onChange={(e) => setHasHeader(e.target.checked)} className="accent-primary" />
               首行是列名
             </label>
-          </div>
+          </SectionCard>
 
           {error && <InlineError text={error} tone="prod" />}
-          {msg && <div className="text-[12px] text-success">{msg}</div>}
-          <Button onClick={() => void doImport()} disabled={busy || !sheet || !table || !mappedCols.length || !dataRows.length} className="h-9 w-full text-[12px]">
+          {msg && <div className="text-xs text-success">{msg}</div>}
+          <Button onClick={() => void doImport()} disabled={busy || !sheet || !table || !mappedCols.length || !dataRows.length} className="h-9 w-full text-xs">
             {busy ? '导入中…' : `导入 ${dataRows.length} 行`}
           </Button>
-          <p className="px-1 text-[11px] leading-relaxed text-muted-foreground">
+          <p className="px-1 text-2xs leading-relaxed text-muted-foreground">
             目标列必填映射；空单元格写入 NULL。数值列按正则识别，其余按字符串处理。建议先在小表验证。
           </p>
         </div>
@@ -170,20 +168,20 @@ export function ImportScreen({ initialConnectionId }: { initialConnectionId?: st
             <Empty text="选择源文件后显示字段映射与数据预览" />
           ) : (
             <>
-              <div className="shrink-0 rounded-lg border border-border bg-card p-3">
-                <div className="mb-2 flex items-center gap-2">
-                  <h3 className="text-[13px] font-semibold">③ 字段映射</h3>
-                  <Badge variant="secondary" className="border-0 text-[10px]">{mappedCols.length}/{sheet.headers.length} 已映射</Badge>
-                </div>
+              <SectionCard
+                title="③ 字段映射"
+                className="shrink-0"
+                actions={<Badge variant="secondary" className="border-0 text-2xs">{mappedCols.length}/{sheet.headers.length} 已映射</Badge>}
+              >
                 <div className="grid grid-cols-[1fr_24px_1fr] gap-1.5">
                   {sheet.headers.map((h, i) => (
                     <div key={i} className="contents">
-                      <div className="truncate rounded bg-muted/50 px-2 py-1.5 text-[11px]" title={h}>{h || `列 ${i + 1}`}</div>
+                      <div className="truncate rounded bg-muted/50 px-2 py-1.5 text-2xs" title={h}>{h || `列 ${i + 1}`}</div>
                       <div className="flex items-center justify-center text-muted-foreground">→</div>
                       <select
                         value={mapping[i] ?? ''}
                         onChange={(e) => setMapping((m) => ({ ...m, [i]: e.target.value }))}
-                        className="h-7 min-w-0 rounded border border-border bg-background px-1.5 text-[11px]"
+                        className="h-7 min-w-0 rounded border border-border bg-background px-1.5 text-2xs"
                       >
                         <option value="">（跳过）</option>
                         {cols.map((c) => <option key={c.name} value={c.name}>{c.name}</option>)}
@@ -191,10 +189,10 @@ export function ImportScreen({ initialConnectionId }: { initialConnectionId?: st
                     </div>
                   ))}
                 </div>
-              </div>
+              </SectionCard>
 
               <div className="min-h-0 flex-1 overflow-auto rounded-lg border border-border">
-                <table className="w-full border-collapse text-[11px]">
+                <table className="w-full border-collapse text-2xs">
                   <thead className="sticky top-0 z-10 bg-muted/80 backdrop-blur">
                     <tr className="border-b border-border text-left text-muted-foreground">
                       <th className="whitespace-nowrap px-2 py-1.5 font-medium">#</th>
@@ -215,7 +213,7 @@ export function ImportScreen({ initialConnectionId }: { initialConnectionId?: st
                   </tbody>
                 </table>
               </div>
-              <div className="shrink-0 text-[11px] text-muted-foreground">预览前 100 行 · 共 {dataRows.length} 行待导入</div>
+              <div className="shrink-0 text-2xs text-muted-foreground">预览前 100 行 · 共 {dataRows.length} 行待导入</div>
             </>
           )}
         </div>

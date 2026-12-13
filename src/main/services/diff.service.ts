@@ -5,6 +5,7 @@ import type {
 } from '@shared/types';
 import { createLogger } from '../logger';
 import { getMysql, getPg, getMysqlPool, getPgPool } from '../clients/manager';
+import { audit } from './audit.service';
 
 /**
  * 结构对比服务（真实实现）。
@@ -291,11 +292,14 @@ export async function applySchemaSync(
   for (let i = 0; i < statements.length; i += 1) {
     const sql = statements[i].trim();
     if (!sql) continue;
+    const start = Date.now();
     try {
       if (mysqlPool) await (pool as Awaited<ReturnType<typeof getMysqlPool>>).query(sql);
       else await (pool as Awaited<ReturnType<typeof getPgPool>>).query(sql);
+      audit({ connId: connectionId, db: database, sql, ok: true, elapsedMs: Date.now() - start, source: 'schema-sync' });
     } catch (e) {
       const msg = (e as Error).message;
+      audit({ connId: connectionId, db: database, sql, ok: false, elapsedMs: Date.now() - start, source: 'schema-sync' });
       logger.error(`结构同步第 ${i + 1}/${total} 条执行失败：${msg}`);
       return { executed: i, total, error: `第 ${i + 1}/${total} 条失败：${msg}` };
     }

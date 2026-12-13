@@ -221,6 +221,24 @@ export function fmt(v: unknown, dataType?: string): string {
   return String(v);
 }
 
+/**
+ * 单元格「显示/测量」用的截断预览：超长文本（如 text/json 列存 HTML 模板、大 JSON）只返回前 maxChars 个字符 + 省略号。
+ * 目的：避免把每行几十 KB 的字符串塞进 DOM 文本节点、以及 measureText 测量超长串——这是大字段表打开/滚动卡顿的主因。
+ * 完整值仍在数据源中：双击编辑（editInit）、复制（cellCopyText）、记录视图均读原值，功能无损。
+ * 注意：只用于展示，切勿用于写入/比较/复制——那些场景必须用完整值。
+ */
+export function fmtPreview(v: unknown, dataType?: string, maxChars = 300): string {
+  const s = fmt(v, dataType);
+  return s.length > maxChars ? `${s.slice(0, maxChars)}…` : s;
+}
+
+/** 该值是否需要截断预览（超长文本）——用于给单元格加「双击查看完整内容」提示 */
+export function isLongValue(v: unknown, maxChars = 300): boolean {
+  if (v === null || v === undefined) return false;
+  const s = typeof v === 'object' ? '' : String(v);
+  return s.length > maxChars;
+}
+
 /** 复制/粘贴用单元格文本：null/undefined→空串（保留 TSV/Excel 中 NULL 的空位语义），
  * Date→本地时区 YYYY-MM-DD HH:MM:SS（与 fmt 显示完全一致），对象→JSON，其余→原值字符串。
  * 与 fmt 的区别只在于 null 返回空串而非 "NULL" 字面量，避免复制进表格/SQL 时把空值变成文本 "NULL"。 */

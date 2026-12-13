@@ -48,7 +48,7 @@ const VERSION_SQL: Partial<Record<ConnectionKind, string>> = {
 /** 信息行 */
 function InfoRow({ label, value }: { label: string; value: string }) {
   return (
-    <div className="flex items-start gap-2 text-[11px] leading-relaxed">
+    <div className="flex items-start gap-2 text-2xs leading-relaxed">
       <span className="w-16 shrink-0 text-muted-foreground">{label}</span>
       <span className="min-w-0 flex-1 break-all text-foreground">{value}</span>
     </div>
@@ -101,7 +101,7 @@ export function ConnectionInfoCard({
           <InfoRow label="类型" value={KIND_LABEL[conn.kind] ?? conn.kind} />
           {version && <InfoRow label="服务端版本" value={version} />}
           {dbCount && (
-            <div className="flex items-start gap-2 text-[11px] leading-relaxed">
+            <div className="flex items-start gap-2 text-2xs leading-relaxed">
               <span className="w-16 shrink-0 text-muted-foreground">可见数据库</span>
               <span className="flex flex-wrap items-center gap-1">
                 {dbCount.total === 0

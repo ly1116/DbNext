@@ -367,9 +367,9 @@ export function NacosServices({ connectionId, tenant, collapsed, showToast }: {
   };
 
   const shownInstances = instances.filter((i) => !appliedCluster || i.clusterName === appliedCluster);
-  const svcBtn = 'flex h-7 items-center gap-1 rounded-md border border-border bg-background px-2.5 text-[11.5px] text-muted-foreground transition-colors hover:border-primary/50 hover:text-foreground';
-  const instBtn = 'flex h-6.5 items-center gap-1 rounded-md border border-border bg-background px-2.5 text-[11px] text-muted-foreground transition-colors hover:border-primary/50 hover:text-foreground';
-  const dangerInstBtn = 'flex h-6.5 items-center gap-1 rounded-md border border-prod/40 bg-background px-2.5 text-[11px] text-destructive transition-colors hover:bg-destructive/10';
+  const svcBtn = 'flex h-7 items-center gap-1 rounded-md border border-border bg-background px-2.5 text-2xs text-muted-foreground transition-colors hover:border-primary/50 hover:text-foreground';
+  const instBtn = 'flex h-6.5 items-center gap-1 rounded-md border border-border bg-background px-2.5 text-2xs text-muted-foreground transition-colors hover:border-primary/50 hover:text-foreground';
+  const dangerInstBtn = 'flex h-6.5 items-center gap-1 rounded-md border border-prod/40 bg-background px-2.5 text-2xs text-destructive transition-colors hover:bg-destructive/10';
 
   return (
     <div ref={splitRef} className="flex min-h-0 flex-1">
@@ -383,14 +383,14 @@ export function NacosServices({ connectionId, tenant, collapsed, showToast }: {
               onChange={(e) => setNameFilter(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && void load(1)}
               placeholder="服务"
-              className="h-7 min-w-[80px] flex-1 rounded-md border border-border bg-background px-2 text-[12px] text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-primary"
+              className="h-7 min-w-[80px] flex-1 rounded-md border border-border bg-background px-2 text-xs text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-primary"
             />
             <input
               value={groupFilter}
               onChange={(e) => setGroupFilter(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && void load(1)}
               placeholder="全部分组"
-              className="h-7 w-28 shrink-0 rounded-md border border-border bg-background px-2 text-[12px] text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-primary"
+              className="h-7 w-28 shrink-0 rounded-md border border-border bg-background px-2 text-xs text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-primary"
             />
             <button onClick={() => setShowCreate(true)} className={svcBtn} title="新建服务">
               <Icon name="plus" className="h-3 w-3" />
@@ -418,10 +418,10 @@ export function NacosServices({ connectionId, tenant, collapsed, showToast }: {
                     onClick={() => void openService(svc)}
                     className={`cursor-pointer border-b border-border/50 px-3 py-2 transition-colors ${isSel ? 'bg-primary/10' : 'hover:bg-muted'}`}
                   >
-                    <div className="truncate text-[13px] font-medium text-foreground" title={svc.name}>
+                    <div className="truncate text-md font-medium text-foreground" title={svc.name}>
                       {svc.name}
                     </div>
-                    <div className="mt-1 flex min-w-0 items-center gap-1.5 text-[10.5px]">
+                    <div className="mt-1 flex min-w-0 items-center gap-1.5 text-2xs">
                       <Icon name="folder" className="h-3 w-3 shrink-0 text-muted-foreground" />
                       <span className="shrink-0 font-mono text-muted-foreground" title={svc.group}>
                         {svc.group}
@@ -474,26 +474,26 @@ export function NacosServices({ connectionId, tenant, collapsed, showToast }: {
         {!selected ? (
           <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 text-muted-foreground">
             <Icon name="cluster" className="h-8 w-8 opacity-40" />
-            <span className="text-[12px]">在左侧选择一个服务查看实例详情</span>
+            <span className="text-xs">在左侧选择一个服务查看实例详情</span>
           </div>
         ) : (
           <>
             {/* 服务头：名称 + GROUP · N 个已加载实例 + 刷新 */}
             <div className="shrink-0 border-b border-border px-4 pb-2 pt-3">
               <div className="flex items-center gap-2">
-                <span className="min-w-0 flex-1 truncate text-[14px] font-semibold text-foreground" title={selected.name}>
+                <span className="min-w-0 flex-1 truncate text-sm font-semibold text-foreground" title={selected.name}>
                   {selected.name}
                 </span>
                 <button
                   onClick={() => void refreshSelected()}
-                  className="flex h-7 shrink-0 items-center gap-1.5 rounded-md border border-border bg-background px-2.5 text-[11.5px] text-muted-foreground transition-colors hover:border-primary/50 hover:text-foreground"
+                  className="flex h-7 shrink-0 items-center gap-1.5 rounded-md border border-border bg-background px-2.5 text-2xs text-muted-foreground transition-colors hover:border-primary/50 hover:text-foreground"
                   title="刷新服务数据"
                 >
                   <Icon name="refresh-4" className="h-3 w-3" />
                   刷新
                 </button>
               </div>
-              <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-muted-foreground">
+              <div className="mt-0.5 flex items-center gap-1.5 text-2xs text-muted-foreground">
                 <span className="font-mono">{selected.group}</span>
                 <span className="text-muted-foreground/50">·</span>
                 <span>{selected.ipCount} 个已加载实例</span>
@@ -507,7 +507,7 @@ export function NacosServices({ connectionId, tenant, collapsed, showToast }: {
                 onChange={(e) => setClusterFilter(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && setAppliedCluster(clusterFilter.trim())}
                 placeholder="筛选实例群"
-                className="h-7 w-36 rounded-md border border-border bg-background px-2 text-[11.5px] text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-primary"
+                className="h-7 w-36 rounded-md border border-border bg-background px-2 text-2xs text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-primary"
               />
               <button onClick={() => setAppliedCluster(clusterFilter.trim())} className={svcBtn}>
                 筛选
@@ -522,12 +522,12 @@ export function NacosServices({ connectionId, tenant, collapsed, showToast }: {
                 <button
                   onClick={() => void deleteService()}
                   disabled={!selected}
-                  className="flex h-7 items-center rounded-md border border-prod/40 bg-background px-2.5 text-[11.5px] text-destructive transition-colors hover:bg-destructive/10 disabled:opacity-50"
+                  className="flex h-7 items-center rounded-md border border-prod/40 bg-background px-2.5 text-2xs text-destructive transition-colors hover:bg-destructive/10 disabled:opacity-50"
                 >
                   删除
                 </button>
                 <div className="mx-1 h-4 w-px bg-border" />
-                <span className="text-[11px] text-muted-foreground">实例</span>
+                <span className="text-2xs text-muted-foreground">实例</span>
                 <Button
                   size="sm"
                   className="h-7"
@@ -552,16 +552,16 @@ export function NacosServices({ connectionId, tenant, collapsed, showToast }: {
                   {/* 服务详情（可展开/收起） */}
                   <div className="mb-3">
                     <div className="flex items-center justify-between">
-                      <button onClick={() => setDetailOpen((v) => !v)} className="flex items-center gap-1 text-[12px] text-muted-foreground transition-colors hover:text-foreground">
+                      <button onClick={() => setDetailOpen((v) => !v)} className="flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground">
                         <Icon name="chevronRight-2" className={`h-3 w-3 transition-transform ${detailOpen ? 'rotate-90' : ''}`} />
                         服务详情
                       </button>
-                      <button onClick={() => setDetailOpen((v) => !v)} className="text-[11px] text-muted-foreground transition-colors hover:text-foreground">
+                      <button onClick={() => setDetailOpen((v) => !v)} className="text-2xs text-muted-foreground transition-colors hover:text-foreground">
                         {detailOpen ? '收起' : '展开'}
                       </button>
                     </div>
                     {detailOpen && (
-                      <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px]">
+                      <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-2xs">
                         {[
                           ['实例', String(selected.ipCount)],
                           ['健康实例', String(selected.healthyCount)],
@@ -586,23 +586,23 @@ export function NacosServices({ connectionId, tenant, collapsed, showToast }: {
                       return (
                         <div key={id} className="mb-3 rounded-lg border border-border bg-card p-3">
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-mono text-[13px] font-semibold text-foreground">
+                            <span className="font-mono text-md font-semibold text-foreground">
                               {inst.ip}:{inst.port}
                             </span>
-                            <span className="font-mono text-[11px] text-muted-foreground">{inst.clusterName}</span>
-                            <span className={`rounded-full px-2 py-px text-[10.5px] font-medium ${inst.healthy ? 'bg-success/15 text-success' : 'bg-destructive/15 text-destructive'}`}>
+                            <span className="font-mono text-2xs text-muted-foreground">{inst.clusterName}</span>
+                            <span className={`rounded-full px-2 py-px text-2xs font-medium ${inst.healthy ? 'bg-success/15 text-success' : 'bg-destructive/15 text-destructive'}`}>
                               {inst.healthy ? '健康' : '不健康'}
                             </span>
-                            <span className={`rounded-full px-2 py-px text-[10.5px] font-medium ${inst.enabled ? 'bg-primary/15 text-primary' : 'bg-secondary text-muted-foreground'}`}>
+                            <span className={`rounded-full px-2 py-px text-2xs font-medium ${inst.enabled ? 'bg-primary/15 text-primary' : 'bg-secondary text-muted-foreground'}`}>
                               {inst.enabled ? '上线' : '已下线'}
                             </span>
-                            <span className="text-[11px] text-muted-foreground">{inst.ephemeral ? '临时实例' : '永久实例'}</span>
+                            <span className="text-2xs text-muted-foreground">{inst.ephemeral ? '临时实例' : '永久实例'}</span>
                           </div>
                           <div className="mt-2 flex items-center gap-2">
-                            <span className="text-[11px] text-muted-foreground">权重</span>
+                            <span className="text-2xs text-muted-foreground">权重</span>
                             <button
                               onClick={() => void changeWeight(inst)}
-                              className="h-6 w-16 rounded-md border border-border bg-muted px-2 text-left text-[11.5px] tabular-nums text-foreground outline-none transition-colors hover:border-primary"
+                              className="h-6 w-16 rounded-md border border-border bg-muted px-2 text-left text-2xs tabular-nums text-foreground outline-none transition-colors hover:border-primary"
                               title="点击修改权重"
                             >
                               {inst.weight}
@@ -611,14 +611,14 @@ export function NacosServices({ connectionId, tenant, collapsed, showToast }: {
                           <div className="mt-2 flex items-center gap-2">
                             <button
                               onClick={() => setMetaOpen((s) => toggleSet(s, id))}
-                              className="flex items-center gap-1 text-[11.5px] text-muted-foreground transition-colors hover:text-foreground"
+                              className="flex items-center gap-1 text-2xs text-muted-foreground transition-colors hover:text-foreground"
                             >
                               <Icon name="chevronRight-2" className={`h-3 w-3 transition-transform ${metaExp ? 'rotate-90' : ''}`} />
                               元数据（{metaKeys.length} 项）
                             </button>
                             <button
                               onClick={() => setMetaTable((s) => toggleSet(s, id))}
-                              className="flex items-center gap-1 text-[11.5px] text-muted-foreground transition-colors hover:text-foreground"
+                              className="flex items-center gap-1 text-2xs text-muted-foreground transition-colors hover:text-foreground"
                               title="切换元数据视图（JSON / 表格）"
                             >
                               <Icon name="table-2" className="h-3 w-3" />
@@ -628,7 +628,7 @@ export function NacosServices({ connectionId, tenant, collapsed, showToast }: {
                           {metaExp && metaKeys.length > 0 && (
                             <div className="mt-2">
                               {asTable ? (
-                                <table className="w-full border-collapse text-[11.5px]">
+                                <table className="w-full border-collapse text-2xs">
                                   <tbody>
                                     {metaKeys.map((k) => (
                                       <tr key={k} className="border-b border-border/50">
@@ -639,13 +639,13 @@ export function NacosServices({ connectionId, tenant, collapsed, showToast }: {
                                   </tbody>
                                 </table>
                               ) : (
-                                <pre className="overflow-x-auto rounded-md bg-muted p-2.5 font-mono text-[11px] leading-relaxed text-foreground/90">
+                                <pre className="overflow-x-auto rounded-md bg-muted p-2.5 font-mono text-2xs leading-relaxed text-foreground/90">
                                   {JSON.stringify(inst.metadata, null, 2)}
                                 </pre>
                               )}
                             </div>
                           )}
-                          {metaExp && metaKeys.length === 0 && <div className="mt-2 text-[11px] text-muted-foreground">（无元数据）</div>}
+                          {metaExp && metaKeys.length === 0 && <div className="mt-2 text-2xs text-muted-foreground">（无元数据）</div>}
                           <div className="mt-2.5 flex items-center gap-1.5">
                             <button onClick={() => openInstanceEdit(inst)} className={instBtn}>
                               编辑
@@ -682,48 +682,48 @@ export function NacosServices({ connectionId, tenant, collapsed, showToast }: {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onMouseDown={() => !creating && setShowCreate(false)}>
           <div className="w-[420px] rounded-lg border border-border bg-card p-4 shadow-xl" onMouseDown={(e) => e.stopPropagation()}>
             <div className="mb-3 flex items-center gap-2">
-              <span className="text-[13px] font-semibold text-foreground">新建服务</span>
-              <span className="text-[11px] text-muted-foreground">注册一个空服务（命名空间：{tenant === '' ? 'public' : tenant}）</span>
+              <span className="text-md font-semibold text-foreground">新建服务</span>
+              <span className="text-2xs text-muted-foreground">注册一个空服务（命名空间：{tenant === '' ? 'public' : tenant}）</span>
             </div>
             <div className="flex flex-col gap-2.5">
               <label className="flex items-center gap-2">
-                <span className="w-16 shrink-0 text-[12px] text-muted-foreground">服务名</span>
+                <span className="w-16 shrink-0 text-xs text-muted-foreground">服务名</span>
                 <input
                   autoFocus
                   value={cName}
                   onChange={(e) => setCName(e.target.value)}
                   onKeyDown={(e) => e.key === 'Enter' && void createService()}
                   placeholder="如 com.example.userservice"
-                  className="h-7 flex-1 rounded-md border border-border bg-background px-2 font-mono text-[12px] text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-primary"
+                  className="h-7 flex-1 rounded-md border border-border bg-background px-2 font-mono text-xs text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-primary"
                 />
               </label>
               <label className="flex items-center gap-2">
-                <span className="w-16 shrink-0 text-[12px] text-muted-foreground">分组</span>
+                <span className="w-16 shrink-0 text-xs text-muted-foreground">分组</span>
                 <input
                   value={cGroup}
                   onChange={(e) => setCGroup(e.target.value)}
                   placeholder="DEFAULT_GROUP"
-                  className="h-7 flex-1 rounded-md border border-border bg-background px-2 font-mono text-[12px] text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-primary"
+                  className="h-7 flex-1 rounded-md border border-border bg-background px-2 font-mono text-xs text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-primary"
                 />
               </label>
               <label className="flex items-center gap-2">
-                <span className="w-16 shrink-0 text-[12px] text-muted-foreground">保护阈值</span>
+                <span className="w-16 shrink-0 text-xs text-muted-foreground">保护阈值</span>
                 <input
                   value={cThreshold}
                   onChange={(e) => setCThreshold(e.target.value)}
                   placeholder="0"
-                  className="h-7 w-24 rounded-md border border-border bg-background px-2 text-[12px] tabular-nums text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-primary"
+                  className="h-7 w-24 rounded-md border border-border bg-background px-2 text-xs tabular-nums text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-primary"
                 />
-                <span className="text-[11px] text-muted-foreground">0 ~ 1，健康实例比例低于该值时触发保护</span>
+                <span className="text-2xs text-muted-foreground">0 ~ 1，健康实例比例低于该值时触发保护</span>
               </label>
               <label className="flex items-start gap-2">
-                <span className="w-16 shrink-0 pt-1.5 text-[12px] text-muted-foreground">元数据</span>
+                <span className="w-16 shrink-0 pt-1.5 text-xs text-muted-foreground">元数据</span>
                 <textarea
                   value={cMeta}
                   onChange={(e) => setCMeta(e.target.value)}
                   rows={3}
                   placeholder={'可选，JSON 对象，如 {"version":"1.0"}'}
-                  className="min-h-0 flex-1 resize-y rounded-md border border-border bg-background px-2 py-1.5 font-mono text-[12px] leading-relaxed text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-primary"
+                  className="min-h-0 flex-1 resize-y rounded-md border border-border bg-background px-2 py-1.5 font-mono text-xs leading-relaxed text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-primary"
                 />
               </label>
             </div>
@@ -742,7 +742,7 @@ export function NacosServices({ connectionId, tenant, collapsed, showToast }: {
       {editTarget && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onMouseDown={() => !editing && setEditTarget(null)}>
           <div className="w-[440px] rounded-lg border border-border bg-card p-4 shadow-xl" onMouseDown={(e) => e.stopPropagation()}>
-            <div className="mb-3 text-[13px] font-semibold text-foreground">
+            <div className="mb-3 text-md font-semibold text-foreground">
               {editTarget.kind === 'service'
                 ? editTarget.mode === 'settings' ? '服务设置' : '编辑服务'
                 : editTarget.kind === 'register' ? '注册实例' : '编辑实例'}
@@ -750,50 +750,50 @@ export function NacosServices({ connectionId, tenant, collapsed, showToast }: {
             {editTarget.kind === 'service' ? (
               <div className="flex flex-col gap-2.5">
                 <label className="flex items-center gap-2">
-                  <span className="w-16 shrink-0 text-[12px] text-muted-foreground">服务名</span>
-                  <input value={cName} onChange={(e) => setCName(e.target.value)} className="h-7 flex-1 rounded-md border border-border bg-background px-2 font-mono text-[12px] text-foreground outline-none focus:border-primary" />
+                  <span className="w-16 shrink-0 text-xs text-muted-foreground">服务名</span>
+                  <input value={cName} onChange={(e) => setCName(e.target.value)} className="h-7 flex-1 rounded-md border border-border bg-background px-2 font-mono text-xs text-foreground outline-none focus:border-primary" />
                 </label>
                 <label className="flex items-center gap-2">
-                  <span className="w-16 shrink-0 text-[12px] text-muted-foreground">分组</span>
-                  <input value={cGroup} onChange={(e) => setCGroup(e.target.value)} className="h-7 flex-1 rounded-md border border-border bg-background px-2 font-mono text-[12px] text-foreground outline-none focus:border-primary" />
+                  <span className="w-16 shrink-0 text-xs text-muted-foreground">分组</span>
+                  <input value={cGroup} onChange={(e) => setCGroup(e.target.value)} className="h-7 flex-1 rounded-md border border-border bg-background px-2 font-mono text-xs text-foreground outline-none focus:border-primary" />
                 </label>
                 <label className="flex items-center gap-2">
-                  <span className="w-16 shrink-0 text-[12px] text-muted-foreground">保护阈值</span>
-                  <input value={cThreshold} onChange={(e) => setCThreshold(e.target.value)} className="h-7 w-24 rounded-md border border-border bg-background px-2 text-[12px] tabular-nums text-foreground outline-none focus:border-primary" />
-                  <span className="text-[11px] text-muted-foreground">0 ~ 1</span>
+                  <span className="w-16 shrink-0 text-xs text-muted-foreground">保护阈值</span>
+                  <input value={cThreshold} onChange={(e) => setCThreshold(e.target.value)} className="h-7 w-24 rounded-md border border-border bg-background px-2 text-xs tabular-nums text-foreground outline-none focus:border-primary" />
+                  <span className="text-2xs text-muted-foreground">0 ~ 1</span>
                 </label>
                 {editTarget.mode === 'settings' && (
                   <label className="flex items-start gap-2">
-                    <span className="w-16 shrink-0 pt-1.5 text-[12px] text-muted-foreground">元数据</span>
-                    <textarea value={cMeta} onChange={(e) => setCMeta(e.target.value)} rows={3} placeholder="可选，JSON 对象，如 {&quot;version&quot;:&quot;1.0&quot;}" className="min-h-0 flex-1 resize-y rounded-md border border-border bg-background px-2 py-1.5 font-mono text-[12px] text-foreground outline-none focus:border-primary" />
+                    <span className="w-16 shrink-0 pt-1.5 text-xs text-muted-foreground">元数据</span>
+                    <textarea value={cMeta} onChange={(e) => setCMeta(e.target.value)} rows={3} placeholder="可选，JSON 对象，如 {&quot;version&quot;:&quot;1.0&quot;}" className="min-h-0 flex-1 resize-y rounded-md border border-border bg-background px-2 py-1.5 font-mono text-xs text-foreground outline-none focus:border-primary" />
                   </label>
                 )}
               </div>
             ) : (
               <div className="flex flex-col gap-2.5">
                 <label className="flex items-center gap-2">
-                  <span className="w-16 shrink-0 text-[12px] text-muted-foreground">IP</span>
-                  <input value={eIp} onChange={(e) => setEIip(e.target.value)} className="h-7 flex-1 rounded-md border border-border bg-background px-2 font-mono text-[12px] text-foreground outline-none focus:border-primary" />
+                  <span className="w-16 shrink-0 text-xs text-muted-foreground">IP</span>
+                  <input value={eIp} onChange={(e) => setEIip(e.target.value)} className="h-7 flex-1 rounded-md border border-border bg-background px-2 font-mono text-xs text-foreground outline-none focus:border-primary" />
                 </label>
                 <label className="flex items-center gap-2">
-                  <span className="w-16 shrink-0 text-[12px] text-muted-foreground">端口</span>
-                  <input value={ePort} onChange={(e) => setEPort(e.target.value)} className="h-7 w-24 rounded-md border border-border bg-background px-2 font-mono text-[12px] tabular-nums text-foreground outline-none focus:border-primary" />
+                  <span className="w-16 shrink-0 text-xs text-muted-foreground">端口</span>
+                  <input value={ePort} onChange={(e) => setEPort(e.target.value)} className="h-7 w-24 rounded-md border border-border bg-background px-2 font-mono text-xs tabular-nums text-foreground outline-none focus:border-primary" />
                 </label>
                 <label className="flex items-center gap-2">
-                  <span className="w-16 shrink-0 text-[12px] text-muted-foreground">集群</span>
-                  <input value={eCluster} onChange={(e) => setECluster(e.target.value)} className="h-7 flex-1 rounded-md border border-border bg-background px-2 font-mono text-[12px] text-foreground outline-none focus:border-primary" />
+                  <span className="w-16 shrink-0 text-xs text-muted-foreground">集群</span>
+                  <input value={eCluster} onChange={(e) => setECluster(e.target.value)} className="h-7 flex-1 rounded-md border border-border bg-background px-2 font-mono text-xs text-foreground outline-none focus:border-primary" />
                 </label>
                 <label className="flex items-center gap-2">
-                  <span className="w-16 shrink-0 text-[12px] text-muted-foreground">权重</span>
-                  <input value={eWeight} onChange={(e) => setEWeight(e.target.value)} className="h-7 w-24 rounded-md border border-border bg-background px-2 text-[12px] tabular-nums text-foreground outline-none focus:border-primary" />
+                  <span className="w-16 shrink-0 text-xs text-muted-foreground">权重</span>
+                  <input value={eWeight} onChange={(e) => setEWeight(e.target.value)} className="h-7 w-24 rounded-md border border-border bg-background px-2 text-xs tabular-nums text-foreground outline-none focus:border-primary" />
                 </label>
                 <label className="flex items-center gap-2">
-                  <span className="w-16 shrink-0 text-[12px] text-muted-foreground">上线</span>
+                  <span className="w-16 shrink-0 text-xs text-muted-foreground">上线</span>
                   <input type="checkbox" checked={eEnabled} onChange={(e) => setEEnabled(e.target.checked)} className="h-4 w-4 accent-primary" />
                 </label>
                 <label className="flex items-start gap-2">
-                  <span className="w-16 shrink-0 pt-1.5 text-[12px] text-muted-foreground">元数据</span>
-                  <textarea value={eMeta} onChange={(e) => setEMeta(e.target.value)} rows={3} placeholder="可选，JSON 对象" className="min-h-0 flex-1 resize-y rounded-md border border-border bg-background px-2 py-1.5 font-mono text-[12px] text-foreground outline-none focus:border-primary" />
+                  <span className="w-16 shrink-0 pt-1.5 text-xs text-muted-foreground">元数据</span>
+                  <textarea value={eMeta} onChange={(e) => setEMeta(e.target.value)} rows={3} placeholder="可选，JSON 对象" className="min-h-0 flex-1 resize-y rounded-md border border-border bg-background px-2 py-1.5 font-mono text-xs text-foreground outline-none focus:border-primary" />
                 </label>
               </div>
             )}

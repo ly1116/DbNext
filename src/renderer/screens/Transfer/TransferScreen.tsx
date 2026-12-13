@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ConnectionPicker } from '@renderer/components/common/ConnectionPicker';
 import { FullScreenHeader } from '@renderer/components/shell/FullScreenHeader';
 import { Button } from '@renderer/components/ui/button';
+import { Progress } from '@renderer/components/ui/progress';
 import { api } from '@renderer/api';
 import { useConnections } from '@renderer/store/connectionStore';
 import type { DataTransferMode, DataTransferProgress, ConnectionKind } from '@shared/types';
@@ -469,7 +470,7 @@ export function TransferScreen({ initialConnectionId, onClose }: { initialConnec
                 value={taskFilter}
                 onChange={(e) => setTaskFilter(e.target.value)}
                 placeholder="搜索任务..."
-                className="min-w-0 flex-1 bg-transparent text-[length:calc(var(--pref-fs)*0.786)] text-foreground outline-none placeholder:text-muted-foreground"
+                className="min-w-0 flex-1 bg-transparent text-[length:calc(var(--pref-fs)*0.9)] text-foreground outline-none placeholder:text-muted-foreground"
               />
             </div>
           </div>
@@ -477,7 +478,7 @@ export function TransferScreen({ initialConnectionId, onClose }: { initialConnec
             {shownTasks.length === 0 ? (
               <div className="flex h-full flex-col items-center justify-center gap-2 text-muted-foreground">
                 <Icon name="transfer" className="h-6 w-6 opacity-50"  />
-                <span className="text-[length:calc(var(--pref-fs)*0.786)]">暂无已保存传输任务</span>
+                <span className="text-[length:calc(var(--pref-fs)*0.9)]">暂无已保存传输任务</span>
               </div>
             ) : (
               shownTasks.map((t) => (
@@ -487,7 +488,7 @@ export function TransferScreen({ initialConnectionId, onClose }: { initialConnec
                   onClick={() => void applyTask(t)}
                   title={`点击载入任务「${t.name}」`}
                 >
-                  <span className="min-w-0 flex-1 truncate text-[length:calc(var(--pref-fs)*0.786)] text-foreground">{t.name}</span>
+                  <span className="min-w-0 flex-1 truncate text-[length:calc(var(--pref-fs)*0.9)] text-foreground">{t.name}</span>
                   <button
                     onClick={(e) => { e.stopPropagation(); removeTask(t.id); }}
                     className="hidden h-4 w-4 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-destructive/10 hover:text-destructive group-hover:flex"
@@ -506,7 +507,7 @@ export function TransferScreen({ initialConnectionId, onClose }: { initialConnec
           {/* —— 源 / 目标 双列 —— */}
           <div className="grid grid-cols-[1fr_32px_1fr] items-start gap-x-1 px-4 pt-3">
             <div className="flex min-w-0 flex-col gap-3">
-              <span className="text-[length:calc(var(--pref-fs)*0.857)] font-semibold text-foreground">源</span>
+              <span className="text-[length:calc(var(--pref-fs)*0.95)] font-semibold text-foreground">源</span>
               <SideFields isSrc loc={srcLoc} connId={srcConnId} running={running} onConn={sideConn} onPatch={sidePatch} />
             </div>
             <button
@@ -518,7 +519,7 @@ export function TransferScreen({ initialConnectionId, onClose }: { initialConnec
               <Icon name="transfer" className="h-3.5 w-3.5"  />
             </button>
             <div className="flex min-w-0 flex-col gap-3">
-              <span className="text-[length:calc(var(--pref-fs)*0.857)] font-semibold text-foreground">目标</span>
+              <span className="text-[length:calc(var(--pref-fs)*0.95)] font-semibold text-foreground">目标</span>
               <SideFields isSrc={false} loc={tgtLoc} connId={tgtConnId} running={running} onConn={sideConn} onPatch={sidePatch} />
             </div>
           </div>
@@ -526,11 +527,11 @@ export function TransferScreen({ initialConnectionId, onClose }: { initialConnec
           {/* —— 传输对象 —— */}
           <div className="px-4 pt-4">
             <div className="mb-1.5 flex items-center gap-2">
-              <span className="text-[length:calc(var(--pref-fs)*0.857)] font-semibold text-foreground">传输对象</span>
-              <span className="rounded-full border border-border/70 bg-muted px-2 text-[length:calc(var(--pref-fs)*0.714)] leading-4 tabular-nums text-muted-foreground">
+              <span className="text-[length:calc(var(--pref-fs)*0.95)] font-semibold text-foreground">传输对象</span>
+              <span className="rounded-full border border-border/70 bg-muted px-2 text-[length:calc(var(--pref-fs)*0.82)] leading-4 tabular-nums text-muted-foreground">
                 {picked.size}/{OBJ_KINDS.reduce((n, k) => n + objs[k.kind].length, 0)}
               </span>
-              {loadingObjs && <span className="text-[length:calc(var(--pref-fs)*0.714)] text-muted-foreground">读取中…</span>}
+              {loadingObjs && <span className="text-[length:calc(var(--pref-fs)*0.82)] text-muted-foreground">读取中…</span>}
               <div className="ml-auto flex items-center gap-2">
                 <Button
                   variant="outline"
@@ -560,7 +561,7 @@ export function TransferScreen({ initialConnectionId, onClose }: { initialConnec
                 value={objFilter}
                 onChange={(e) => setObjFilter(e.target.value)}
                 placeholder="搜索对象名..."
-                className="min-w-0 flex-1 bg-transparent text-[length:calc(var(--pref-fs)*0.786)] text-foreground outline-none placeholder:text-muted-foreground"
+                className="min-w-0 flex-1 bg-transparent text-[length:calc(var(--pref-fs)*0.9)] text-foreground outline-none placeholder:text-muted-foreground"
               />
               {objFilter && (
                 <button onClick={() => setObjFilter('')} className="shrink-0 text-muted-foreground hover:text-foreground" title="清空搜索">
@@ -574,14 +575,14 @@ export function TransferScreen({ initialConnectionId, onClose }: { initialConnec
               <div className="mt-2 rounded-lg border border-border bg-muted p-2">
                 {taskPanel.mode === 'import' ? (
                   <>
-                    <div className="mb-1 text-[length:calc(var(--pref-fs)*0.714)] text-muted-foreground">每行一个对象名，支持 * / % 通配，命中即勾选：</div>
+                    <div className="mb-1 text-[length:calc(var(--pref-fs)*0.82)] text-muted-foreground">每行一个对象名，支持 * / % 通配，命中即勾选：</div>
                     <textarea
                       autoFocus
                       value={taskPanel.text}
                       onChange={(e) => setTaskPanel({ ...taskPanel, text: e.target.value })}
                       rows={4}
                       spellCheck={false}
-                      className="w-full resize-y rounded border border-border bg-background p-1.5 font-mono text-[length:calc(var(--pref-fs)*0.786)] text-foreground outline-none focus:border-primary"
+                      className="w-full resize-y rounded border border-border bg-background p-1.5 font-mono text-[length:calc(var(--pref-fs)*0.9)] text-foreground outline-none focus:border-primary"
                       placeholder={'ut_file_%\nvo_login_info'}
                     />
                     <div className="mt-1.5 flex justify-end gap-2">
@@ -591,7 +592,7 @@ export function TransferScreen({ initialConnectionId, onClose }: { initialConnec
                   </>
                 ) : (
                   <>
-                    <div className="mb-1 text-[length:calc(var(--pref-fs)*0.714)] text-muted-foreground">任务名称（保存当前全部配置，供下次直接载入）：</div>
+                    <div className="mb-1 text-[length:calc(var(--pref-fs)*0.82)] text-muted-foreground">任务名称（保存当前全部配置，供下次直接载入）：</div>
                     <input
                       autoFocus
                       value={taskPanel.text}
@@ -612,7 +613,7 @@ export function TransferScreen({ initialConnectionId, onClose }: { initialConnec
             {/* 分组对象清单 */}
             <div className="mt-2 flex flex-col gap-1.5 pb-2">
               {!srcConnId ? (
-                <div className="flex h-24 items-center justify-center text-[length:calc(var(--pref-fs)*0.786)] text-muted-foreground">先选择源连接与库，对象清单会自动加载</div>
+                <div className="flex h-24 items-center justify-center text-[length:calc(var(--pref-fs)*0.9)] text-muted-foreground">先选择源连接与库，对象清单会自动加载</div>
               ) : (
                 OBJ_KINDS.map(({ kind, label }) => {
                   const all = objs[kind];
@@ -647,8 +648,8 @@ export function TransferScreen({ initialConnectionId, onClose }: { initialConnec
                           }}
                           title={`勾选 / 取消本组（${label}）`}
                         />
-                        <span className="text-[length:calc(var(--pref-fs)*0.786)] text-foreground">{label}</span>
-                        <span className="ml-auto rounded-full border border-border/70 bg-background px-1.5 text-[length:calc(var(--pref-fs)*0.714)] leading-4 tabular-nums text-muted-foreground">
+                        <span className="text-[length:calc(var(--pref-fs)*0.9)] text-foreground">{label}</span>
+                        <span className="ml-auto rounded-full border border-border/70 bg-background px-1.5 text-[length:calc(var(--pref-fs)*0.82)] leading-4 tabular-nums text-muted-foreground">
                           {pickedKeys.length}/{shown.length}
                         </span>
                       </div>
@@ -656,11 +657,11 @@ export function TransferScreen({ initialConnectionId, onClose }: { initialConnec
                       {!isCollapsed && (
                         <div className="border-t border-border/60 py-1">
                           {all.length === 0 ? (
-                            <div className="px-3 py-1 text-[length:calc(var(--pref-fs)*0.714)] text-muted-foreground">
+                            <div className="px-3 py-1 text-[length:calc(var(--pref-fs)*0.82)] text-muted-foreground">
                               {loadingObjs ? '读取中…' : '（无对象）'}
                             </div>
                           ) : shown.length === 0 ? (
-                            <div className="px-3 py-1 text-[length:calc(var(--pref-fs)*0.714)] text-muted-foreground">无匹配</div>
+                            <div className="px-3 py-1 text-[length:calc(var(--pref-fs)*0.82)] text-muted-foreground">无匹配</div>
                           ) : (
                             shown.map((name) => {
                               const on = picked.has(`${kind}:${name}`);
@@ -677,7 +678,7 @@ export function TransferScreen({ initialConnectionId, onClose }: { initialConnec
                                     disabled={running}
                                     onChange={(e) => setPicked((prev) => { const n = new Set(prev); e.target.checked ? n.add(`${kind}:${name}`) : n.delete(`${kind}:${name}`); return n; })}
                                   />
-                                  <span className={`truncate font-mono text-[length:calc(var(--pref-fs)*0.786)] ${on ? 'text-foreground' : 'text-muted-foreground'}`}>{name}</span>
+                                  <span className={`truncate font-mono text-[length:calc(var(--pref-fs)*0.9)] ${on ? 'text-foreground' : 'text-muted-foreground'}`}>{name}</span>
                                 </label>
                               );
                             })
@@ -694,10 +695,10 @@ export function TransferScreen({ initialConnectionId, onClose }: { initialConnec
           {/* —— 选项区 —— */}
           <div className="flex flex-col gap-2.5 px-4 pb-3">
             <div>
-              <div className="mb-1 text-[length:calc(var(--pref-fs)*0.857)] font-semibold text-foreground">传输内容</div>
+              <div className="mb-1 text-[length:calc(var(--pref-fs)*0.95)] font-semibold text-foreground">传输内容</div>
               <div className="flex flex-col gap-1">
                 {MODES.map((m) => (
-                  <label key={m.id} className="flex cursor-pointer items-center gap-2 text-[length:calc(var(--pref-fs)*0.786)]" title={m.hint}>
+                  <label key={m.id} className="flex cursor-pointer items-center gap-2 text-[length:calc(var(--pref-fs)*0.9)]" title={m.hint}>
                     <input
                       type="radio"
                       name="dt-mode"
@@ -707,14 +708,14 @@ export function TransferScreen({ initialConnectionId, onClose }: { initialConnec
                       onChange={() => setMode(m.id)}
                     />
                     <span className={mode === m.id ? 'font-medium text-foreground' : 'text-muted-foreground'}>{m.label}</span>
-                    <span className="text-[length:calc(var(--pref-fs)*0.714)] text-muted-foreground">{m.hint}</span>
+                    <span className="text-[length:calc(var(--pref-fs)*0.82)] text-muted-foreground">{m.hint}</span>
                   </label>
                 ))}
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
               <div>
-                <div className="mb-1 text-[length:calc(var(--pref-fs)*0.786)] text-muted-foreground">目标表处理方式</div>
+                <div className="mb-1 text-[length:calc(var(--pref-fs)*0.9)] text-muted-foreground">目标表处理方式</div>
                 <select
                   value={targetHandle}
                   disabled={running || mode === 'data'}
@@ -724,16 +725,16 @@ export function TransferScreen({ initialConnectionId, onClose }: { initialConnec
                 >
                   {TARGET_HANDLES.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
                 </select>
-                {mode === 'data' && <span className="ml-2 text-[length:calc(var(--pref-fs)*0.714)] text-muted-foreground">仅数据模式不涉及建表</span>}
+                {mode === 'data' && <span className="ml-2 text-[length:calc(var(--pref-fs)*0.82)] text-muted-foreground">仅数据模式不涉及建表</span>}
               </div>
               <div>
-                <div className="mb-1 text-[length:calc(var(--pref-fs)*0.786)] text-muted-foreground">目标表名大小写</div>
+                <div className="mb-1 text-[length:calc(var(--pref-fs)*0.9)] text-muted-foreground">目标表名大小写</div>
                 <select value={caseMode} disabled={running} className="h-8 w-40 rounded-md border border-input bg-background px-2 text-xs text-foreground shadow-sm outline-none focus-visible:ring-2 focus-visible:ring-ring" onChange={(e) => setCaseMode(e.target.value as CaseMode)}>
                   {CASE_MODES.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
                 </select>
               </div>
             </div>
-            {cfgError && <div className="rounded border border-prod/20 bg-destructive/10 p-2 text-[length:calc(var(--pref-fs)*0.786)] text-destructive">{cfgError}</div>}
+            {cfgError && <div className="rounded border border-prod/20 bg-destructive/10 p-2 text-[length:calc(var(--pref-fs)*0.9)] text-destructive">{cfgError}</div>}
           </div>
         </div>
       </div>
@@ -743,11 +744,11 @@ export function TransferScreen({ initialConnectionId, onClose }: { initialConnec
         <section className="flex h-40 shrink-0 flex-col border-t border-border bg-muted">
           <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border px-4">
             <span className="text-sm font-semibold text-foreground">执行日志</span>
-            {run && <span className={`rounded px-1.5 text-[10px] font-medium leading-4 ${statusCls}`}>{statusText}</span>}
+            {run && <span className={`rounded px-1.5 text-2xs font-medium leading-4 ${statusCls}`}>{statusText}</span>}
             {run?.status === 'running' && run.currentTable && (
-              <span className="truncate font-mono text-[10px] text-primary">{run.currentTable}</span>
+              <span className="truncate font-mono text-2xs text-primary">{run.currentTable}</span>
             )}
-            <span className="ml-auto shrink-0 text-[10px] tabular-nums text-muted-foreground">
+            <span className="ml-auto shrink-0 text-2xs tabular-nums text-muted-foreground">
               {run ? (
                 <>
                   表 {run.tablesDone}/{run.tablesTotal}
@@ -758,14 +759,13 @@ export function TransferScreen({ initialConnectionId, onClose }: { initialConnec
             </span>
           </div>
           {run && (
-            <div className="h-1 shrink-0 bg-secondary">
-              <div
-                className={`h-full transition-all duration-300 ${run.status === 'error' ? 'bg-destructive' : run.status === 'done' ? 'bg-success' : run.status === 'cancelled' ? 'bg-muted-foreground' : 'bg-primary'}`}
-                style={{ width: `${pct}%` }}
-              />
-            </div>
+            <Progress
+              value={pct}
+              className="h-1 shrink-0 rounded-none"
+              indicatorClassName={`rounded-none ${run.status === 'error' ? 'bg-destructive' : run.status === 'done' ? 'bg-success' : run.status === 'cancelled' ? 'bg-muted-foreground' : 'bg-primary'}`}
+            />
           )}
-          <div ref={logRef} className="min-h-0 flex-1 overflow-auto px-3 py-1.5 font-mono text-[length:calc(var(--pref-fs)*0.714)] leading-5">
+          <div ref={logRef} className="min-h-0 flex-1 overflow-auto px-3 py-1.5 font-mono text-[length:calc(var(--pref-fs)*0.82)] leading-5">
             {log.map((l, i) => (
               <div
                 key={i}
@@ -836,11 +836,11 @@ function SideFields({
   return (
     <div className="flex min-w-0 flex-col gap-2">
       <div>
-        <div className="mb-1 text-[length:calc(var(--pref-fs)*0.786)] text-muted-foreground">{isSrc ? '源连接' : '目标连接'}</div>
+        <div className="mb-1 text-[length:calc(var(--pref-fs)*0.9)] text-muted-foreground">{isSrc ? '源连接' : '目标连接'}</div>
         <ConnectionPicker kind={DB_KINDS} value={connId} onChange={(id) => onConn(id, isSrc)} placeholder="选择连接…" />
       </div>
       <div>
-        <div className="mb-1 text-[length:calc(var(--pref-fs)*0.786)] text-muted-foreground">{isSrc ? '源数据库' : '目标数据库'}</div>
+        <div className="mb-1 text-[length:calc(var(--pref-fs)*0.9)] text-muted-foreground">{isSrc ? '源数据库' : '目标数据库'}</div>
         <select
           value={isOracle ? loc.schema : loc.db}
           disabled={running || !connId}
@@ -853,7 +853,7 @@ function SideFields({
       </div>
       {isPg && (
         <div>
-          <div className="mb-1 text-[length:calc(var(--pref-fs)*0.786)] text-muted-foreground">{isSrc ? '源 Schema' : '目标 Schema'}</div>
+          <div className="mb-1 text-[length:calc(var(--pref-fs)*0.9)] text-muted-foreground">{isSrc ? '源 Schema' : '目标 Schema'}</div>
           <select value={loc.schema} disabled={running || !connId} className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs text-foreground shadow-sm outline-none focus-visible:ring-2 focus-visible:ring-ring" onChange={(e) => onPatch({ schema: e.target.value }, isSrc)}>
             {!loc.schemas.length && <option value="">public</option>}
             {loc.schemas.map((o) => <option key={o} value={o}>{o}</option>)}

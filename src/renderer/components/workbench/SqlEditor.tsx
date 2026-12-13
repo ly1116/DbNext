@@ -19,6 +19,41 @@ const AI_MENTION_ITEMS: Array<{
   { label: '@ai 生成查询', insertText: '@ai 生成查询：', kind: monaco.languages.CompletionItemKind.Snippet, detail: '描述需求，AI 生成 SQL', sortText: '0' },
 ];
 
+/** 表名引用：SQL 中 FROM/JOIN/UPDATE/INTO/TABLE 后的标识符（供超链接跳转） */
+interface TableRef {
+  /** 相对模型开头的字符偏移 */
+  offset: number;
+  /** 标识符长度 */
+  length: number;
+  /** 表名（可能带 schema 前缀，保留原始引号） */
+  name: string;
+}
+
+/**
+ * 扫描 SQL 中的表名引用（跳过关键字别名与子查询）。
+ * 覆盖：FROM / JOIN / UPDATE / INTO / TABLE / DELETE FROM，支持 "schema"."table" 与 `schema`.`table`。
+ */
+function findTableRefs(text: string): TableRef[] {
+  const out: TableRef[] = [];
+  // 标识符：裸名 / 双引号 / 反引号；支持 schema.table 两段
+  const ident = '(?:[A-Za-z_][\\w$]*|"[^"]+"|`[^`]+`)';
+  const re = new RegExp(`\\b(FROM|JOIN|UPDATE|INTO|TABLE)\\s+(${ident}(?:\\s*\\.\\s*${ident})?)`, 'gi');
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text)) !== null) {
+    const raw = m[2];
+    // 去掉引号后的纯表名（可能含 schema 前缀）
+    const clean = raw.replace(/["`]/g, '').replace(/\s*\.\s*/g, '.');
+    // 排除子查询别名 / 关键字误命中
+    if (/^(select|values|lateral|dual|unnest|generate_series)$/i.test(clean)) continue;
+    out.push({
+      offset: m.index + m[1].length + m[0].slice(m[1].length).indexOf(raw),
+      length: raw.length,
+      name: clean,
+    });
+  }
+  return out;
+}
+
 /**
  * SQL 编辑器（Monaco = VSCode 同款内核）。
  *
@@ -43,6 +78,9 @@ export function SqlEditor({
   insertRef,
   selectionRef,
   highlightRef,
+  onTableNameClick,
+  foreignKeys,
+  onFormat,
   className,
 }: {
   initialValue?: string;
@@ -67,6 +105,12 @@ export function SqlEditor({
   insertRef?: { current: ((v: string) => void) | null };
   /** 高亮「已执行语句」：父组件执行成功后调用 highlightRef.current?.(sqlText) */
   highlightRef?: { current: ((v: string) => void) | null };
+  /** 点击 SQL 中的表名 → 父组件跳转到该表数据 tab（name 可能带 schema 前缀） */
+  onTableNameClick?: (name: string) => void;
+  /** 外键元数据（JOIN 建议用）：refTable → 关系列表 */
+  foreignKeys?: Record<string, { table: string; columns: string[]; refTable: string; refColumns: string[] }[]>;
+  /** 格式化快捷键（Shift+Alt+F）回调 */
+  onFormat?: () => void;
   className?: string;
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
@@ -75,22 +119,30 @@ export function SqlEditor({
   const execRef = useRef<{ startLine: number; text: string } | null>(null);
   /** 高亮 decoration Collection */
   const decorationsRef = useRef<Monaco.editor.IEditorDecorationsCollection | null>(null);
+  /** 表名超链接 decoration Collection */
+  const tableLinksRef = useRef<Monaco.editor.IEditorDecorationsCollection | null>(null);
+  /** 当前文本中的表名引用（点击时按偏移查） */
+  const tableRefsRef = useRef<TableRef[]>([]);
 
   const onRunRef = useRef(onRun);
   const onRunScriptRef = useRef(onRunScript);
   const onSaveRef = useRef(onSave);
   const onRunLineRef = useRef(onRunLine);
   const onChangeRef = useRef(onChange);
+  const onTableNameClickRef = useRef(onTableNameClick);
+  const onFormatRef = useRef(onFormat);
   onRunRef.current = onRun;
   onRunScriptRef.current = onRunScript;
   onSaveRef.current = onSave;
   onRunLineRef.current = onRunLine;
   onChangeRef.current = onChange;
+  onTableNameClickRef.current = onTableNameClick;
+  onFormatRef.current = onFormat;
 
   // 补全数据源：schema/dialect/偏好变化时重建（放在 ref 里供全局 provider 读最新值）
-  const getItemsRef = useRef(makeMonacoSqlItems(schema ?? {}, dialect));
+  const getItemsRef = useRef(makeMonacoSqlItems(schema ?? {}, dialect, foreignKeys));
   const acEnabledRef = useRef(usePrefs.getState().prefs.sqlAutoComplete);
-  getItemsRef.current = makeMonacoSqlItems(schema ?? {}, dialect);
+  getItemsRef.current = makeMonacoSqlItems(schema ?? {}, dialect, foreignKeys);
   const sqlAutoComplete = usePrefs((s) => s.prefs.sqlAutoComplete);
   const sqlUppercaseKeywords = usePrefs((s) => s.prefs.sqlUppercaseKeywords);
   const theme = usePrefs((s) => s.prefs.theme);
@@ -122,22 +174,58 @@ export function SqlEditor({
     });
     editorRef.current = ed;
     decorationsRef.current = ed.createDecorationsCollection();
+    tableLinksRef.current = ed.createDecorationsCollection();
 
     // 快捷键：Ctrl/⌘+Enter 执行 / Shift 脚本 / S 保存
     ed.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => onRunRef.current?.());
     ed.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.Enter, () => onRunScriptRef.current?.());
     ed.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => onSaveRef.current?.());
+    ed.addCommand(monaco.KeyMod.Shift | monaco.KeyMod.Alt | monaco.KeyCode.KeyF, () => onFormatRef.current?.());
 
-    // 点击已执行语句首行的 ▶：重跑该语句
+    // 点击已执行语句首行的 ▶：重跑该语句；点击表名超链接：跳转表数据 tab
     ed.onMouseDown((e) => {
-      if (e.target.type !== monaco.editor.MouseTargetType.GUTTER_GLYPH_MARGIN) return;
-      const info = execRef.current;
-      if (!info || e.target.position?.lineNumber !== info.startLine) return;
-      onRunLineRef.current?.(info.text);
+      if (e.target.type === monaco.editor.MouseTargetType.GUTTER_GLYPH_MARGIN) {
+        const info = execRef.current;
+        if (!info || e.target.position?.lineNumber !== info.startLine) return;
+        onRunLineRef.current?.(info.text);
+        return;
+      }
+      if (e.target.type !== monaco.editor.MouseTargetType.CONTENT_TEXT) return;
+      if (!onTableNameClickRef.current || !e.target.position) return;
+      const model = ed.getModel();
+      if (!model) return;
+      const off = model.getOffsetAt(e.target.position);
+      const hit = tableRefsRef.current.find((r) => off >= r.offset && off < r.offset + r.length);
+      if (hit) onTableNameClickRef.current(hit.name);
     });
 
-    // 内容变化 → onChange
-    ed.onDidChangeModelContent(() => onChangeRef.current?.(ed.getValue()));
+    // 刷新表名超链接 decoration（内容变化时 + 初始化时）
+    const refreshTableLinks = () => {
+      const text = ed.getValue();
+      const model = ed.getModel();
+      const links = tableLinksRef.current;
+      if (!model || !links) return;
+      const refs = findTableRefs(text);
+      tableRefsRef.current = refs;
+      links.set(refs.map((r) => {
+        const s = model.getPositionAt(r.offset);
+        const e = model.getPositionAt(r.offset + r.length);
+        return {
+          range: new monaco.Range(s.lineNumber, s.column, e.lineNumber, e.column),
+          options: {
+            inlineClassName: 'sql-table-link',
+            hoverMessage: { value: `跳转到表 **${r.name}**` },
+            stickiness: monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges,
+          },
+        };
+      }));
+    };
+    // 内容变化 → onChange + 刷新表名超链接
+    ed.onDidChangeModelContent(() => {
+      onChangeRef.current?.(ed.getValue());
+      refreshTableLinks();
+    });
+    refreshTableLinks();
 
     // 补全 provider：@ai 提及 + SQL 词表（schema/dialect 从 ref 读最新）
     const provider = monaco.languages.registerCompletionItemProvider('sql', {
@@ -184,9 +272,11 @@ export function SqlEditor({
     return () => {
       provider.dispose();
       decorationsRef.current?.clear();
+      tableLinksRef.current?.clear();
       ed.dispose();
       editorRef.current = null;
       decorationsRef.current = null;
+      tableLinksRef.current = null;
       execRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps

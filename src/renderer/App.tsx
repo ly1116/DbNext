@@ -24,6 +24,7 @@ import { TransferScreen } from './screens/Transfer/TransferScreen';
 import { SftpFullscreenScreen } from './screens/SftpFullscreen/SftpFullscreenScreen';
 import { AiTaskScreen } from './screens/AiTask/AiTaskScreen';
 import { ChmodDialogHost, ConfirmDialogHost, PromptDialogHost } from './components/common/PromptDialog';
+import { CommandPalette } from './components/common/CommandPalette';
 import { PasteConflictHost } from './components/common/ConfirmPaste';
 import { SshInputHost } from './components/common/SshInputDialog';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
@@ -228,6 +229,8 @@ export default function App() {
       </div>
       {/* 全局输入弹窗宿主（替代 Electron 不支持的 window.prompt） */}
       <PromptDialogHost />
+      {/* 全局命令面板（⌘/Ctrl+K） */}
+      <CommandPalette />
       {/* 全局确认弹窗宿主（替代 Electron 渲染层不可靠的 window.confirm） */}
       <ConfirmDialogHost />
       {/* 权限九宫格弹窗宿主（SFTP chmod） */}

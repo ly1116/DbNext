@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Icon } from '@renderer/components/common/icons';
 import { SqlEditor } from '@renderer/components/workbench/SqlEditor';
 import { DataGrid } from '@renderer/components/common/DataGrid';
 import { ConnectionPicker } from '@renderer/components/common/ConnectionPicker';
@@ -167,7 +168,7 @@ export function SqlEditorScreen() {
             {databases.map((d) => <option key={d} value={d}>{d}</option>)}
           </select>
         )}
-        {info && <span className="text-[11px] text-success">{info}</span>}
+        {info && <span className="text-2xs text-success">{info}</span>}
       </div>
 
       <div className="flex min-h-0 flex-1">
@@ -182,7 +183,7 @@ export function SqlEditorScreen() {
             <ToolBtn onClick={() => void showPlan()} disabled={running}>执行计划</ToolBtn>
             <ToolBtn onClick={formatSql}>格式化</ToolBtn>
             <ToolBtn onClick={() => void saveSql()}>保存</ToolBtn>
-            <span className="ml-auto pr-2 text-[11px] text-muted-foreground">Ctrl/⌘+Enter 运行 · Ctrl/⌘+Shift+Enter 脚本运行 · Ctrl/⌘+S 保存</span>
+            <span className="ml-auto pr-2 text-2xs text-muted-foreground">Ctrl/⌘+Enter 运行 · Ctrl/⌘+Shift+Enter 脚本运行 · Ctrl/⌘+S 保存</span>
           </div>
 
           <div className="h-2/5 min-h-[160px] shrink-0 border-b border-border">
@@ -206,12 +207,12 @@ export function SqlEditorScreen() {
               <Tab label="消息" active={tab === 'message'} onClick={() => setTab('message')} />
               <Tab label="执行计划" active={tab === 'plan'} onClick={() => setTab('plan')} />
               {result && (
-                <div className="ml-auto pr-2 text-[11px] text-muted-foreground">{result.rowCount} 行 · {result.elapsedMs}ms</div>
+                <div className="ml-auto pr-2 text-2xs text-muted-foreground">{result.rowCount} 行 · {result.elapsedMs}ms</div>
               )}
             </div>
-            {tab === 'result' && (running ? <Loading text="执行中…" /> : error ? <ErrorBox message={error} onRetry={() => void run()} /> : result ? <DataGrid result={result} /> : <div className="flex flex-1 items-center justify-center text-[12px] text-muted-foreground">点击「运行」执行 SQL</div>)}
-            {tab === 'message' && <div className="flex flex-1 items-center justify-center text-[12px] text-muted-foreground">{error ?? info ?? '无消息'}</div>}
-            {tab === 'plan' && (plan ? <ExplainView plan={plan} dialect={conn?.kind ?? 'mysql'} /> : <div className="flex flex-1 items-center justify-center text-[12px] text-muted-foreground">点击「执行计划」查看</div>)}
+            {tab === 'result' && (running ? <Loading text="执行中…" /> : error ? <ErrorBox message={error} onRetry={() => void run()} /> : result ? <DataGrid result={result} /> : <div className="flex flex-1 items-center justify-center text-xs text-muted-foreground">点击「运行」执行 SQL</div>)}
+            {tab === 'message' && <div className="flex flex-1 items-center justify-center text-xs text-muted-foreground">{error ?? info ?? '无消息'}</div>}
+            {tab === 'plan' && (plan ? <ExplainView plan={plan} dialect={conn?.kind ?? 'mysql'} /> : <div className="flex flex-1 items-center justify-center text-xs text-muted-foreground">点击「执行计划」查看</div>)}
           </div>
         </div>
       </div>
@@ -231,9 +232,9 @@ function ToolBtn({ children, onClick, disabled }: { children: ReactNode; onClick
 
 function Tab({ label, badge, active, onClick }: { label: string; badge?: string; active: boolean; onClick: () => void }) {
   return (
-    <button onClick={onClick} className={`flex h-full items-center gap-2 border-b-2 px-3 text-[13px] transition-colors ${active ? 'border-primary font-medium text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}`}>
+    <button onClick={onClick} className={`flex h-full items-center gap-2 border-b-2 px-3 text-md transition-colors ${active ? 'border-primary font-medium text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}`}>
       <span>{label}</span>
-      {badge && <span className="rounded-full bg-secondary px-1.5 text-[10px] text-muted-foreground">{badge}</span>}
+      {badge && <span className="rounded-full bg-secondary px-1.5 text-2xs text-muted-foreground">{badge}</span>}
     </button>
   );
 }
@@ -251,8 +252,8 @@ function ObjectTree({ schema, onInsert, onSelectAll }: {
   const display = (t: string) => t.split('.').pop() ?? t;
 
   return (
-    <div className="w-[240px] shrink-0 overflow-y-auto border-r border-border bg-background py-1 text-[12px] mono">
-      <div className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">对象 ({tables.length})</div>
+    <div className="w-[240px] shrink-0 overflow-y-auto border-r border-border bg-background py-1 text-xs mono">
+      <div className="px-2 py-1 text-2xs font-semibold uppercase tracking-wider text-muted-foreground">对象 ({tables.length})</div>
       {tables.map((t) => {
         const open = expanded.has(t);
         return (
@@ -281,7 +282,7 @@ function ObjectTree({ schema, onInsert, onSelectAll }: {
           </div>
         );
       })}
-      {tables.length === 0 && <div className="px-3 py-3 text-[11px] text-muted-foreground">无表或连接异常</div>}
+      {tables.length === 0 && <div className="px-3 py-3 text-2xs text-muted-foreground">无表或连接异常</div>}
     </div>
   );
 }
@@ -314,7 +315,7 @@ function MySqlScanBadge({ type }: { type: string }) {
     : t === 'INDEX' ? 'bg-warn/15 text-warning'
     : ['RANGE', 'REF', 'EQ_REF', 'CONST', 'SYSTEM', 'UNIQUE_SUBQUERY', 'INDEX_SUBQUERY'].includes(t) ? 'bg-success/15 text-success'
     : 'bg-secondary text-muted-foreground';
-  return <span className={`rounded px-1.5 py-0.5 text-[11px] ${color}`}>{type}</span>;
+  return <span className={`rounded px-1.5 py-0.5 text-2xs ${color}`}>{type}</span>;
 }
 
 function MysqlExplain({ plan }: { plan: QueryResult }) {
@@ -323,12 +324,12 @@ function MysqlExplain({ plan }: { plan: QueryResult }) {
   const cols = ['id', 'select_type', 'table', 'type', 'key', 'rows', 'Extra'];
   return (
     <div className="flex h-full flex-col overflow-auto">
-      <div className="flex flex-wrap items-center gap-3 border-b border-border px-3 py-2 text-[12px]">
+      <div className="flex flex-wrap items-center gap-3 border-b border-border px-3 py-2 text-xs">
         <span className="text-muted-foreground">共 {rows.length} 步</span>
-        {fullScans.length > 0 && <span className="rounded bg-destructive/15 px-2 py-0.5 text-destructive">⚠ {fullScans.length} 处全表扫描</span>}
+        {fullScans.length > 0 && <span className="inline-flex items-center gap-1 rounded bg-destructive/15 px-2 py-0.5 text-destructive"><Icon name="warning" className="h-3 w-3" /> {fullScans.length} 处全表扫描</span>}
         <span className="text-muted-foreground">绿=索引访问 · 橙=索引扫描 · 红=全表扫描</span>
       </div>
-      <table className="w-full border-collapse text-[12px]">
+      <table className="w-full border-collapse text-xs">
         <thead>
           <tr className="bg-muted text-muted-foreground">
             {cols.map((h) => <th key={h} className="px-2 py-1 text-left font-medium">{h}</th>)}
@@ -360,7 +361,7 @@ function PgNodeBadge({ type }: { type: string }) {
     : /Bitmap/.test(t) ? 'bg-warn/15 text-warning'
     : /Join|Nested Loop|Hash|Merge/.test(t) ? 'bg-primary/15 text-primary'
     : 'bg-secondary text-muted-foreground';
-  return <span className={`rounded px-1.5 py-0.5 text-[11px] ${color}`}>{t}</span>;
+  return <span className={`rounded px-1.5 py-0.5 text-2xs ${color}`}>{t}</span>;
 }
 
 function PgPlanTree({ node, depth }: { node: Record<string, unknown>; depth: number }) {
@@ -369,7 +370,7 @@ function PgPlanTree({ node, depth }: { node: Record<string, unknown>; depth: num
   const alias = node.Alias as string | undefined;
   return (
     <div style={{ marginLeft: depth ? 16 : 0 }}>
-      <div className="flex flex-wrap items-center gap-2 border-l border-border py-1 pl-2 text-[12px]">
+      <div className="flex flex-wrap items-center gap-2 border-l border-border py-1 pl-2 text-xs">
         <PgNodeBadge type={node['Node Type'] as string} />
         {relation && <span className="text-foreground">{relation}{alias && alias !== relation ? ` (${alias})` : ''}</span>}
         <span className="text-muted-foreground">cost={String(node['Total Cost'])} rows={String(node['Plan Rows'])}</span>

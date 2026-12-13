@@ -83,7 +83,7 @@ export function FilterInput({
     >
       <span className={`shrink-0 transition-colors ${active ? 'text-primary' : 'text-muted-foreground group-focus-within:text-primary'}`}>{icon}</span>
       <span
-        className={`shrink-0 select-none font-mono text-[length:calc(var(--pref-fs)*0.714)] leading-4 transition-colors ${
+        className={`shrink-0 select-none font-mono text-[length:calc(var(--pref-fs)*0.82)] leading-4 transition-colors ${
           active ? 'font-medium text-primary' : 'text-muted-foreground group-focus-within:text-foreground'
         }`}
       >
@@ -131,7 +131,7 @@ export function FilterInput({
         onBlur={() => setSug(null)}
         spellCheck={false}
         placeholder={placeholder}
-        className="h-full min-w-0 flex-1 rounded-none border-0 bg-transparent px-0 font-mono text-[length:calc(var(--pref-fs)*0.714)] text-foreground shadow-none outline-none placeholder:text-muted-foreground/55 focus-visible:ring-0"
+        className="h-full min-w-0 flex-1 rounded-none border-0 bg-transparent px-0 font-mono text-[length:calc(var(--pref-fs)*0.82)] text-foreground shadow-none outline-none placeholder:text-muted-foreground/55 focus-visible:ring-0"
       />
       {active && (
         <Button
@@ -156,7 +156,7 @@ export function FilterInput({
                 e.preventDefault();
                 apply(it);
               }}
-              className={`cursor-pointer px-2 py-0.5 font-mono text-[length:calc(var(--pref-fs)*0.714)] ${i === sug.idx ? 'bg-secondary text-primary' : 'text-foreground'}`}
+              className={`cursor-pointer px-2 py-0.5 font-mono text-[length:calc(var(--pref-fs)*0.82)] ${i === sug.idx ? 'bg-secondary text-primary' : 'text-foreground'}`}
             >
               {it}
             </div>

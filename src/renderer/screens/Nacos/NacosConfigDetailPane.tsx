@@ -79,7 +79,7 @@ export function NacosConfigDetailPane({
             {mode === 'view' && (
               <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 text-muted-foreground">
                 <Icon name="file" className="h-8 w-8 opacity-40" />
-                <span className="text-[12px]">在左侧选择一条配置，或点「+」新建</span>
+                <span className="text-xs">在左侧选择一条配置，或点「+」新建</span>
               </div>
             )}
 
@@ -99,19 +99,19 @@ export function NacosConfigDetailPane({
                           setEdDirty(true);
                         }}
                         placeholder="dataId，如 application.yml"
-                        className="min-w-0 flex-1 rounded-md border border-border bg-background px-2 py-1 font-mono text-[13px] font-semibold text-foreground outline-none focus:border-primary"
+                        className="min-w-0 flex-1 rounded-md border border-border bg-background px-2 py-1 font-mono text-md font-semibold text-foreground outline-none focus:border-primary"
                       />
                     ) : (
-                      <span className="min-w-0 flex-1 truncate font-mono text-[14px] font-semibold text-foreground" title={edDataId}>
+                      <span className="min-w-0 flex-1 truncate font-mono text-sm font-semibold text-foreground" title={edDataId}>
                         {edDataId}
                       </span>
                     )}
-                    <span className={`flex shrink-0 items-center gap-1 text-[11px] ${edDirty ? 'text-warning' : 'text-success'}`}>
+                    <span className={`flex shrink-0 items-center gap-1 text-2xs ${edDirty ? 'text-warning' : 'text-success'}`}>
                       {edDirty ? <Icon name="warning-2" className="h-3.5 w-3.5" /> : <Icon name="checkCircle" className="h-3.5 w-3.5" />}
                       {edDirty ? '未发布' : '已发布'}
                     </span>
                   </div>
-                  <div className="mt-1 flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                  <div className="mt-1 flex items-center gap-1.5 text-2xs text-muted-foreground">
                     <span>{nsLabel}</span>
                     <span className="text-muted-foreground/50">/</span>
                     {mode === 'new' ? (
@@ -122,7 +122,7 @@ export function NacosConfigDetailPane({
                           setEdDirty(true);
                         }}
                         placeholder="GROUP"
-                        className="w-44 rounded-md border border-border bg-background px-1.5 py-0.5 text-[11px] text-foreground outline-none focus:border-primary"
+                        className="w-44 rounded-md border border-border bg-background px-1.5 py-0.5 text-2xs text-foreground outline-none focus:border-primary"
                       />
                     ) : (
                       <span className="truncate font-mono">{edGroup}</span>
@@ -133,7 +133,7 @@ export function NacosConfigDetailPane({
                 {/* 高级配置折叠区（对齐参考实现，展示当前配置元信息） */}
                 <button
                   onClick={() => setAdvOpen((v) => !v)}
-                  className="flex h-9 w-full shrink-0 items-center gap-1.5 border-b border-border px-4 text-[12px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                  className="flex h-9 w-full shrink-0 items-center gap-1.5 border-b border-border px-4 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                   title="展开查看配置元信息"
                 >
                   <Icon
@@ -143,7 +143,7 @@ export function NacosConfigDetailPane({
                   高级配置
                 </button>
                 {advOpen && (
-                  <div className="grid shrink-0 grid-cols-2 gap-x-6 gap-y-1.5 border-b border-border px-4 py-2.5 text-[11.5px]">
+                  <div className="grid shrink-0 grid-cols-2 gap-x-6 gap-y-1.5 border-b border-border px-4 py-2.5 text-2xs">
                     <div className="flex items-center gap-2">
                       <span className="w-16 shrink-0 text-muted-foreground">命名空间</span>
                       <span className="truncate text-foreground/90">{nsLabel}</span>
@@ -165,7 +165,7 @@ export function NacosConfigDetailPane({
 
                 {/* 配置内容标题行：格式 chips + 右侧复制 */}
                 <div className="flex shrink-0 items-center gap-1.5 border-b border-border px-4 py-2">
-                  <span className="mr-0.5 text-[11px] text-muted-foreground">配置内容</span>
+                  <span className="mr-0.5 text-2xs text-muted-foreground">配置内容</span>
                   <div className="flex items-center gap-1 overflow-x-auto">
                     {FORMAT_CHIPS.map((chip) => {
                       const active = chipActive(chip, edType);
@@ -177,7 +177,7 @@ export function NacosConfigDetailPane({
                             setEdType(chipType(chip));
                             setEdDirty(true);
                           }}
-                          className={`shrink-0 rounded-md px-2.5 py-0.5 text-[10.5px] transition-colors ${
+                          className={`shrink-0 rounded-md px-2.5 py-0.5 text-2xs transition-colors ${
                             active ? 'bg-primary font-medium text-primary-foreground' : 'text-muted-foreground hover:bg-secondary hover:text-foreground'
                           }`}
                           title={`按 ${chip} 语法高亮`}

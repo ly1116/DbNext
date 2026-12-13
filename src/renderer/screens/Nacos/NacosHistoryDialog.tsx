@@ -129,7 +129,7 @@ export function NacosHistoryDialog({ connectionId, tenant, item, showToast, onCl
     }
   };
 
-  const opBtn = 'inline-flex h-5 items-center gap-1 rounded px-1.5 text-[11px] text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground disabled:opacity-40 disabled:hover:bg-transparent';
+  const opBtn = 'inline-flex h-5 items-center gap-1 rounded px-1.5 text-2xs text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground disabled:opacity-40 disabled:hover:bg-transparent';
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onMouseDown={onClose}>
@@ -141,8 +141,8 @@ export function NacosHistoryDialog({ connectionId, tenant, item, showToast, onCl
         <div className="flex shrink-0 items-start gap-2.5 px-5 pb-3 pt-4">
           <Icon name="history" className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
           <div className="min-w-0 flex-1">
-            <div className="text-[14px] font-semibold text-foreground">配置历史</div>
-            <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 font-mono text-[11px] text-muted-foreground">
+            <div className="text-sm font-semibold text-foreground">配置历史</div>
+            <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 font-mono text-2xs text-muted-foreground">
               <span className="truncate" title={tenant === '' ? 'public' : tenant}>namespace={tenant === '' ? 'public' : tenant}</span>
               <span className="truncate" title={item.dataId}>dataId={item.dataId}</span>
               <span className="shrink-0">group={item.group}</span>
@@ -167,11 +167,11 @@ export function NacosHistoryDialog({ connectionId, tenant, item, showToast, onCl
                   <Icon name="arrowLeft" className="h-3.5 w-3.5" />
                   返回列表
                 </button>
-                <span className="ml-2 truncate text-[11.5px] text-muted-foreground" title={viewing.createdTime ?? ''}>
+                <span className="ml-2 truncate text-2xs text-muted-foreground" title={viewing.createdTime ?? ''}>
                   {opTypeLabel(viewing.opType ?? '').text} · {viewing.createdTime ?? '—'} · 操作人 {viewing.srcUser || '—'}
                 </span>
               </div>
-              <pre className="min-h-0 flex-1 overflow-auto px-4 py-3 font-mono text-[12px] leading-relaxed text-foreground" spellCheck={false}>
+              <pre className="min-h-0 flex-1 overflow-auto px-4 py-3 font-mono text-xs leading-relaxed text-foreground" spellCheck={false}>
                 {viewing.content}
               </pre>
             </div>
@@ -183,15 +183,15 @@ export function NacosHistoryDialog({ connectionId, tenant, item, showToast, onCl
                   <Icon name="arrowLeft" className="h-3.5 w-3.5" />
                   返回列表
                 </button>
-                <span className="ml-1 text-[11.5px] text-muted-foreground">
+                <span className="ml-1 text-2xs text-muted-foreground">
                   左 = 历史版本（{comparing.hist.createdTime ?? '—'}） · 右 = 当前版本
                 </span>
               </div>
               <div className="grid min-h-0 flex-1 grid-cols-2 divide-x divide-border">
-                <pre className="min-h-0 overflow-auto px-3 py-2 font-mono text-[12px] leading-relaxed text-foreground" spellCheck={false}>
+                <pre className="min-h-0 overflow-auto px-3 py-2 font-mono text-xs leading-relaxed text-foreground" spellCheck={false}>
                   {comparing.hist.content}
                 </pre>
-                <pre className="min-h-0 overflow-auto px-3 py-2 font-mono text-[12px] leading-relaxed text-foreground" spellCheck={false}>
+                <pre className="min-h-0 overflow-auto px-3 py-2 font-mono text-xs leading-relaxed text-foreground" spellCheck={false}>
                   {comparing.current}
                 </pre>
               </div>
@@ -200,13 +200,13 @@ export function NacosHistoryDialog({ connectionId, tenant, item, showToast, onCl
             /* —— 历史列表 —— */
             <div className="min-h-0 flex-1 overflow-auto">
               {error ? (
-                <div className="px-4 py-6 text-center text-[12px] text-destructive">{error}</div>
+                <div className="px-4 py-6 text-center text-xs text-destructive">{error}</div>
               ) : rows === null || (busy && rows !== null && rows.length === 0) ? (
-                <div className="px-4 py-6 text-center text-[12px] text-muted-foreground">加载历史…</div>
+                <div className="px-4 py-6 text-center text-xs text-muted-foreground">加载历史…</div>
               ) : rows.length === 0 ? (
-                <div className="px-4 py-6 text-center text-[12px] text-muted-foreground">该配置暂无历史版本</div>
+                <div className="px-4 py-6 text-center text-xs text-muted-foreground">该配置暂无历史版本</div>
               ) : (
-                <table className="w-full border-collapse text-[12px]" style={{ tableLayout: 'fixed' }}>
+                <table className="w-full border-collapse text-xs" style={{ tableLayout: 'fixed' }}>
                   <colgroup>
                     <col style={{ width: '26%' }} />
                     <col style={{ width: '17%' }} />
@@ -237,7 +237,7 @@ export function NacosHistoryDialog({ connectionId, tenant, item, showToast, onCl
                           <td className="px-3 py-2 tabular-nums text-muted-foreground">{row.createdTime ?? '—'}</td>
                           <td className="px-2 py-2 text-center text-muted-foreground">{row.appName || '—'}</td>
                           <td className="px-2 py-2 text-center">
-                            <span className={`inline-flex rounded border px-1.5 text-[11px] leading-4 ${op.cls}`}>{op.text}</span>
+                            <span className={`inline-flex rounded border px-1.5 text-2xs leading-4 ${op.cls}`}>{op.text}</span>
                           </td>
                           <td className="px-2 py-2 text-center text-muted-foreground">{row.srcUser || '—'}</td>
                           <td className="px-4 py-2">
@@ -272,7 +272,7 @@ export function NacosHistoryDialog({ connectionId, tenant, item, showToast, onCl
 
           {/* 底栏：刷新 + 分页 */}
           {!viewing && !comparing && (
-            <div className="flex h-11 shrink-0 items-center gap-2 border-t border-border px-4 text-[11.5px] text-muted-foreground">
+            <div className="flex h-11 shrink-0 items-center gap-2 border-t border-border px-4 text-2xs text-muted-foreground">
               <button
                 className="inline-flex h-6 items-center gap-1 rounded-md border border-border bg-background px-2 transition-colors hover:text-foreground disabled:opacity-40"
                 disabled={busy}

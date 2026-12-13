@@ -85,6 +85,13 @@ export default {
           foreground: 'hsl(var(--card-foreground) / <alpha-value>)',
         },
       },
+      // 字号令牌：补齐 Tailwind 默认缺失的两档，用于收敛 text-[Npx] 任意值。
+      // 2xs(11px)=辅助信息 / md(13px)=正文；其余复用默认 xs(12)/sm(14)/base(16)/lg(18)。
+      // 只新增不覆盖，避免影响已有的 text-xs/sm/base/lg 用法。
+      fontSize: {
+        '2xs': '11px',
+        md: '13px',
+      },
       fontFamily: {
         mono: ['JetBrains Mono', 'SF Mono', 'Menlo', 'Consolas', 'monospace'],
         sans: [

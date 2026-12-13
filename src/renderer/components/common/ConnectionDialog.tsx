@@ -77,13 +77,13 @@ const ENV_ORDER: EnvironmentTag[] = ['dev', 'staging', 'prod'];
 function Field({ label, required, hint, children }: { label: string; required?: boolean; hint?: string; children: ReactNode }) {
   return (
     <div className="flex items-center gap-3">
-      <span className="w-16 shrink-0 text-right text-[11px] text-muted-foreground">
+      <span className="w-16 shrink-0 text-right text-2xs text-muted-foreground">
         {required && <span className="text-destructive">*</span>}
         {label}
       </span>
       <div className="min-w-0 flex-1">
         {children}
-        {hint && <div className="mt-1 text-[10px] leading-snug text-muted-foreground">{hint}</div>}
+        {hint && <div className="mt-1 text-2xs leading-snug text-muted-foreground">{hint}</div>}
       </div>
     </div>
   );
@@ -94,7 +94,7 @@ function CatBtn({ label, active, onClick }: { label: string; active: boolean; on
   return (
     <button
       onClick={onClick}
-      className={`block w-full px-4 py-1.5 text-left text-[12px] transition-colors ${
+      className={`block w-full px-4 py-1.5 text-left text-xs transition-colors ${
         active ? 'bg-secondary font-medium text-foreground' : 'text-muted-foreground hover:text-foreground'
       }`}
     >
@@ -256,21 +256,21 @@ export function ConnectionDialog({
                 <div className="w-32 shrink-0 overflow-y-auto border-r border-border py-2.5">
                   <button
                     onClick={() => setTypeGroup(null)}
-                    className={`block w-full px-4 py-1.5 text-left text-[12px] transition-colors ${
+                    className={`block w-full px-4 py-1.5 text-left text-xs transition-colors ${
                       typeGroup === null ? 'bg-secondary font-medium text-foreground' : 'text-muted-foreground hover:text-foreground'
                     }`}
                   >
                     全部
                   </button>
-                  {dbCats.length > 0 && <div className="px-4 pb-1 pt-2.5 text-[10px] text-muted-foreground/70">数据库</div>}
+                  {dbCats.length > 0 && <div className="px-4 pb-1 pt-2.5 text-2xs text-muted-foreground/70">数据库</div>}
                   {dbCats.map(({ group }) => (
                     <CatBtn key={group} label={group} active={typeGroup === group} onClick={() => setTypeGroup(group)} />
                   ))}
-                  {regCats.length > 0 && <div className="px-4 pb-1 pt-2.5 text-[10px] text-muted-foreground/70">注册与配置</div>}
+                  {regCats.length > 0 && <div className="px-4 pb-1 pt-2.5 text-2xs text-muted-foreground/70">注册与配置</div>}
                   {regCats.map(({ group }) => (
                     <CatBtn key={group} label={group} active={typeGroup === group} onClick={() => setTypeGroup(group)} />
                   ))}
-                  {hostCats.length > 0 && <div className="px-4 pb-1 pt-2.5 text-[10px] text-muted-foreground/70">主机</div>}
+                  {hostCats.length > 0 && <div className="px-4 pb-1 pt-2.5 text-2xs text-muted-foreground/70">主机</div>}
                   {hostCats.map(({ group }) => (
                     <CatBtn key={group} label={group} active={typeGroup === group} onClick={() => setTypeGroup(group)} />
                   ))}
@@ -283,7 +283,7 @@ export function ConnectionDialog({
                       autoFocus
                       value={typeKw}
                       onChange={(e) => setTypeKw(e.target.value)}
-                      className="h-8 pl-8 text-[12px]"
+                      className="h-8 pl-8 text-xs"
                       placeholder="搜索类型"
                     />
                   </div>
@@ -294,18 +294,18 @@ export function ConnectionDialog({
                         {typeGroup === null && group === '注册与配置' && gi > 0 && (
                           <div className="mb-3 mt-1 flex items-center gap-2">
                             <div className="h-px flex-1 bg-border" />
-                            <span className="text-[10px] tracking-wide text-muted-foreground">注册与配置</span>
+                            <span className="text-2xs tracking-wide text-muted-foreground">注册与配置</span>
                             <div className="h-px flex-1 bg-border" />
                           </div>
                         )}
                         {typeGroup === null && group === '主机连接' && gi > 0 && (
                           <div className="mb-3 mt-1 flex items-center gap-2">
                             <div className="h-px flex-1 bg-border" />
-                            <span className="text-[10px] tracking-wide text-muted-foreground">主 机</span>
+                            <span className="text-2xs tracking-wide text-muted-foreground">主 机</span>
                             <div className="h-px flex-1 bg-border" />
                           </div>
                         )}
-                        <div className="mb-2 text-[11px] text-muted-foreground">{group}</div>
+                        <div className="mb-2 text-2xs text-muted-foreground">{group}</div>
                         <div className="grid grid-cols-4 gap-2.5">
                           {items.map((it) => {
                             const on = selLabel === it.label;
@@ -327,15 +327,15 @@ export function ConnectionDialog({
                                 }`}
                               >
                                 <KindIcon kind={it.icon ?? it.kind} className="h-8 w-8" />
-                                <span className={`text-[12px] ${on ? 'font-medium text-foreground' : 'text-muted-foreground'}`}>{it.label}</span>
-                                {it.hint && <span className="text-[9px] leading-tight text-muted-foreground">{it.hint}</span>}
+                                <span className={`text-xs ${on ? 'font-medium text-foreground' : 'text-muted-foreground'}`}>{it.label}</span>
+                                {it.hint && <span className="text-2xs leading-tight text-muted-foreground">{it.hint}</span>}
                               </button>
                             );
                           })}
                         </div>
                       </div>
                     ))}
-                    {chooserGroups.length === 0 && <div className="py-12 text-center text-[12px] text-muted-foreground">无匹配类型</div>}
+                    {chooserGroups.length === 0 && <div className="py-12 text-center text-xs text-muted-foreground">无匹配类型</div>}
                   </div>
                 </div>
               </div>
@@ -349,10 +349,10 @@ export function ConnectionDialog({
                   </span>
                 </div>
                 <div className="flex items-center gap-2">
-                  <Button variant="outline" size="sm" className="h-8 text-[12px]" onClick={onClose}>
+                  <Button variant="outline" size="sm" className="h-8 text-xs" onClick={onClose}>
                     取消
                   </Button>
-                  <Button size="sm" className="h-8 text-[12px]" onClick={() => setStep('form')} disabled={!selLabel}>
+                  <Button size="sm" className="h-8 text-xs" onClick={() => setStep('form')} disabled={!selLabel}>
                     {form.id ? '确认类型 →' : '下一步 →'}
                   </Button>
                 </div>
@@ -366,17 +366,17 @@ export function ConnectionDialog({
                 <div className="shrink-0 px-4 pt-3">
                   <div className="flex items-center gap-2 rounded-lg border border-border bg-muted px-3 py-2">
                     <KindIcon kind={selIcon ?? form.kind ?? 'mysql'} className="h-5 w-5" />
-                    <span className="text-[12px] font-medium text-foreground">{selLabel ?? kindMeta?.label ?? '—'}</span>
-                    {scoped && <span className="text-[10px] text-muted-foreground">（当前栏限定了可选类型）</span>}
+                    <span className="text-xs font-medium text-foreground">{selLabel ?? kindMeta?.label ?? '—'}</span>
+                    {scoped && <span className="text-2xs text-muted-foreground">（当前栏限定了可选类型）</span>}
                     <div className="flex-1" />
-                    <button onClick={() => setStep('type')} className="text-[11px] text-primary hover:underline">
+                    <button onClick={() => setStep('type')} className="text-2xs text-primary hover:underline">
                       重选类型
                     </button>
                   </div>
                 </div>
 
                 {/* 标签页（仅展示已真实实现的页） */}
-                <div className="mt-3 flex shrink-0 gap-4 border-b border-border px-4 text-[12px]">
+                <div className="mt-3 flex shrink-0 gap-4 border-b border-border px-4 text-xs">
                   {([
                     ['basic', '基本'],
                     ...(isDb ? ([['tunnel', 'SSH 隧道']] as const) : []),
@@ -395,39 +395,39 @@ export function ConnectionDialog({
                 </div>
 
                 {/* 表单区 */}
-                <div className="min-h-0 flex-1 overflow-y-auto p-4 text-[12px]">
+                <div className="min-h-0 flex-1 overflow-y-auto p-4 text-xs">
                   {tab === 'basic' ? (
                     <div className="flex flex-col gap-3">
                       <Field label="名称" required>
-                        <Input value={form.name ?? ''} onChange={(e) => set('name', e.target.value)} className="h-8 text-[12px]" placeholder="如 web-prod-01" />
+                        <Input value={form.name ?? ''} onChange={(e) => set('name', e.target.value)} className="h-8 text-xs" placeholder="如 web-prod-01" />
                       </Field>
                       <Field label="主机" required>
                         <div className="flex w-full gap-2">
-                          <Input value={form.host ?? ''} onChange={(e) => set('host', e.target.value)} className="h-8 min-w-0 text-[12px]" style={{ width: '80%' }} placeholder="10.0.1.5 或主机名" />
-                          <Input type="number" value={form.port ?? ''} onChange={(e) => set('port', Number(e.target.value))} className="h-8 min-w-0 text-[12px]" style={{ width: '20%' }} placeholder="22" />
+                          <Input value={form.host ?? ''} onChange={(e) => set('host', e.target.value)} className="h-8 min-w-0 text-xs" style={{ width: '80%' }} placeholder="10.0.1.5 或主机名" />
+                          <Input type="number" value={form.port ?? ''} onChange={(e) => set('port', Number(e.target.value))} className="h-8 min-w-0 text-xs" style={{ width: '20%' }} placeholder="22" />
                         </div>
                       </Field>
                       {isDb && form.kind === 'oracle' && (
                         <>
                           <Field label="服务名">
-                            <Input value={form.database ?? ''} onChange={(e) => set('database', e.target.value)} className="h-8 text-[12px]" placeholder="如 ORCLPDB（Easy Connect 服务名）" />
+                            <Input value={form.database ?? ''} onChange={(e) => set('database', e.target.value)} className="h-8 text-xs" placeholder="如 ORCLPDB（Easy Connect 服务名）" />
                           </Field>
                           <Field label="SID">
-                            <Input value={form.sid ?? ''} onChange={(e) => set('sid', e.target.value)} className="h-8 text-[12px]" placeholder="（与服务名二选一）如 ORCL" />
+                            <Input value={form.sid ?? ''} onChange={(e) => set('sid', e.target.value)} className="h-8 text-xs" placeholder="（与服务名二选一）如 ORCL" />
                           </Field>
                         </>
                       )}
                       {isDb && form.kind !== 'oracle' && (
                         <Field label="数据库">
-                          <Input value={form.database ?? ''} onChange={(e) => set('database', e.target.value)} className="h-8 text-[12px]" placeholder="（可选）默认库" />
+                          <Input value={form.database ?? ''} onChange={(e) => set('database', e.target.value)} className="h-8 text-xs" placeholder="（可选）默认库" />
                         </Field>
                       )}
                       <Field label="用户">
-                        <Input value={form.username ?? ''} onChange={(e) => set('username', e.target.value)} className="h-8 text-[12px]" placeholder={isNacos ? '用户名（未开启鉴权可留空）' : '用户名'} />
+                        <Input value={form.username ?? ''} onChange={(e) => set('username', e.target.value)} className="h-8 text-xs" placeholder={isNacos ? '用户名（未开启鉴权可留空）' : '用户名'} />
                       </Field>
                       {isNacos && (
                         <Field label="上下文">
-                          <Input value={form.contextPath ?? ''} onChange={(e) => set('contextPath', e.target.value)} className="h-8 text-[12px]" placeholder="（默认 /nacos）" />
+                          <Input value={form.contextPath ?? ''} onChange={(e) => set('contextPath', e.target.value)} className="h-8 text-xs" placeholder="（默认 /nacos）" />
                         </Field>
                       )}
                       {isNacos && (
@@ -451,8 +451,8 @@ export function ConnectionDialog({
                                     : 'border-border bg-muted hover:bg-secondary'
                                 }`}
                               >
-                                <div className={`text-[12px] font-medium ${(form.apiVersion ?? 'nacos2') === id ? 'text-foreground' : 'text-muted-foreground'}`}>{label}</div>
-                                <div className="mt-0.5 text-[10px] leading-snug text-muted-foreground">{desc}</div>
+                                <div className={`text-xs font-medium ${(form.apiVersion ?? 'nacos2') === id ? 'text-foreground' : 'text-muted-foreground'}`}>{label}</div>
+                                <div className="mt-0.5 text-2xs leading-snug text-muted-foreground">{desc}</div>
                               </button>
                             ))}
                           </div>
@@ -468,7 +468,7 @@ export function ConnectionDialog({
                               <button
                                 key={id}
                                 onClick={() => set('authType', id)}
-                                className={`rounded border px-3 py-1 text-[11px] ${
+                                className={`rounded border px-3 py-1 text-2xs ${
                                   (form.authType ?? 'password') === id ? 'border-primary bg-secondary text-foreground' : 'border-border text-muted-foreground hover:text-foreground'
                                 }`}
                               >
@@ -484,17 +484,17 @@ export function ConnectionDialog({
                             <textarea
                               value={form.privateKey ?? ''}
                               onChange={(e) => set('privateKey', e.target.value)}
-                              className="flex min-h-[80px] w-full rounded-md border border-input bg-background px-3 py-1.5 font-mono text-[12px] shadow-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                              className="flex min-h-[80px] w-full rounded-md border border-input bg-background px-3 py-1.5 font-mono text-xs shadow-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
                               placeholder="-----BEGIN OPENSSH PRIVATE KEY-----"
                             />
                           </Field>
                           <Field label="私钥口令">
-                            <Input type="password" value={form.passphrase ?? ''} onChange={(e) => set('passphrase', e.target.value)} className="h-8 text-[12px]" placeholder={form.id ? '留空则沿用已存' : '（可选）'} />
+                            <Input type="password" value={form.passphrase ?? ''} onChange={(e) => set('passphrase', e.target.value)} className="h-8 text-xs" placeholder={form.id ? '留空则沿用已存' : '（可选）'} />
                           </Field>
                         </>
                       ) : (
                         <Field label="密码">
-                          <Input type="password" value={form.password ?? ''} onChange={(e) => set('password', e.target.value)} className="h-8 text-[12px]" placeholder={form.id ? '留空则沿用已存口令' : '••••••••'} />
+                          <Input type="password" value={form.password ?? ''} onChange={(e) => set('password', e.target.value)} className="h-8 text-xs" placeholder={form.id ? '留空则沿用已存口令' : '••••••••'} />
                         </Field>
                       )}
                       <Field label="环境">
@@ -503,7 +503,7 @@ export function ConnectionDialog({
                             <button
                               key={e}
                               onClick={() => set('environment', e)}
-                              className={`rounded border px-3 py-1 text-[11px] ${
+                              className={`rounded border px-3 py-1 text-2xs ${
                                 (form.environment ?? 'dev') === e
                                   ? e === 'prod'
                                     ? 'border-destructive text-destructive'
@@ -522,7 +522,7 @@ export function ConnectionDialog({
                     <div className="flex flex-col gap-3">
                       <div className="flex items-center gap-2 text-muted-foreground">
                         <Switch id="use-tunnel" checked={!!form.useTunnel} onCheckedChange={(v) => set('useTunnel', v)} />
-                        <label htmlFor="use-tunnel" className="cursor-pointer text-[12px]">通过 SSH 跳板机连接（端口转发）</label>
+                        <label htmlFor="use-tunnel" className="cursor-pointer text-xs">通过 SSH 跳板机连接（端口转发）</label>
                       </div>
                       {form.useTunnel && (
                         <Field label="跳板机">
@@ -530,7 +530,7 @@ export function ConnectionDialog({
                             value={form.tunnelId || '__none__'}
                             onValueChange={(v) => set('tunnelId', v === '__none__' ? '' : v)}
                           >
-                            <SelectTrigger className="h-8 text-[12px]">
+                            <SelectTrigger className="h-8 text-xs">
                               <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
@@ -543,11 +543,11 @@ export function ConnectionDialog({
                         </Field>
                       )}
                       {form.useTunnel && sshList.length === 0 && (
-                        <p className="rounded border border-border bg-muted px-3 py-2 text-[11px] leading-relaxed text-muted-foreground">
+                        <p className="rounded border border-border bg-muted px-3 py-2 text-2xs leading-relaxed text-muted-foreground">
                           尚无可用跳板机：请先在左侧「SSH / 堡垒机」面板新建一条 SSH 连接（主机/账号/密钥都配在那条连接里），再回到这里选择。
                         </p>
                       )}
-                      <p className="text-[11px] leading-relaxed text-muted-foreground">
+                      <p className="text-2xs leading-relaxed text-muted-foreground">
                         启用后，主进程会先建立到跳板机的 SSH 连接，再通过 forwardOut 端口转发连接目标 {kindMeta?.label ?? '数据库'}，凭据全程加密。
                       </p>
                     </div>
@@ -562,7 +562,7 @@ export function ConnectionDialog({
                             set('otp', { entryId: form.otp?.entryId ?? '', autoFill: v })
                           }
                         />
-                        <label htmlFor="otp-autofill" className="cursor-pointer text-[12px]">自动填入验证码（免输入登录）</label>
+                        <label htmlFor="otp-autofill" className="cursor-pointer text-xs">自动填入验证码（免输入登录）</label>
                       </div>
                       <Field label="OTP 条目">
                         <div className="flex w-full gap-2">
@@ -573,7 +573,7 @@ export function ConnectionDialog({
                             }
                             disabled={!form.otp?.autoFill}
                           >
-                            <SelectTrigger className="h-8 min-w-0 flex-1 text-[12px]">
+                            <SelectTrigger className="h-8 min-w-0 flex-1 text-xs">
                               <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
@@ -588,14 +588,14 @@ export function ConnectionDialog({
                           <Button
                             variant="outline"
                             size="sm"
-                            className="h-8 shrink-0 text-[11px]"
+                            className="h-8 shrink-0 text-2xs"
                             onClick={() => setOtpMgrOpen(true)}
                           >
                             管理…
                           </Button>
                         </div>
                       </Field>
-                      <p className="text-[11px] leading-relaxed text-muted-foreground">
+                      <p className="text-2xs leading-relaxed text-muted-foreground">
                         连接时若服务器要求双因素验证（keyboard-interactive 动态码提示，或登录后 shell 内的
                         「MFA验证码 / Verification code」提示），将自动按所选条目的 TOTP 密钥计算当前验证码并填入，
                         无需手动打开 Authenticator。OTP 密钥经本机加密存储，验证码仅在内存中即时计算。
@@ -608,16 +608,16 @@ export function ConnectionDialog({
               {/* 底部操作条：左测试 / 右取消+保存 */}
               <DialogFooter className="shrink-0 border-t border-border px-4 py-2.5 sm:justify-between">
                 <div className="flex items-center gap-3">
-                  <Button variant="outline" size="sm" className="h-8 border-border text-[12px]" onClick={() => void test()} disabled={busy}>
+                  <Button variant="outline" size="sm" className="h-8 border-border text-xs" onClick={() => void test()} disabled={busy}>
                     → 测试连接
                   </Button>
                   {msg && <span className={`text-[length:var(--fs-caption)] ${msg.ok ? 'text-success' : 'text-destructive'}`}>{msg.text}</span>}
                 </div>
                 <div className="flex items-center gap-2">
-                  <Button variant="outline" size="sm" className="h-8 text-[12px]" onClick={onClose}>
+                  <Button variant="outline" size="sm" className="h-8 text-xs" onClick={onClose}>
                     取消
                   </Button>
-                  <Button size="sm" className="h-8 text-[12px]" onClick={() => void save()} disabled={busy}>
+                  <Button size="sm" className="h-8 text-xs" onClick={() => void save()} disabled={busy}>
                     保存
                   </Button>
                 </div>

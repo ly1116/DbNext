@@ -35,9 +35,9 @@ export function PageHeaderCard({
         {icon}
       </div>
       <div className="min-w-0 flex-1">
-        <div className="truncate text-[15px] font-semibold leading-none text-foreground">{title}</div>
+        <div className="truncate text-sm font-semibold leading-none text-foreground">{title}</div>
         {subtitle != null && (
-          <div className="mt-1.5 flex items-center gap-2 text-[13px] leading-none text-muted-foreground">{subtitle}</div>
+          <div className="mt-1.5 flex items-center gap-2 text-md leading-none text-muted-foreground">{subtitle}</div>
         )}
       </div>
       {search && (

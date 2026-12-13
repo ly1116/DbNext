@@ -72,7 +72,7 @@ function JsonNode({ name, value, depth }: { name?: string; value: unknown; depth
         <span className="text-muted-foreground">{openBr}</span>
         {!open && (
           <>
-            <span className="rounded bg-secondary px-1 text-[10px] leading-4 text-muted-foreground">{entries.length} 项</span>
+            <span className="rounded bg-secondary px-1 text-2xs leading-4 text-muted-foreground">{entries.length} 项</span>
             <span className="text-muted-foreground">…{closeBr}</span>
           </>
         )}
@@ -91,7 +91,7 @@ function JsonNode({ name, value, depth }: { name?: string; value: unknown; depth
           <span className="w-3 shrink-0" />
           <span className="text-muted-foreground">{closeBr}</span>
           {depth === 0 && entries.length > 0 && (
-            <span className="rounded bg-secondary px-1 text-[10px] leading-4 text-muted-foreground">{entries.length} 项</span>
+            <span className="rounded bg-secondary px-1 text-2xs leading-4 text-muted-foreground">{entries.length} 项</span>
           )}
         </div>
       )}
@@ -108,7 +108,7 @@ export function JsonTree({ text }: { text: string }) {
     return null;
   }
   return (
-    <div className="font-mono text-[length:calc(var(--pref-fs)*0.857)]">
+    <div className="font-mono text-[length:calc(var(--pref-fs)*0.95)]">
       <JsonNode value={data} depth={0} />
     </div>
   );

@@ -7,7 +7,7 @@ import { createPortal } from 'react-dom';
 import { Button } from '@renderer/components/ui/button';
 import type { QueryColumn } from '@shared/types';
 import { ColTypeIcon } from './tableTab.colIcons';
-import { fmt, cellCopyText, editInit, editChanged, isDateTimeType, isBlobType, isBinaryValue, parseDateTimeStr, GridHandlers } from './tableTab.utils';
+import { fmt, fmtPreview, isLongValue, cellCopyText, editInit, editChanged, isDateTimeType, isBlobType, isBinaryValue, parseDateTimeStr, GridHandlers } from './tableTab.utils';
 
 export function RecordDetailView({ columns, pkCols, comments, rows, ri, edits, deleted, editable, editing, onCellDblClick, onCellChange, onEditEnd, onCommitShortcut, onBack }: {
   columns: QueryColumn[];
@@ -37,7 +37,7 @@ export function RecordDetailView({ columns, pkCols, comments, rows, ri, edits, d
   const [cellMenu, setCellMenu] = useState<{ x: number; y: number; col: string; isNull: boolean } | null>(null);
   const ent = rows.find(({ ri: r }) => r === ri);
   if (!ent) {
-    return <div className="p-3 text-[length:calc(var(--pref-fs)*0.786)] text-muted-foreground">该行已不在当前筛选/排序结果中（按 Tab 返回表格）。</div>;
+    return <div className="p-3 text-[length:calc(var(--pref-fs)*0.9)] text-muted-foreground">该行已不在当前筛选/排序结果中（按 Tab 返回表格）。</div>;
   }
 
   const copyText = (s: string) => {
@@ -78,14 +78,14 @@ export function RecordDetailView({ columns, pkCols, comments, rows, ri, edits, d
   return (
     <div className="p-2">
       <div className="mb-1.5 flex items-center gap-2">
-        <span className="rounded bg-primary/20 px-1.5 text-[length:calc(var(--pref-fs)*0.714)] text-primary">记录视图 · 第 {ri + 1} 行</span>
-        {deleted && <span className="text-[length:calc(var(--pref-fs)*0.714)] text-destructive">已标记删除</span>}
-        {!editable && <span className="text-[length:calc(var(--pref-fs)*0.714)] text-muted-foreground">只读模式</span>}
-        <Button variant="outline" size="sm" onClick={onBack} className="ml-auto h-auto rounded border-border px-1.5 py-px text-[length:calc(var(--pref-fs)*0.714)] text-muted-foreground" title="返回表格（也可按 Tab）">
+        <span className="rounded bg-primary/20 px-1.5 text-[length:calc(var(--pref-fs)*0.82)] text-primary">记录视图 · 第 {ri + 1} 行</span>
+        {deleted && <span className="text-[length:calc(var(--pref-fs)*0.82)] text-destructive">已标记删除</span>}
+        {!editable && <span className="text-[length:calc(var(--pref-fs)*0.82)] text-muted-foreground">只读模式</span>}
+        <Button variant="outline" size="sm" onClick={onBack} className="ml-auto h-auto rounded border-border px-1.5 py-px text-[length:calc(var(--pref-fs)*0.82)] text-muted-foreground" title="返回表格（也可按 Tab）">
           返回表格 (Tab)
         </Button>
       </div>
-      <table className="w-full border-collapse text-[length:calc(var(--pref-fs)*0.786)]">
+      <table className="w-full border-collapse text-[length:calc(var(--pref-fs)*0.9)]">
         <thead className="sticky top-0 z-10">
           <tr className="bg-muted">
             <th className="w-40 border-b-2 border-r border-border px-2 py-1 text-left font-medium text-foreground">字段</th>
@@ -107,8 +107,8 @@ export function RecordDetailView({ columns, pkCols, comments, rows, ri, edits, d
                   <span className="flex items-center gap-1">
                     <ColTypeIcon dataType={c.dataType} isPk={pkCols.includes(c.name)} />
                     <span className="font-medium text-foreground">{c.name}</span>
-                    {pkCols.includes(c.name) && <span className="text-[9px] text-warning">PK</span>}
-                    {c.dataType && <span className="text-[9px] text-muted-foreground">{c.dataType}</span>}
+                    {pkCols.includes(c.name) && <span className="text-2xs text-warning">PK</span>}
+                    {c.dataType && <span className="text-2xs text-muted-foreground">{c.dataType}</span>}
                   </span>
                 </td>
                 <td
@@ -155,7 +155,7 @@ export function RecordDetailView({ columns, pkCols, comments, rows, ri, edits, d
                             onCommitShortcut();
                           }
                         }}
-                        className="w-full bg-background px-1 py-0.5 text-left text-[length:calc(var(--pref-fs)*0.786)] text-foreground outline-none"
+                        className="w-full bg-background px-1 py-0.5 text-left text-[length:calc(var(--pref-fs)*0.9)] text-foreground outline-none"
                       />
                     )
                   ) : isNull ? (
@@ -207,6 +207,7 @@ export const GridCell = memo(function GridCell({
 }) {
   const h = handlersRef.current;
   const isNull = value === null || value === undefined;
+  const longVal = !isNull && isLongValue(value);
   const cellBg = isCurCell || isCellSel ? 'bg-primary/10' : '';
   return (
     <td
@@ -234,7 +235,13 @@ export const GridCell = memo(function GridCell({
           [BLOB 查看] {fmt(value, c.dataType).slice(0, 40)}
         </button>
       ) : (
-        <span className={`${isEditing ? 'invisible' : ''} ${isNull ? 'italic text-muted-foreground' : 'block truncate'}`}>{isNull ? 'NULL' : fmt(value, c.dataType)}</span>
+        <span
+          className={`${isEditing ? 'invisible' : ''} ${isNull ? 'italic text-muted-foreground' : 'block truncate'}`}
+          title={longVal ? '内容较长已省略显示 · 双击查看/编辑完整内容，复制仍为完整值' : undefined}
+        >
+          {isNull ? 'NULL' : fmtPreview(value, c.dataType)}
+          {longVal && <span className="ml-1 text-2xs text-primary">⋯</span>}
+        </span>
       )}
       {isEditing && (
         <div data-dt-cell-editor className="absolute inset-0 z-20 flex items-stretch">
@@ -269,7 +276,7 @@ export const GridCell = memo(function GridCell({
                   h.onCommitShortcut();
                 }
               }}
-              className="h-full w-full bg-background px-1 text-[length:calc(var(--pref-fs)*0.786)] text-foreground outline-none text-left"
+              className="h-full w-full bg-background px-1 text-[length:calc(var(--pref-fs)*0.9)] text-foreground outline-none text-left"
             />
           )}
         </div>
@@ -460,13 +467,19 @@ export function EditableGrid({
         const row = displayRows[Math.floor((i + 0.5) * n / Math.max(1, sample))];
         if (!row) continue;
         const v = row.row[c.name];
-        const s = v == null ? 'NULL' : fmt(v, c.dataType);
+        // 测量只用短预览串：宽字段（text/json）每行可能几十 KB，measureText 全量测是打开卡顿主因。
+        // 120 字符已远超 MAX_COL_W（360px），足够判定封顶；缓存 key 也随之变短，省内存。
+        const s = v == null ? 'NULL' : fmtPreview(v, c.dataType, 120);
         const mm = m(s) + PAD;
         if (mm > max) max = mm;
+        // 已封顶就不必再测其余样本（宽字段第一个样本即可封顶，省掉几十次测量）
+        if (max + PAD >= MAX_COL_W) break;
       }
       w[c.name] = Math.max(MIN_COL_W, Math.min(MAX_COL_W, Math.round(max)));
     }
     return w;
+    // colKey 刻意保留：columns 引用可能复用而列名序列已变（换表/改列序），用它兜底触发重算
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [colKey, columns, displayRows, pkCols]);
 
   // 最终列宽：用户拖拽值优先，否则内容自适应值
@@ -661,7 +674,7 @@ export function EditableGrid({
   return (
     <table
       ref={tableRef}
-      className="select-none table-fixed border-separate border-spacing-0 text-[length:calc(var(--pref-fs)*0.786)]"
+      className="select-none table-fixed border-separate border-spacing-0 text-[length:calc(var(--pref-fs)*0.9)]"
       style={{ tableLayout: 'fixed', width: tableW }}
     >
       <colgroup>
@@ -674,7 +687,7 @@ export function EditableGrid({
         {/* 表头：图标 + 列名，点击排序（asc → desc → 取消） */}
         <tr className="bg-muted">
           <th
-            className="w-11 cursor-pointer select-none border-b border-r border-border bg-muted px-1 py-[7px] text-right text-muted-foreground hover:bg-secondary"
+            className="w-11 cursor-pointer select-none border-b border-r border-border bg-muted/80 px-1 py-[7px] text-right font-mono text-muted-foreground hover:bg-secondary"
             onMouseDown={(e) => onGutterMouseDown(-1, e)}
             onMouseEnter={() => onGutterMouseEnter(-1)}
             title="点击/拖拽选中所有行"
@@ -690,7 +703,7 @@ export function EditableGrid({
                 onMouseDown={(e) => onHeaderMouseDown(c.name, e)}
                 onMouseEnter={() => onHeaderMouseEnter(c.name)}
                 title={`${c.name}${comments?.[c.name] ? ` · ${comments[c.name]}` : c.dataType ? ` · ${c.dataType}` : ''}${c.nullable === false ? ' · NOT NULL' : ''}（点击排序；拖拽可选中多列；拖动列右边缘可调整列宽）`}
-                className={`relative cursor-pointer select-none whitespace-nowrap border-b border-r border-border px-2.5 py-[7px] text-[11px] font-semibold ${isColSel ? 'bg-primary/10' : 'bg-muted hover:bg-secondary'} ${isSorted ? 'text-primary shadow-[inset_0_-2px_0_hsl(var(--primary))]' : 'text-foreground'}`}
+                className={`relative cursor-pointer select-none whitespace-nowrap border-b border-r border-border px-2.5 py-[7px] text-2xs font-semibold ${isColSel ? 'bg-primary/10' : 'bg-muted/80 hover:bg-secondary'} ${isSorted ? 'text-primary shadow-[inset_0_-2px_0_hsl(var(--primary))]' : 'text-foreground'}`}
               >
                 <div className="flex min-w-0 flex-col items-start gap-[3px] leading-tight">
                   <span className="flex w-full min-w-0 items-center gap-1">
@@ -698,11 +711,11 @@ export function EditableGrid({
                     {pkCols.includes(c.name) && (
                       <Icon name="key" className="h-2.5 w-2.5 shrink-0 text-success"  />
                     )}
-                    {c.dataType && <span className="max-w-[88px] shrink-0 truncate text-[9.5px] font-normal leading-none tracking-wide text-muted-foreground">{c.dataType}</span>}
-                    {isSorted && <span className="shrink-0 text-[8.5px]">{sort?.dir === 'asc' ? '▲' : '▼'}</span>}
+                    {c.dataType && <span className="max-w-[88px] shrink-0 truncate rounded bg-background/70 px-1 py-px text-[9px] font-normal leading-none tracking-wide text-muted-foreground">{c.dataType}</span>}
+                    {isSorted && <span className="shrink-0 text-2xs">{sort?.dir === 'asc' ? '▲' : '▼'}</span>}
                   </span>
                   {comments?.[c.name] && (
-                    <span className="max-w-[200px] truncate text-[9px] italic leading-none text-muted-foreground/70" title={comments[c.name]}>
+                    <span className="max-w-[200px] truncate text-2xs italic leading-none text-muted-foreground/70" title={comments[c.name]}>
                       {comments[c.name]}
                     </span>
                   )}
@@ -771,7 +784,7 @@ export function EditableGrid({
                         value={nr[c.name] ?? ''}
                         onChange={(e) => onNewChange(i, c.name, e.target.value)}
                         placeholder={pkCols.includes(c.name) ? '自增可留空' : ''}
-                        className="w-full min-w-0 bg-transparent text-[length:calc(var(--pref-fs)*0.786)] text-foreground outline-none placeholder:text-muted-foreground"
+                        className="w-full min-w-0 bg-transparent text-[length:calc(var(--pref-fs)*0.9)] text-foreground outline-none placeholder:text-muted-foreground"
                       />
                     )}
                   </td>
@@ -972,7 +985,7 @@ export function DateTimeCellEditor({ initialValue, dataType, onCommit, onCancel,
           else if (e.key === 'Escape') { if (open) setOpen(false); else onCancel(); }
         }}
         placeholder={timeOnly ? 'HH:mm:ss' : pureDate ? 'yyyy-MM-dd' : 'yyyy-MM-dd HH:mm:ss'}
-        className="h-full w-full min-w-0 bg-background px-1 text-[length:calc(var(--pref-fs)*0.786)] text-foreground outline-none"
+        className="h-full w-full min-w-0 bg-background px-1 text-[length:calc(var(--pref-fs)*0.9)] text-foreground outline-none"
       />
       {open && pos && createPortal(
         <div
@@ -992,11 +1005,11 @@ export function DateTimeCellEditor({ initialValue, dataType, onCommit, onCancel,
               <div className="mb-1 flex items-center justify-between px-0.5">
                 <Button variant="ghost" size="sm" className="h-auto px-1 py-0 text-muted-foreground hover:text-foreground" title="上一年" onClick={() => setVy((v) => v - 1)}>«</Button>
                 <Button variant="ghost" size="sm" className="h-auto px-1 py-0 text-muted-foreground hover:text-foreground" title="上月" onClick={() => { vm === 0 ? (setVy((v) => v - 1), setVm(11)) : setVm((m) => m - 1); }}>‹</Button>
-                <span className="text-[length:calc(var(--pref-fs)*0.857)] font-medium tabular-nums">{vy}-{p2(vm + 1)}</span>
+                <span className="text-[length:calc(var(--pref-fs)*0.95)] font-medium tabular-nums">{vy}-{p2(vm + 1)}</span>
                 <Button variant="ghost" size="sm" className="h-auto px-1 py-0 text-muted-foreground hover:text-foreground" title="下月" onClick={() => { vm === 11 ? (setVy((v) => v + 1), setVm(0)) : setVm((m) => m + 1); }}>›</Button>
                 <Button variant="ghost" size="sm" className="h-auto px-1 py-0 text-muted-foreground hover:text-foreground" title="下一年" onClick={() => setVy((v) => v + 1)}>»</Button>
               </div>
-              <div className="grid grid-cols-7 gap-px text-center text-[length:calc(var(--pref-fs)*0.714)]">
+              <div className="grid grid-cols-7 gap-px text-center text-[length:calc(var(--pref-fs)*0.82)]">
                 {['一', '二', '三', '四', '五', '六', '日'].map((w) => (
                   <span key={w} className="py-0.5 text-muted-foreground">{w}</span>
                 ))}
@@ -1031,7 +1044,7 @@ export function DateTimeCellEditor({ initialValue, dataType, onCommit, onCancel,
               <TimeNum value={ss} max={59} onChange={(v) => setTime(hh, mm, v)} />
             </div>
           )}
-          <div className="mt-1 flex items-center gap-1 border-t border-border pt-1 text-[length:calc(var(--pref-fs)*0.786)]">
+          <div className="mt-1 flex items-center gap-1 border-t border-border pt-1 text-[length:calc(var(--pref-fs)*0.9)]">
             <Button
               variant="ghost"
               size="sm"
@@ -1070,7 +1083,7 @@ export function TimeNum({ value, max, onChange }: { value: number; max: number; 
         const n = parseInt(e.target.value.replace(/\D/g, ''), 10);
         onChange(Number.isNaN(n) ? 0 : Math.min(Math.max(0, n), max));
       }}
-      className="w-9 rounded border border-border bg-background px-1 text-center text-[length:calc(var(--pref-fs)*0.786)] tabular-nums text-foreground outline-none focus:border-primary"
+      className="w-9 rounded border border-border bg-background px-1 text-center text-[length:calc(var(--pref-fs)*0.9)] tabular-nums text-foreground outline-none focus:border-primary"
     />
   );
 }

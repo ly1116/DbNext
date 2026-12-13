@@ -249,7 +249,7 @@ export function RedisScreen({ connId: connIdProp, dbIndex: dbIndexProp }: { conn
         <select
           value={currentDbIndex}
           onChange={(e) => setCurrentDbIndex(Number(e.target.value))}
-          className="h-7 w-auto shrink-0 rounded-md border border-input bg-background px-1.5 text-[11px] text-foreground shadow-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="h-7 w-auto shrink-0 rounded-md border border-input bg-background px-1.5 text-2xs text-foreground shadow-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
           title="切换逻辑库"
         >
           {Array.from({ length: 16 }, (_, i) => (
@@ -280,7 +280,7 @@ export function RedisScreen({ connId: connIdProp, dbIndex: dbIndexProp }: { conn
                 onChange={(e) => setPattern(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && void reload()}
                 placeholder="过滤 key（如 session:*）"
-                className="h-7 w-full rounded-md border border-input bg-background pl-7 pr-2 text-[11px] text-foreground shadow-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                className="h-7 w-full rounded-md border border-input bg-background pl-7 pr-2 text-2xs text-foreground shadow-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
               />
             </div>
           </div>
@@ -289,7 +289,7 @@ export function RedisScreen({ connId: connIdProp, dbIndex: dbIndexProp }: { conn
             <div className="flex shrink-0 flex-wrap gap-1 border-b border-border px-2 py-1.5">
               <button
                 onClick={() => setTypeFilter('all')}
-                className={`rounded px-1.5 py-0.5 text-[10px] transition-colors ${typeFilter === 'all' ? 'bg-primary text-primary-foreground' : 'border border-border text-muted-foreground hover:bg-secondary'}`}
+                className={`rounded px-1.5 py-0.5 text-2xs transition-colors ${typeFilter === 'all' ? 'bg-primary text-primary-foreground' : 'border border-border text-muted-foreground hover:bg-secondary'}`}
               >
                 全部 {keys.length}
               </button>
@@ -297,16 +297,16 @@ export function RedisScreen({ connId: connIdProp, dbIndex: dbIndexProp }: { conn
                 <button
                   key={t}
                   onClick={() => setTypeFilter(t)}
-                  className={`rounded px-1.5 py-0.5 text-[10px] transition-colors ${typeFilter === t ? 'bg-primary text-primary-foreground' : 'border border-border text-muted-foreground hover:bg-secondary'}`}
+                  className={`rounded px-1.5 py-0.5 text-2xs transition-colors ${typeFilter === t ? 'bg-primary text-primary-foreground' : 'border border-border text-muted-foreground hover:bg-secondary'}`}
                 >
                   {t} {counts(t)}
                 </button>
               ))}
             </div>
           )}
-          <div className="min-h-0 flex-1 overflow-y-auto py-1 text-[12px] mono">
+          <div className="min-h-0 flex-1 overflow-y-auto py-1 text-xs mono">
             {loading ? (
-              <div className="px-3 py-4 text-[11px] text-muted-foreground">扫描 key…</div>
+              <div className="px-3 py-4 text-2xs text-muted-foreground">扫描 key…</div>
             ) : error ? (
               <div className="p-3"><ErrorBox message={error} onRetry={reload} /></div>
             ) : (
@@ -315,10 +315,10 @@ export function RedisScreen({ connId: connIdProp, dbIndex: dbIndexProp }: { conn
                   <button key={k.key} onClick={() => void open(k)} className={`tree-row flex w-full items-center gap-2 px-3 py-1.5 text-left ${selected?.key === k.key ? 'active' : ''}`}>
                     <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${typeColor(k.type).replace('text-', 'bg-')}`} />
                     <span className="truncate text-foreground">{k.key}</span>
-                    <span className="ml-auto shrink-0 text-[10px] text-muted-foreground">{k.type}</span>
+                    <span className="ml-auto shrink-0 text-2xs text-muted-foreground">{k.type}</span>
                   </button>
                 ))}
-                {filtered.length === 0 && <div className="px-3 py-4 text-[11px] text-muted-foreground">无匹配 key</div>}
+                {filtered.length === 0 && <div className="px-3 py-4 text-2xs text-muted-foreground">无匹配 key</div>}
               </>
             )}
           </div>
@@ -334,18 +334,18 @@ export function RedisScreen({ connId: connIdProp, dbIndex: dbIndexProp }: { conn
           {selected ? (
             <>
               {/* 头部：key + 类型 / TTL / 元素 / Java 序列化徽标 */}
-              <div className="mb-1.5 flex flex-wrap items-center gap-2 text-[12px]">
+              <div className="mb-1.5 flex flex-wrap items-center gap-2 text-xs">
                 <Icon name="cluster" className="h-3.5 w-3.5 shrink-0 text-primary" strokeWidth={1.8} />
                 <span className="min-w-0 truncate font-mono font-medium text-foreground" title={selected.key}>{selected.key}</span>
-                <span className={`shrink-0 rounded-full border border-border bg-secondary px-2 text-[10px] leading-5 ${typeColor(selected.type)}`}>{selected.type}</span>
-                <span className="shrink-0 rounded-full border border-border bg-secondary px-2 text-[10px] leading-5 text-muted-foreground">
+                <span className={`shrink-0 rounded-full border border-border bg-secondary px-2 text-2xs leading-5 ${typeColor(selected.type)}`}>{selected.type}</span>
+                <span className="shrink-0 rounded-full border border-border bg-secondary px-2 text-2xs leading-5 text-muted-foreground">
                   TTL {selected.ttl === -1 ? '永久' : `${selected.ttl}s`}
                 </span>
                 {selected.size != null && (
-                  <span className="shrink-0 rounded-full border border-border bg-secondary px-2 text-[10px] leading-5 text-muted-foreground">元素 {selected.size}</span>
+                  <span className="shrink-0 rounded-full border border-border bg-secondary px-2 text-2xs leading-5 text-muted-foreground">元素 {selected.size}</span>
                 )}
                 {(valFormat === 'java' || valFormat === 'java-raw') && (
-                  <span className={`shrink-0 rounded-full border border-border bg-secondary px-2 text-[10px] leading-5 ${valFormat === 'java' ? 'text-success' : 'text-destructive'}`}>
+                  <span className={`shrink-0 rounded-full border border-border bg-secondary px-2 text-2xs leading-5 ${valFormat === 'java' ? 'text-success' : 'text-destructive'}`}>
                     {valFormat === 'java' ? 'Java 序列化 · 已反序列化' : 'Java 序列化 · 解析失败'}
                   </span>
                 )}
@@ -362,13 +362,13 @@ export function RedisScreen({ connId: connIdProp, dbIndex: dbIndexProp }: { conn
                         onClick={() => setViewMode('tree')}
                         disabled={!canTree}
                         title={!canTree ? '值不是合法 JSON，无树视图' : 'JSON 树视图'}
-                        className={`px-2.5 py-1 text-[10px] transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${treeView ? 'bg-primary/15 text-primary' : 'text-muted-foreground hover:bg-secondary'}`}
+                        className={`px-2.5 py-1 text-2xs transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${treeView ? 'bg-primary/15 text-primary' : 'text-muted-foreground hover:bg-secondary'}`}
                       >
                         视图
                       </button>
                       <button
                         onClick={() => setViewMode('edit')}
-                        className={`border-l border-border/70 px-2.5 py-1 text-[10px] transition-colors ${!treeView ? 'bg-primary/15 text-primary' : 'text-muted-foreground hover:bg-secondary'}`}
+                        className={`border-l border-border/70 px-2.5 py-1 text-2xs transition-colors ${!treeView ? 'bg-primary/15 text-primary' : 'text-muted-foreground hover:bg-secondary'}`}
                       >
                         编辑
                       </button>
@@ -412,17 +412,17 @@ export function RedisScreen({ connId: connIdProp, dbIndex: dbIndexProp }: { conn
                     value={value}
                     onChange={(e) => setValue(e.target.value)}
                     spellCheck={false}
-                    className="min-h-0 flex-1 resize-none rounded-lg border border-border bg-background p-3 text-[12px] text-foreground mono outline-none transition-colors focus:border-primary focus:ring-2 focus:ring-primary/25"
+                    className="min-h-0 flex-1 resize-none rounded-lg border border-border bg-background p-3 text-xs text-foreground mono outline-none transition-colors focus:border-primary focus:ring-2 focus:ring-primary/25"
                   />
                 );
               })()}
 
               {selected.type !== 'string' && (
-                <div className="mt-1 text-[10px] text-muted-foreground">
+                <div className="mt-1 text-2xs text-muted-foreground">
                   结构化类型按 JSON 编辑后保存：hash=对象；list/set=数组；zset=[成员, 分数, …]（与上方显示格式一致）。
                 </div>
               )}
-              {msg && <div className={`mt-1 text-[10px] ${msg.startsWith('保存失败') || msg.startsWith('重命名失败') || msg.startsWith('设置失败') || msg.startsWith('删除失败') ? 'text-destructive' : 'text-success'}`}>{msg}</div>}
+              {msg && <div className={`mt-1 text-2xs ${msg.startsWith('保存失败') || msg.startsWith('重命名失败') || msg.startsWith('设置失败') || msg.startsWith('删除失败') ? 'text-destructive' : 'text-success'}`}>{msg}</div>}
             </>
           ) : (
             <Empty text="从左侧选择一个 key，查看 / 编辑其值、TTL 与类型信息。" />

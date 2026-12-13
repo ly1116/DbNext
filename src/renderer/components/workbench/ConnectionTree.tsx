@@ -231,7 +231,7 @@ export function ConnectionTree({ width = 252 }: { width?: number }) {
     <div className="flex shrink-0 flex-col bg-background" style={{ width }}>
       {/* 头部：与「数据库」「注册与配置」两棵树完全同规格（同高度/同标题字号/同按钮尺寸），避免三棵树观感不一致 */}
       <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border px-4">
-        <span className="text-[length:calc(var(--pref-fs)*0.786)] font-semibold uppercase tracking-wider text-muted-foreground">连接</span>
+        <span className="text-[length:calc(var(--pref-fs)*0.9)] font-semibold uppercase tracking-wider text-muted-foreground">连接</span>
         <div className="ml-auto flex items-center gap-1">
           <button
             className="flex h-6 w-6 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
@@ -280,7 +280,7 @@ export function ConnectionTree({ width = 252 }: { width?: number }) {
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
             placeholder="筛选主机…"
-            className="flex-1 bg-transparent text-[length:calc(var(--pref-fs)*0.786)] text-foreground outline-none placeholder:text-muted-foreground"
+            className="flex-1 bg-transparent text-[length:calc(var(--pref-fs)*0.9)] text-foreground outline-none placeholder:text-muted-foreground"
           />
         </div>
       </div>
@@ -303,14 +303,14 @@ export function ConnectionTree({ width = 252 }: { width?: number }) {
               }}
               onBlur={submitCreate}
               placeholder="文件夹名称，Enter 确认"
-              className="flex-1 bg-transparent text-[length:calc(var(--pref-fs)*0.786)] text-foreground outline-none placeholder:text-muted-foreground"
+              className="flex-1 bg-transparent text-[length:calc(var(--pref-fs)*0.9)] text-foreground outline-none placeholder:text-muted-foreground"
             />
           </div>
         </div>
       )}
 
       <div
-        className="flex-1 overflow-y-auto px-1 py-1 text-[length:calc(var(--pref-fs)*0.857)]"
+        className="flex-1 overflow-y-auto px-1 py-1 text-[length:calc(var(--pref-fs)*0.95)]"
         onDragOver={(e) => {
           // 拖动连接经过树的空白/分组区域：允许放置 = 移出文件夹
           if (!dragConn) return;
@@ -325,7 +325,7 @@ export function ConnectionTree({ width = 252 }: { width?: number }) {
         }}
       >
         {initialized && sshConns.length === 0 && myFolders.length === 0 && (
-          <div className="px-3 py-4 text-[length:calc(var(--pref-fs)*0.786)] text-muted-foreground">
+          <div className="px-3 py-4 text-[length:calc(var(--pref-fs)*0.9)] text-muted-foreground">
             暂无连接，点击右上「+」新建。
           </div>
         )}
@@ -351,7 +351,7 @@ export function ConnectionTree({ width = 252 }: { width?: number }) {
                       if (e.key === 'Escape') setRenaming(null);
                     }}
                     onBlur={submitRename}
-                    className="flex-1 rounded border border-primary bg-background px-1.5 py-0.5 text-[length:calc(var(--pref-fs)*0.857)] text-foreground outline-none"
+                    className="flex-1 rounded border border-primary bg-background px-1.5 py-0.5 text-[length:calc(var(--pref-fs)*0.95)] text-foreground outline-none"
                   />
                 </div>
               ) : (
@@ -391,7 +391,7 @@ export function ConnectionTree({ width = 252 }: { width?: number }) {
 
               {!collapsed[f.id] &&
                 (items.length === 0 ? (
-                  <div className="py-0.5 pl-[1.5rem] pr-2 text-[length:calc(var(--pref-fs)*0.714)] text-muted-foreground">（空）右键连接 → 移动到文件夹</div>
+                  <div className="py-0.5 pl-[1.5rem] pr-2 text-[length:calc(var(--pref-fs)*0.82)] text-muted-foreground">（空）右键连接 → 移动到文件夹</div>
                 ) : (
                   items.map((c) => (
                     <ConnectionRow
@@ -503,7 +503,7 @@ function ConnectionRow({
         <StatusDot status={conn.status} />
         <KindIcon kind={conn.kind} />
         <span className={conn.environment === 'prod' ? 'text-destructive' : conn.environment === 'staging' ? 'text-warning' : active ? 'text-foreground' : 'text-muted-foreground'}>{conn.name}</span>
-        {conn.environment === 'prod' && <span className="shrink-0 rounded-sm bg-destructive/15 px-1 text-[9px] font-semibold leading-4 text-destructive" title="生产环境：写操作请格外谨慎">PROD</span>}
+        {conn.environment === 'prod' && <span className="shrink-0 rounded-sm bg-destructive/15 px-1 text-2xs font-semibold leading-4 text-destructive" title="生产环境：写操作请格外谨慎">PROD</span>}
       </button>
     </div>
   );

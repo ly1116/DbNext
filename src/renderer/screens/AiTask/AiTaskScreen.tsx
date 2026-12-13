@@ -61,12 +61,12 @@ export function AiTaskScreen() {
         title="AI 深度任务"
         accent="ai"
         actions={
-          <span className="rounded border border-border bg-secondary px-1.5 text-[10px] text-muted-foreground">OpenAI 兼容流式</span>
+          <span className="rounded border border-border bg-secondary px-1.5 text-2xs text-muted-foreground">OpenAI 兼容流式</span>
         }
       />
       {enabled && (
         <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border px-4">
-          <span className="shrink-0 text-[11px] text-muted-foreground">模型</span>
+          <span className="shrink-0 text-2xs text-muted-foreground">模型</span>
           <ModelPicker models={models} value={modelId} onChange={setModelId} />
         </div>
       )}
@@ -74,22 +74,22 @@ export function AiTaskScreen() {
       <div className="flex min-h-0 flex-1">
         {/* 任务类型 */}
         <div className="w-[240px] shrink-0 overflow-y-auto border-r border-border bg-background p-3">
-          <div className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">任务类型</div>
+          <div className="mb-2 text-2xs font-semibold uppercase tracking-wider text-muted-foreground">任务类型</div>
           {TASKS.map((t) => (
             <button
               key={t.id}
               onClick={() => setTask(t.id)}
               className={`mb-2 block w-full rounded-md border px-3 py-2 text-left transition-colors ${task === t.id ? 'border-border bg-secondary text-foreground' : 'border-transparent text-muted-foreground hover:bg-secondary hover:text-foreground'}`}
             >
-              <div className="text-[12px] font-medium">{t.label}</div>
-              <div className="mt-0.5 text-[10px] text-muted-foreground">{t.desc}</div>
+              <div className="text-xs font-medium">{t.label}</div>
+              <div className="mt-0.5 text-2xs text-muted-foreground">{t.desc}</div>
             </button>
           ))}
         </div>
 
         {/* 对话 */}
         <div className="flex min-w-0 flex-1 flex-col">
-          <div className="flex-1 space-y-3 overflow-y-auto p-4 text-[12px]">
+          <div className="flex-1 space-y-3 overflow-y-auto p-4 text-xs">
             {messages.length === 0 && !streamingDraft && (
               <div className="py-10 text-center text-muted-foreground">
                 选择左侧任务类型，描述你的需求，AI 将以流式方式给出可落地的分析与建议。
@@ -113,7 +113,7 @@ export function AiTaskScreen() {
                 }}
                 rows={2}
                 placeholder="描述你的任务，或粘贴待分析的代码/SQL…"
-                className="flex-1 resize-none bg-transparent px-1 text-[12px] text-foreground outline-none placeholder:text-muted-foreground"
+                className="flex-1 resize-none bg-transparent px-1 text-xs text-foreground outline-none placeholder:text-muted-foreground"
               />
               <Button size="sm" onClick={sendWithTask} disabled={streaming}>
                 {streaming ? '生成中…' : '发送'}

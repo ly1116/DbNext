@@ -95,7 +95,7 @@ export function SqlEditor({ value, onChange }: SqlEditorProps) {
   return (
     <div className="relative flex-1 bg-background">
       {/* 行号 */}
-      <div className="pointer-events-none absolute left-0 top-0 select-none py-3 pr-3 text-right text-[12px] leading-[22px] text-muted-foreground mono" style={{ width: 48 }}>
+      <div className="pointer-events-none absolute left-0 top-0 select-none py-3 pr-3 text-right text-xs leading-[22px] text-muted-foreground mono" style={{ width: 48 }}>
         {value.split('\n').map((_, i) => (
           <div key={i}>{i + 1}</div>
         ))}
@@ -105,7 +105,7 @@ export function SqlEditor({ value, onChange }: SqlEditorProps) {
       <pre
         ref={preRef}
         aria-hidden
-        className="pointer-events-none absolute left-12 right-0 top-0 m-0 overflow-hidden whitespace-pre-wrap break-words py-3 text-[12.5px] leading-[22px] text-foreground mono"
+        className="pointer-events-none absolute left-12 right-0 top-0 m-0 overflow-hidden whitespace-pre-wrap break-words py-3 text-xs leading-[22px] text-foreground mono"
       >
         {highlighted}
         {'\n'}
@@ -118,7 +118,7 @@ export function SqlEditor({ value, onChange }: SqlEditorProps) {
         onChange={(e) => onChange(e.target.value)}
         onScroll={syncScroll}
         spellCheck={false}
-        className="absolute left-12 right-0 top-0 h-full resize-none overflow-auto bg-transparent py-3 text-[12.5px] leading-[22px] text-transparent caret-fg outline-none mono"
+        className="absolute left-12 right-0 top-0 h-full resize-none overflow-auto bg-transparent py-3 text-xs leading-[22px] text-transparent caret-fg outline-none mono"
       />
     </div>
   );

@@ -79,8 +79,9 @@ export async function dumpDatabase(req: DumpRequest): Promise<DumpResult> {
         pieces.push('');
       }
       if (req.include !== 'schema') {
-        // 分页拉数据（每批 1000 行）
+        // 分页拉数据（每批可配，单表上限可配，0=不限制）
         const batch = Math.min(5000, Math.max(100, req.batchSize ?? 1000));
+        const maxRows = req.maxRowsPerTable === 0 ? Infinity : Math.max(100, req.maxRowsPerTable ?? 50000);
         let offset = 0;
         let total = 0;
         while (true) {
@@ -90,10 +91,10 @@ export async function dumpDatabase(req: DumpRequest): Promise<DumpResult> {
           pieces.push(`INSERT INTO ${qt} (${cols.map((c) => qi(c.name, d)).join(', ')}) VALUES\n${vals};`);
           total += r.rows.length;
           offset += r.rows.length;
-          if (r.rows.length < batch || total >= 50000) break; // 单表最多 5 万行，防止 dump 过大
+          if (r.rows.length < batch || total >= maxRows) break;
         }
         rows += total;
-        if (total >= 50000) warnings.push(`${table}: 达到单表 5 万行上限，数据可能不完整`);
+        if (total >= maxRows && maxRows !== Infinity) warnings.push(`${table}: 达到单表 ${maxRows} 行上限，数据可能不完整`);
         pieces.push('');
         tables++;
       }

@@ -17,7 +17,7 @@ function UserAvatar({ name, builtin, size = 26 }: { name: string; builtin?: bool
     : { background: 'hsl(var(--secondary))', color: 'hsl(var(--secondary-foreground))' };
   return (
     <span
-      className="flex shrink-0 items-center justify-center rounded-full text-[11px] font-semibold"
+      className="flex shrink-0 items-center justify-center rounded-full text-2xs font-semibold"
       style={{ width: size, height: size, ...style }}
       title={builtin ? '数据库内置保留账号' : name}
     >
@@ -40,7 +40,7 @@ function UFlag({ v }: { v?: boolean }) {
 /** 状态胶囊（锁定=warn 锁图标 / 过期=prod 警叹号，文字明示坏状态） */
 function StatePill({ tone, children }: { tone: 'warn' | 'prod'; children: React.ReactNode }) {
   return (
-    <span className={`inline-flex h-[19px] items-center gap-1 rounded-full px-2 text-[length:calc(var(--pref-fs)*0.643)] font-medium ${tone === 'warn' ? 'bg-warn/15 text-warning' : 'bg-destructive/15 text-destructive'}`}>
+    <span className={`inline-flex h-[19px] items-center gap-1 rounded-full px-2 text-[length:calc(var(--pref-fs)*0.95)] font-medium ${tone === 'warn' ? 'bg-warn/15 text-warning' : 'bg-destructive/15 text-destructive'}`}>
       <StatusIcon className="h-2.5 w-2.5 shrink-0" tone={tone} />
       {children}
     </span>
@@ -75,7 +75,7 @@ function PrivChip({ label, on, onToggle }: { label: string; on: boolean; onToggl
       type="button"
       onClick={onToggle}
       aria-pressed={on}
-      className={`inline-flex h-7 items-center gap-1.5 rounded-md border px-2.5 font-mono text-[12px] font-medium transition-colors ${
+      className={`inline-flex h-7 items-center gap-1.5 rounded-md border px-2.5 font-mono text-xs font-medium transition-colors ${
         on
           ? 'border-primary bg-primary text-primary-foreground'
           : 'border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground'
@@ -264,8 +264,8 @@ export function UsersTab({ connId }: { connId: string }) {
               <Icon name="user" className="h-[18px] w-[18px]" strokeWidth={1.9} />
             </div>
             <div className="min-w-0 flex-1">
-              <div className="truncate text-[length:calc(var(--pref-fs)*0.875)] font-semibold leading-tight text-foreground">用户与权限管理</div>
-              <div className="truncate font-mono text-[length:calc(var(--pref-fs)*0.75)] text-muted-foreground">
+              <div className="truncate text-[length:calc(var(--pref-fs)*0.97)] font-semibold leading-tight text-foreground">用户与权限管理</div>
+              <div className="truncate font-mono text-[length:calc(var(--pref-fs)*0.95)] text-muted-foreground">
                 {dialectLabel}
                 {error ? '' : ` · ${users.length} 个账户 · ${superCount} 个超级用户 · ${builtinCount} 个内置保留账号`}
               </div>
@@ -277,7 +277,7 @@ export function UsersTab({ connId }: { connId: string }) {
                 onChange={(e) => setKw(e.target.value)}
                 placeholder="搜索用户名 / 主机…"
                 spellCheck={false}
-                className="h-full w-full rounded-md border border-input bg-background pl-8 pr-3 text-[length:calc(var(--pref-fs)*0.786)] text-foreground shadow-sm outline-none transition-colors placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                className="h-full w-full rounded-md border border-input bg-background pl-8 pr-3 text-[length:calc(var(--pref-fs)*0.9)] text-foreground shadow-sm outline-none transition-colors placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
               />
               {kw && (
                 <button onClick={() => setKw('')} className="absolute right-2 text-muted-foreground transition-colors hover:text-foreground" title="清空搜索">
@@ -312,11 +312,11 @@ export function UsersTab({ connId }: { connId: string }) {
             {error ? (
               <ErrorBox message={error} onRetry={() => void load()} />
             ) : loading ? (
-              <div className="p-3 text-[length:calc(var(--pref-fs)*0.786)] text-muted-foreground">加载用户…</div>
+              <div className="p-3 text-[length:calc(var(--pref-fs)*0.9)] text-muted-foreground">加载用户…</div>
             ) : users.length === 0 ? (
-              <div className="p-3 text-[length:calc(var(--pref-fs)*0.786)] text-muted-foreground">（无用户）</div>
+              <div className="p-3 text-[length:calc(var(--pref-fs)*0.9)] text-muted-foreground">（无用户）</div>
             ) : (
-              <Table className="table-fixed text-[length:calc(var(--pref-fs)*0.786)]">
+              <Table className="table-fixed text-[length:calc(var(--pref-fs)*0.9)]">
                 <colgroup>
                   <col style={{ width: '4%' }} />
                   <col style={{ width: isMysql ? '22%' : '30%' }} />
@@ -328,7 +328,7 @@ export function UsersTab({ connId }: { connId: string }) {
                   <col />
                 </colgroup>
                 <TableHeader className="sticky top-0 z-10">
-                  <TableRow className="bg-muted text-[length:calc(var(--pref-fs)*0.75)] font-semibold text-muted-foreground hover:bg-muted">
+                  <TableRow className="bg-muted text-[length:calc(var(--pref-fs)*0.95)] font-semibold text-muted-foreground hover:bg-muted">
                     <TableHead className={cn(cell, 'w-10 bg-muted p-0 text-center')}>
                       <input
                         type="checkbox"
@@ -375,10 +375,10 @@ export function UsersTab({ connId }: { connId: string }) {
                             <UserAvatar name={u.name} builtin={u.builtin} size={22} />
                             <span className="truncate font-mono" title={u.name}>{u.name}</span>
                             {u.builtin && (
-                              <span className="shrink-0 rounded border border-border/70 bg-muted px-1 text-[length:calc(var(--pref-fs)*0.643)] leading-4 text-muted-foreground" title="数据库内置保留账号，由服务器管理，不可编辑或删除">内置</span>
+                              <span className="shrink-0 rounded border border-border/70 bg-muted px-1 text-[length:calc(var(--pref-fs)*0.95)] leading-4 text-muted-foreground" title="数据库内置保留账号，由服务器管理，不可编辑或删除">内置</span>
                             )}
                             {u.superuser && (
-                              <span className="shrink-0 rounded border border-border/70 bg-muted px-1 text-[length:calc(var(--pref-fs)*0.643)] leading-4 text-muted-foreground">超管</span>
+                              <span className="shrink-0 rounded border border-border/70 bg-muted px-1 text-[length:calc(var(--pref-fs)*0.95)] leading-4 text-muted-foreground">超管</span>
                             )}
                           </span>
                         </TableCell>
@@ -386,7 +386,7 @@ export function UsersTab({ connId }: { connId: string }) {
                         <TableCell className={cn(cell, 'px-2 text-center')}><UFlag v={u.canLogin} /></TableCell>
                         <TableCell className={cn(cell, 'px-2 text-center')}>
                           {u.superuser
-                            ? <span className="rounded bg-secondary px-1.5 text-[length:calc(var(--pref-fs)*0.643)] font-medium leading-4 text-foreground">特权</span>
+                            ? <span className="rounded bg-secondary px-1.5 text-[length:calc(var(--pref-fs)*0.95)] font-medium leading-4 text-foreground">特权</span>
                             : <span className="text-muted-foreground">—</span>}
                         </TableCell>
                         <TableCell className={cn(cell, 'px-2 text-center')}>{u.locked ? <StatePill tone="warn">已锁定</StatePill> : <span className="text-muted-foreground">—</span>}</TableCell>
@@ -397,7 +397,7 @@ export function UsersTab({ connId }: { connId: string }) {
                               tabIndex={-1}
                               onClick={(e) => { e.stopPropagation(); void viewPrivs(u); }}
                               title={`查看 ${u.name} 的权限`}
-                              className="flex h-[22px] items-center gap-1 rounded-md border border-border px-2 text-[length:calc(var(--pref-fs)*0.714)] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                              className="flex h-[22px] items-center gap-1 rounded-md border border-border px-2 text-[length:calc(var(--pref-fs)*0.82)] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                             >
                               <Icon name="shield" className="h-2.5 w-2.5"  />
                               权限
@@ -407,7 +407,7 @@ export function UsersTab({ connId }: { connId: string }) {
                               onClick={(e) => { e.stopPropagation(); void del(u); }}
                               disabled={u.builtin}
                               title={u.builtin ? '内置保留账号不可删除' : `删除 ${u.name}`}
-                              className="flex h-[22px] items-center gap-1 rounded-md border border-border px-2 text-[length:calc(var(--pref-fs)*0.714)] text-muted-foreground transition-colors hover:border-prod/40 hover:bg-destructive/10 hover:text-destructive disabled:cursor-not-allowed disabled:opacity-30"
+                              className="flex h-[22px] items-center gap-1 rounded-md border border-border px-2 text-[length:calc(var(--pref-fs)*0.82)] text-muted-foreground transition-colors hover:border-prod/40 hover:bg-destructive/10 hover:text-destructive disabled:cursor-not-allowed disabled:opacity-30"
                             >
                               <Icon name="lock" className="h-2.5 w-2.5"  />
                               删除
@@ -430,7 +430,7 @@ export function UsersTab({ connId }: { connId: string }) {
           </div>
 
           {/* ③ 底部状态栏：汇总统计（左）+ 就绪/筛选/已选（右） */}
-          <div className="flex h-7 shrink-0 items-center justify-between border-t border-border bg-muted px-4 font-mono text-[length:calc(var(--pref-fs)*0.6875)] text-muted-foreground">
+          <div className="flex h-7 shrink-0 items-center justify-between border-t border-border bg-muted px-4 font-mono text-[length:calc(var(--pref-fs)*0.78)] text-muted-foreground">
             <span className="truncate">
               {error ? '' : `共 ${users.length} 个账户 · ${superCount} 个超级用户 · ${builtinCount} 个内置保留账号`}
             </span>
@@ -447,15 +447,15 @@ export function UsersTab({ connId }: { connId: string }) {
               <UserAvatar name={selected.name} builtin={selected.builtin} size={34} />
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-1.5">
-                  <span className="truncate font-mono text-[length:calc(var(--pref-fs)*0.857)] font-semibold text-foreground">{selected.name}</span>
+                  <span className="truncate font-mono text-[length:calc(var(--pref-fs)*0.95)] font-semibold text-foreground">{selected.name}</span>
                   {selected.builtin && (
-                    <span className="shrink-0 rounded border border-border/70 bg-muted px-1 text-[length:calc(var(--pref-fs)*0.643)] leading-4 text-muted-foreground">内置</span>
+                    <span className="shrink-0 rounded border border-border/70 bg-muted px-1 text-[length:calc(var(--pref-fs)*0.95)] leading-4 text-muted-foreground">内置</span>
                   )}
                   {selected.superuser && (
-                    <span className="shrink-0 rounded bg-secondary px-1 text-[length:calc(var(--pref-fs)*0.643)] font-medium leading-4 text-foreground">超级用户</span>
+                    <span className="shrink-0 rounded bg-secondary px-1 text-[length:calc(var(--pref-fs)*0.95)] font-medium leading-4 text-foreground">超级用户</span>
                   )}
                 </div>
-                <div className="mt-0.5 truncate font-mono text-[length:calc(var(--pref-fs)*0.714)] text-muted-foreground">
+                <div className="mt-0.5 truncate font-mono text-[length:calc(var(--pref-fs)*0.82)] text-muted-foreground">
                   {selected.host ? `${selected.name}@${selected.host}` : selected.name} · {dialectLabel}{isPg ? ' 角色' : ' 用户'}{selected.canLogin ? ' · 可登录' : ''}
                 </div>
               </div>
@@ -475,12 +475,12 @@ export function UsersTab({ connId }: { connId: string }) {
               </button>
             </div>
             {privError ? (
-              <div className="p-3.5 text-[length:calc(var(--pref-fs)*0.714)] text-destructive">
+              <div className="p-3.5 text-[length:calc(var(--pref-fs)*0.82)] text-destructive">
                 {privError}
                 <button onClick={() => void viewPrivs(selected)} className="ml-2 text-primary hover:underline">重试</button>
               </div>
             ) : privLoading ? (
-              <div className="p-3.5 text-[length:calc(var(--pref-fs)*0.714)] text-muted-foreground">加载权限…</div>
+              <div className="p-3.5 text-[length:calc(var(--pref-fs)*0.82)] text-muted-foreground">加载权限…</div>
             ) : (
               <PrivEditor
                 connId={connId}
@@ -698,10 +698,10 @@ function PrivEditor({ connId, kind, user, privs, users, onApplied }: {
     ['inherit', '继承（INHERIT）', '自动继承所属角色的权限'],
   ];
 
-  const secTitle = 'mb-2 flex items-center gap-1.5 text-[length:calc(var(--pref-fs)*0.714)] font-semibold text-muted-foreground';
+  const secTitle = 'mb-2 flex items-center gap-1.5 text-[length:calc(var(--pref-fs)*0.82)] font-semibold text-muted-foreground';
   const swRow = 'flex items-center gap-2.5 rounded-lg border border-border bg-muted px-3 py-2';
-  const swLbl = 'text-[length:calc(var(--pref-fs)*0.786)] text-foreground';
-  const swDesc = 'mt-0.5 text-[length:calc(var(--pref-fs)*0.643)] text-muted-foreground';
+  const swLbl = 'text-[length:calc(var(--pref-fs)*0.9)] text-foreground';
+  const swDesc = 'mt-0.5 text-[length:calc(var(--pref-fs)*0.95)] text-muted-foreground';
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -750,7 +750,7 @@ function PrivEditor({ connId, kind, user, privs, users, onApplied }: {
           </div>
         )}
         {isOra && (
-          <div className="mb-4 rounded-lg border border-border bg-muted px-3 py-2 text-[length:calc(var(--pref-fs)*0.714)] text-muted-foreground">
+          <div className="mb-4 rounded-lg border border-border bg-muted px-3 py-2 text-[length:calc(var(--pref-fs)*0.82)] text-muted-foreground">
             Oracle 用户属性（表空间 / 配额）暂不支持在此编辑，可到 SQL 编辑器执行 ALTER USER。
           </div>
         )}
@@ -765,7 +765,7 @@ function PrivEditor({ connId, kind, user, privs, users, onApplied }: {
                 const list = isMysql ? MYSQL_GLOBAL_PRIVS : ORA_SYS_PRIVS;
                 const n = list.filter((p) => checks[p]).length;
                 return (
-                  <span className="ml-1 rounded-full border border-border bg-muted px-1.5 text-[length:calc(var(--pref-fs)*0.643)] font-normal leading-4 tabular-nums text-muted-foreground">
+                  <span className="ml-1 rounded-full border border-border bg-muted px-1.5 text-[length:calc(var(--pref-fs)*0.95)] font-normal leading-4 tabular-nums text-muted-foreground">
                     已选 {n} / {list.length}
                   </span>
                 );
@@ -782,7 +782,7 @@ function PrivEditor({ connId, kind, user, privs, users, onApplied }: {
             </div>
             {isOra && (
               <>
-                <div className="mt-3 text-[length:calc(var(--pref-fs)*0.714)] text-muted-foreground">预定义角色</div>
+                <div className="mt-3 text-[length:calc(var(--pref-fs)*0.82)] text-muted-foreground">预定义角色</div>
                 <div className="mt-1.5 flex flex-wrap gap-1.5">
                   {ORA_ROLES.map((p) => (
                     <PrivChip key={p} label={p} on={!!checks[p]} onToggle={() => setChecks((s) => ({ ...s, [p]: !s[p] }))} />
@@ -796,11 +796,11 @@ function PrivEditor({ connId, kind, user, privs, users, onApplied }: {
         {/* —— PG 角色成员 —— */}
         {isPg && (
           <>
-            <div className="mt-4 text-[length:calc(var(--pref-fs)*0.714)] text-muted-foreground">角色成员（× 移除）</div>
+            <div className="mt-4 text-[length:calc(var(--pref-fs)*0.82)] text-muted-foreground">角色成员（× 移除）</div>
             <div className="mt-1.5 flex flex-wrap gap-1.5">
-              {pgMembers.length === 0 && <span className="text-[length:calc(var(--pref-fs)*0.714)] text-muted-foreground">（无）</span>}
+              {pgMembers.length === 0 && <span className="text-[length:calc(var(--pref-fs)*0.82)] text-muted-foreground">（无）</span>}
               {pgMembers.map((r) => (
-                <span key={r} className="inline-flex h-7 items-center gap-1.5 rounded-md border border-border bg-muted px-2.5 text-[12px] font-medium text-foreground">
+                <span key={r} className="inline-flex h-7 items-center gap-1.5 rounded-md border border-border bg-muted px-2.5 text-xs font-medium text-foreground">
                   {r}
                   <button title="移除该角色" className="text-muted-foreground transition-colors hover:text-destructive" onClick={() => removeMember(r)}>
                     <Icon name="close" className="h-3 w-3"  />
@@ -809,7 +809,7 @@ function PrivEditor({ connId, kind, user, privs, users, onApplied }: {
               ))}
             </div>
             <div className="mt-2 flex items-center gap-1.5">
-              <select value={pgRoleSel} onChange={(e) => setPgRoleSel(e.target.value)} className="h-8 flex-1 rounded-md border border-input bg-background px-2 text-[13px] text-foreground outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring">
+              <select value={pgRoleSel} onChange={(e) => setPgRoleSel(e.target.value)} className="h-8 flex-1 rounded-md border border-input bg-background px-2 text-md text-foreground outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring">
                 <option value="">选择要授予的角色…</option>
                 {users.filter((u) => u.name !== user.name && !pgMembers.includes(u.name)).map((u) => (
                   <option key={u.name} value={u.name}>{u.name}</option>
@@ -824,7 +824,7 @@ function PrivEditor({ connId, kind, user, privs, users, onApplied }: {
                   setPgRevoke((s) => s.filter((x) => x !== pgRoleSel));
                   setPgRoleSel('');
                 }}
-                className="inline-flex h-8 items-center rounded-md border border-input bg-background px-3 text-[13px] font-medium shadow-sm transition-colors hover:bg-muted disabled:opacity-40"
+                className="inline-flex h-8 items-center rounded-md border border-input bg-background px-3 text-md font-medium shadow-sm transition-colors hover:bg-muted disabled:opacity-40"
               >授予</button>
             </div>
           </>
@@ -834,35 +834,35 @@ function PrivEditor({ connId, kind, user, privs, users, onApplied }: {
         <div className={secTitle + ' mt-4'}>
           <Icon name="shield-2" className="h-3 w-3 shrink-0"  />
           当前授权明细
-          <span className="ml-auto rounded-full border border-border/70 bg-muted px-2 font-normal leading-4 text-[length:calc(var(--pref-fs)*0.714)] text-muted-foreground">{privs.length} 项</span>
+          <span className="ml-auto rounded-full border border-border/70 bg-muted px-2 font-normal leading-4 text-[length:calc(var(--pref-fs)*0.82)] text-muted-foreground">{privs.length} 项</span>
         </div>
         {privs.length === 0 ? (
-          <div className="text-[length:calc(var(--pref-fs)*0.714)] text-muted-foreground">（无显式授权）</div>
+          <div className="text-[length:calc(var(--pref-fs)*0.82)] text-muted-foreground">（无显式授权）</div>
         ) : (
           <div className="flex flex-col gap-1.5">
             {privs.map((p, i) => (
               <div key={i} className="rounded-lg border border-border bg-muted px-3 py-2">
                 <div className="flex items-center gap-2">
-                  <span className="min-w-0 break-all font-mono text-[length:calc(var(--pref-fs)*0.786)] font-medium text-foreground">{p.privilege}</span>
+                  <span className="min-w-0 break-all font-mono text-[length:calc(var(--pref-fs)*0.9)] font-medium text-foreground">{p.privilege}</span>
                   {p.grantable && (
-                    <span className="shrink-0 rounded bg-success/15 px-1 text-[length:calc(var(--pref-fs)*0.643)] leading-4 text-success">可转授</span>
+                    <span className="shrink-0 rounded bg-success/15 px-1 text-[length:calc(var(--pref-fs)*0.95)] leading-4 text-success">可转授</span>
                   )}
-                  {p.target && <span className="ml-auto shrink-0 truncate font-mono text-[length:calc(var(--pref-fs)*0.714)] text-muted-foreground">{p.target}</span>}
+                  {p.target && <span className="ml-auto shrink-0 truncate font-mono text-[length:calc(var(--pref-fs)*0.82)] text-muted-foreground">{p.target}</span>}
                 </div>
                 {p.raw && p.raw !== p.privilege && (
-                  <div className="mt-1.5 overflow-x-auto whitespace-nowrap rounded border border-border bg-background px-2 py-1 font-mono text-[length:calc(var(--pref-fs)*0.643)] text-muted-foreground">{p.raw}</div>
+                  <div className="mt-1.5 overflow-x-auto whitespace-nowrap rounded border border-border bg-background px-2 py-1 font-mono text-[length:calc(var(--pref-fs)*0.95)] text-muted-foreground">{p.raw}</div>
                 )}
               </div>
             ))}
           </div>
         )}
 
-        {msg && <div className={`mt-2 text-[length:calc(var(--pref-fs)*0.714)] ${msg.ok ? 'text-success' : 'text-destructive'}`}>{msg.text}</div>}
+        {msg && <div className={`mt-2 text-[length:calc(var(--pref-fs)*0.82)] ${msg.ok ? 'text-success' : 'text-destructive'}`}>{msg.text}</div>}
       </div>
 
       {/* —— 底部执行条 —— */}
       <div className="flex shrink-0 items-center gap-2.5 border-t border-border bg-muted/70 px-4 py-2.5">
-        <span className={`flex min-w-0 flex-1 items-center gap-1.5 text-[length:calc(var(--pref-fs)*0.714)] ${dirty > 0 ? 'text-warning' : 'text-muted-foreground'}`}>
+        <span className={`flex min-w-0 flex-1 items-center gap-1.5 text-[length:calc(var(--pref-fs)*0.82)] ${dirty > 0 ? 'text-warning' : 'text-muted-foreground'}`}>
           {dirty > 0 ? (
             <>
               <Icon name="warning-3" className="h-3 w-3 shrink-0"  />
@@ -870,8 +870,8 @@ function PrivEditor({ connId, kind, user, privs, users, onApplied }: {
             </>
           ) : '无未提交改动'}
         </span>
-        <button onClick={reset} disabled={busy || dirty === 0} className="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-md border border-input bg-background px-3 text-[13px] font-medium shadow-sm transition-colors hover:bg-secondary">回滚</button>
-        <button onClick={() => void apply()} disabled={busy || dirty === 0} className="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-md bg-primary px-3 text-[13px] font-medium text-primary-foreground shadow-sm transition-colors hover:bg-primary/90">{busy ? '提交中…' : '提交改动'}</button>
+        <button onClick={reset} disabled={busy || dirty === 0} className="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-md border border-input bg-background px-3 text-md font-medium shadow-sm transition-colors hover:bg-secondary">回滚</button>
+        <button onClick={() => void apply()} disabled={busy || dirty === 0} className="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-md bg-primary px-3 text-md font-medium text-primary-foreground shadow-sm transition-colors hover:bg-primary/90">{busy ? '提交中…' : '提交改动'}</button>
       </div>
     </div>
   );
@@ -914,14 +914,14 @@ function CreateUserDialog({ connId, kind, onClose, onCreated }: { connId: string
     }
   };
 
-  const fieldCls = 'w-full rounded-sm border border-border bg-background px-1.5 py-1 text-[length:calc(var(--pref-fs)*0.786)] text-foreground outline-none focus:border-primary';
-  const labelCls = 'text-[length:calc(var(--pref-fs)*0.786)] text-muted-foreground';
+  const fieldCls = 'w-full rounded-sm border border-border bg-background px-1.5 py-1 text-[length:calc(var(--pref-fs)*0.9)] text-foreground outline-none focus:border-primary';
+  const labelCls = 'text-[length:calc(var(--pref-fs)*0.9)] text-muted-foreground';
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onMouseDown={onClose}>
       <div className="w-[360px] rounded-lg border border-border bg-muted p-4 shadow-xl" onMouseDown={(e) => e.stopPropagation()}>
-        <div className="mb-3 text-[length:calc(var(--pref-fs)*0.857)] font-semibold text-foreground">
+        <div className="mb-3 text-[length:calc(var(--pref-fs)*0.95)] font-semibold text-foreground">
           新建用户
-          <span className="ml-1 rounded bg-secondary px-1.5 py-0.5 text-[length:calc(var(--pref-fs)*0.714)] font-normal text-muted-foreground">{isOra ? 'Oracle' : isMysql ? 'MySQL' : 'PostgreSQL'}</span>
+          <span className="ml-1 rounded bg-secondary px-1.5 py-0.5 text-[length:calc(var(--pref-fs)*0.82)] font-normal text-muted-foreground">{isOra ? 'Oracle' : isMysql ? 'MySQL' : 'PostgreSQL'}</span>
         </div>
         <div className="grid grid-cols-[72px_1fr] items-center gap-x-2 gap-y-2.5">
           <span className={labelCls}>用户名</span>
@@ -941,27 +941,27 @@ function CreateUserDialog({ connId, kind, onClose, onCreated }: { connId: string
             </>
           )}
           <span className={labelCls}>超级用户</span>
-          <label className="flex items-center gap-1.5 text-[length:calc(var(--pref-fs)*0.786)] text-foreground">
+          <label className="flex items-center gap-1.5 text-[length:calc(var(--pref-fs)*0.9)] text-foreground">
             <input type="checkbox" checked={superuser} onChange={(e) => setSuperuser(e.target.checked)} />
             {isPg ? 'SUPERUSER' : isOra ? '授予 DBA' : 'GRANT ALL PRIVILEGES'}
           </label>
           {isPg && (
             <>
               <span className={labelCls}>可登录</span>
-              <label className="flex items-center gap-1.5 text-[length:calc(var(--pref-fs)*0.786)] text-foreground">
+              <label className="flex items-center gap-1.5 text-[length:calc(var(--pref-fs)*0.9)] text-foreground">
                 <input type="checkbox" checked={canLogin} onChange={(e) => setCanLogin(e.target.checked)} /> LOGIN
               </label>
               <span className={labelCls}>建库权限</span>
-              <label className="flex items-center gap-1.5 text-[length:calc(var(--pref-fs)*0.786)] text-foreground">
+              <label className="flex items-center gap-1.5 text-[length:calc(var(--pref-fs)*0.9)] text-foreground">
                 <input type="checkbox" checked={createDb} onChange={(e) => setCreateDb(e.target.checked)} /> CREATEDB
               </label>
             </>
           )}
         </div>
-        {err && <div className="mt-2 text-[length:calc(var(--pref-fs)*0.714)] text-destructive">{err}</div>}
+        {err && <div className="mt-2 text-[length:calc(var(--pref-fs)*0.82)] text-destructive">{err}</div>}
         <div className="mt-3 flex justify-end gap-2">
-          <button onClick={onClose} className="rounded border border-border px-3 py-1 text-[length:calc(var(--pref-fs)*0.786)] text-muted-foreground hover:bg-secondary">取消</button>
-          <button onClick={() => void submit()} disabled={submitting} className="rounded bg-primary px-3 py-1 text-[length:calc(var(--pref-fs)*0.786)] text-white hover:opacity-90 disabled:opacity-40">
+          <button onClick={onClose} className="rounded border border-border px-3 py-1 text-[length:calc(var(--pref-fs)*0.9)] text-muted-foreground hover:bg-secondary">取消</button>
+          <button onClick={() => void submit()} disabled={submitting} className="rounded bg-primary px-3 py-1 text-[length:calc(var(--pref-fs)*0.9)] text-white hover:opacity-90 disabled:opacity-40">
             {submitting ? '创建中…' : '创建'}
           </button>
         </div>
@@ -977,13 +977,13 @@ export function TBtn({ label, onClick, disabled, danger, accent, icon }: { label
       onClick={onClick}
       disabled={disabled}
       title={label}
-      className={`inline-flex h-7 items-center gap-1 rounded-md px-2 text-[12px] transition-colors ${
+      className={`inline-flex h-7 items-center gap-1 rounded-md px-2 text-[length:calc(var(--pref-fs)*0.9)] font-medium transition-all duration-150 ${
         danger
-          ? 'text-foreground hover:bg-destructive/10 hover:text-destructive'
+          ? 'border border-transparent text-destructive/90 hover:border-destructive/30 hover:bg-destructive/10 hover:text-destructive'
           : accent
-            ? 'text-primary hover:bg-primary/10'
-            : 'text-foreground hover:bg-secondary hover:text-foreground'
-      } disabled:cursor-not-allowed disabled:opacity-40`}
+            ? 'border border-primary/80 bg-gradient-to-r from-primary to-primary/85 text-primary-foreground shadow-sm hover:brightness-110 hover:shadow'
+            : 'border border-transparent text-foreground/90 hover:border-border hover:bg-muted hover:text-foreground'
+      } disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-transparent disabled:hover:bg-transparent`}
     >
       <IconBox className="h-3.5 w-3.5" viewBox="0 0 24 24" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">{icon}</IconBox>
       {label}

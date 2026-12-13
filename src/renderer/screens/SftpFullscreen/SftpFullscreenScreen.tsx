@@ -54,7 +54,7 @@ function Breadcrumb({ path, onCrumb }: { path: string; onCrumb: (p: string) => v
     }
   }
   return (
-    <div className="flex items-center gap-0.5 overflow-x-auto border-b border-border bg-muted/30 px-3 py-1 text-[11px] mono text-muted-foreground">
+    <div className="flex items-center gap-0.5 overflow-x-auto border-b border-border bg-muted/30 px-3 py-1 text-2xs mono text-muted-foreground">
       <button className="shrink-0 rounded px-1 py-0.5 hover:bg-secondary hover:text-foreground" onClick={() => onCrumb(isDrive ? crumbs[0]?.path ?? path : '/')}>根</button>
       {crumbs.map((c) => (
         <span key={c.path} className="flex shrink-0 items-center gap-0.5">
@@ -182,7 +182,7 @@ export function SftpFullscreenScreen({ initialConnectionId }: { initialConnectio
       />
       {error && <ErrorBox message={error} />}
       {notice && (
-        <div className="flex shrink-0 cursor-pointer items-center gap-2 border-b border-border px-3 py-1.5 text-[11px] text-foreground" onClick={() => setNotice(null)} title="点击关闭">
+        <div className="flex shrink-0 cursor-pointer items-center gap-2 border-b border-border px-3 py-1.5 text-2xs text-foreground" onClick={() => setNotice(null)} title="点击关闭">
           <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />
           <span className="flex-1 truncate">{notice}</span>
           <Icon name="close" className="h-3 w-3 shrink-0 text-muted-foreground hover:text-foreground" />
@@ -222,18 +222,18 @@ function LocalPane({ dir, onNavigate, onUpload }: { dir: string; onNavigate: (p:
     <div className="flex min-w-0 flex-1 flex-col border-r border-border bg-background">
       <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border px-4">
         <span className="text-sm font-semibold text-foreground">本地</span>
-        <span className="ml-auto shrink-0 text-[10px] text-muted-foreground">{nodes.length} 项</span>
+        <span className="ml-auto shrink-0 text-2xs text-muted-foreground">{nodes.length} 项</span>
       </div>
       <Breadcrumb path={dir} onCrumb={onNavigate} />
       {loading && <Loading text="读取本地目录…" />}
       {error && <ErrorBox message={error} />}
-      <div className="flex-1 overflow-y-auto py-1 text-[12px] mono">
+      <div className="flex-1 overflow-y-auto py-1 text-xs mono">
         {!loading && !error && nodes.map((n) => (
           <div key={n.path} className="flex items-center gap-2 px-3 py-1 hover:bg-secondary">
             <button className="flex flex-1 items-center gap-2 text-left" onClick={() => n.isDir && onNavigate(n.path)}>
               <FileIcon name={n.name} isDir={n.isDir} className="h-4 w-4" />
               <span className={n.isDir ? 'font-medium text-foreground' : 'text-foreground'}>{n.name}</span>
-              {!n.isDir && <span className="ml-auto text-[10px] text-muted-foreground">{fmtSize(n.size)}</span>}
+              {!n.isDir && <span className="ml-auto text-2xs text-muted-foreground">{fmtSize(n.size)}</span>}
             </button>
             {!n.isDir && (
               <button className="flex h-5 w-5 items-center justify-center rounded text-muted-foreground hover:bg-secondary hover:text-primary" onClick={() => void onUpload(n)} title="上传">
@@ -242,7 +242,7 @@ function LocalPane({ dir, onNavigate, onUpload }: { dir: string; onNavigate: (p:
             )}
           </div>
         ))}
-        {!loading && !error && nodes.length === 0 && <div className="px-3 py-4 text-[11px] text-muted-foreground">空目录</div>}
+        {!loading && !error && nodes.length === 0 && <div className="px-3 py-4 text-2xs text-muted-foreground">空目录</div>}
       </div>
     </div>
   );
@@ -389,13 +389,13 @@ function RemotePane({ connId, dir, onNavigate, onDownload, onDropUpload, onToast
     <div className="flex min-w-0 flex-1 flex-col bg-background">
       <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border px-4">
         <span className="text-sm font-semibold text-foreground">远端</span>
-        <span className="ml-auto shrink-0 text-[10px] text-muted-foreground">{nodes.length} 项</span>
+        <span className="ml-auto shrink-0 text-2xs text-muted-foreground">{nodes.length} 项</span>
       </div>
       <Breadcrumb path={dir} onCrumb={onNavigate} />
       {loading && <Loading text="读取远端目录…" />}
       {error && <ErrorBox message={error} onRetry={() => onNavigate(dir)} />}
       <div
-        className="relative flex-1 overflow-y-auto py-1 text-[12px] mono"
+        className="relative flex-1 overflow-y-auto py-1 text-xs mono"
         onDragOver={(e) => {
           // 仅接受本机文件拖入（树内移动走侧栏树）；阻止默认以允许 drop
           if (e.dataTransfer.types.includes('Files')) {
@@ -433,7 +433,7 @@ function RemotePane({ connId, dir, onNavigate, onDownload, onDropUpload, onToast
               <button className="flex flex-1 items-center gap-2 text-left" onClick={() => n.type === 'dir' && onNavigate(n.path)}>
                 <FileIcon name={n.name} isDir={n.type === 'dir'} className="h-4 w-4" />
                 <span className={n.type === 'dir' ? 'font-medium text-foreground' : 'text-foreground'}>{n.name}</span>
-                {n.type === 'file' && <span className="ml-auto text-[10px] text-muted-foreground">{fmtSize(n.size)}</span>}
+                {n.type === 'file' && <span className="ml-auto text-2xs text-muted-foreground">{fmtSize(n.size)}</span>}
               </button>
               {n.type === 'file' && (
                 <button className="flex h-5 w-5 items-center justify-center rounded text-muted-foreground hover:bg-secondary hover:text-primary" onClick={() => void onDownload(n)} title="下载">
@@ -443,10 +443,10 @@ function RemotePane({ connId, dir, onNavigate, onDownload, onDropUpload, onToast
             </div>
           );
         })}
-        {!loading && !error && nodes.length === 0 && <div className="px-3 py-4 text-[11px] text-muted-foreground">空目录</div>}
+        {!loading && !error && nodes.length === 0 && <div className="px-3 py-4 text-2xs text-muted-foreground">空目录</div>}
         {/* 拖拽放置提示：非遮挡式小条（右下角），明确目标目录且不挡住文件列表 */}
         {dragging && (
-          <div className="pointer-events-none absolute bottom-3 right-3 z-20 flex items-center gap-1.5 rounded-full border border-border bg-background/95 px-3 py-1.5 text-[11px] text-foreground shadow-sm backdrop-blur-sm">
+          <div className="pointer-events-none absolute bottom-3 right-3 z-20 flex items-center gap-1.5 rounded-full border border-border bg-background/95 px-3 py-1.5 text-2xs text-foreground shadow-sm backdrop-blur-sm">
             <Icon name="upload" className="h-3 w-3 text-primary" strokeWidth={1.8} />
             <span className="mono">松手以上传到 {dropTarget ?? dir}</span>
           </div>

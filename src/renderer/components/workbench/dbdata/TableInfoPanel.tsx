@@ -61,29 +61,29 @@ export function TableInfoPanel({
     { label: '索引列', value: String(stats.indexed) },
   ];
 
-  if (loading) return <div className="flex min-h-0 flex-1 items-center justify-center text-[12px] text-muted-foreground">加载中…</div>;
+  if (loading) return <div className="flex min-h-0 flex-1 items-center justify-center text-xs text-muted-foreground">加载中…</div>;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-auto p-3">
       <Card className="mx-auto w-full max-w-[720px]">
         <CardHeader className="pb-2">
-          <CardTitle className="text-[13px]">{schema}.{table} · 对象信息</CardTitle>
+          <CardTitle className="text-md">{schema}.{table} · 对象信息</CardTitle>
         </CardHeader>
         <CardContent>
-          <dl className="grid grid-cols-[120px_1fr] gap-x-4 gap-y-0 text-[12px]">
+          <dl className="grid grid-cols-[120px_1fr] gap-x-4 gap-y-0 text-xs">
             {rows.map((r) => (
               <div key={r.label} className="contents">
                 <dt className="border-b border-border/50 py-1.5 text-muted-foreground">{r.label}</dt>
                 <dd className="break-all border-b border-border/50 py-1.5 font-mono text-foreground">
                   {r.value}
-                  {r.hint && <span className="ml-2 text-[11px] text-muted-foreground">（{r.hint}）</span>}
+                  {r.hint && <span className="ml-2 text-2xs text-muted-foreground">（{r.hint}）</span>}
                 </dd>
               </div>
             ))}
           </dl>
         </CardContent>
       </Card>
-      {!meta && <p className="mx-auto mt-3 max-w-[720px] text-[11px] text-muted-foreground">注：当前方言未提供该对象的扩展元数据（行数/大小等），仅显示列统计。</p>}
+      {!meta && <p className="mx-auto mt-3 max-w-[720px] text-2xs text-muted-foreground">注：当前方言未提供该对象的扩展元数据（行数/大小等），仅显示列统计。</p>}
     </div>
   );
 }

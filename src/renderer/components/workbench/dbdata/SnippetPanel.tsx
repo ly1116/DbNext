@@ -82,7 +82,7 @@ export function SnippetPanel({
 
           <div className="flex shrink-0 items-center gap-2 border-b border-border pb-2">
             <Input value={keyword} onChange={(e) => setKeyword(e.target.value)} placeholder="搜索片段…" className="h-8 flex-1" />
-            <select value={category} onChange={(e) => setCategory(e.target.value)} className="h-8 rounded border border-border bg-background px-2 text-[12px]">
+            <select value={category} onChange={(e) => setCategory(e.target.value)} className="h-8 rounded border border-border bg-background px-2 text-xs">
               {categories.map((c) => <option key={c} value={c}>{c || '全部分类'}</option>)}
             </select>
             <Button size="sm" className="h-8" onClick={openNew}>新建</Button>
@@ -90,7 +90,7 @@ export function SnippetPanel({
 
           <div className="min-h-0 flex-1 overflow-auto">
             {filtered.length === 0 ? (
-              <div className="p-6 text-center text-[12px] text-muted-foreground">
+              <div className="p-6 text-center text-xs text-muted-foreground">
                 {items.length === 0 ? '还没有片段，点「新建」添加常用 SQL' : '没有匹配的片段'}
               </div>
             ) : (
@@ -99,15 +99,15 @@ export function SnippetPanel({
                   <div key={s.id} className="group flex items-start gap-2 px-2 py-2 transition-colors hover:bg-secondary/50">
                     <button className="min-w-0 flex-1 text-left" onClick={() => void pick(s)}>
                       <div className="flex items-center gap-2">
-                        <span className="text-[13px] font-medium text-foreground">{s.title}</span>
-                        <span className="rounded bg-secondary px-1.5 text-[10px] leading-4 text-muted-foreground">{s.category}</span>
+                        <span className="text-md font-medium text-foreground">{s.title}</span>
+                        <span className="rounded bg-secondary px-1.5 text-2xs leading-4 text-muted-foreground">{s.category}</span>
                       </div>
-                      {s.description && <div className="mt-0.5 text-[11px] text-muted-foreground">{s.description}</div>}
-                      <pre className="mt-1 max-h-14 overflow-hidden whitespace-pre-wrap break-all font-mono text-[12px] leading-5 text-muted-foreground">{s.sql.slice(0, 240)}</pre>
+                      {s.description && <div className="mt-0.5 text-2xs text-muted-foreground">{s.description}</div>}
+                      <pre className="mt-1 max-h-14 overflow-hidden whitespace-pre-wrap break-all font-mono text-xs leading-5 text-muted-foreground">{s.sql.slice(0, 240)}</pre>
                     </button>
                     <div className="flex shrink-0 gap-1 opacity-0 transition-opacity group-hover:opacity-100">
-                      <button className="text-[12px] text-muted-foreground hover:text-primary" title="编辑" onClick={() => openEdit(s)}>✎</button>
-                      <button className="text-[12px] text-muted-foreground hover:text-destructive" title="删除" onClick={() => remove(s)}>✕</button>
+                      <button className="text-xs text-muted-foreground hover:text-primary" title="编辑" onClick={() => openEdit(s)}>✎</button>
+                      <button className="text-xs text-muted-foreground hover:text-destructive" title="删除" onClick={() => remove(s)}>✕</button>
                     </div>
                   </div>
                 ))}
@@ -115,7 +115,7 @@ export function SnippetPanel({
             )}
           </div>
 
-          <div className="shrink-0 border-t border-border pt-2 text-[11px] text-muted-foreground">共 {items.length} 个片段 · 点击插入编辑器</div>
+          <div className="shrink-0 border-t border-border pt-2 text-2xs text-muted-foreground">共 {items.length} 个片段 · 点击插入编辑器</div>
         </DialogContent>
       </Dialog>
 
@@ -132,7 +132,7 @@ export function SnippetPanel({
                 <Input value={editing.category} onChange={(e) => setEditing({ ...editing, category: e.target.value })} placeholder="分类" className="h-8 w-32" />
               </div>
               <Input value={editing.description ?? ''} onChange={(e) => setEditing({ ...editing, description: e.target.value })} placeholder="说明（可选）" className="h-8" />
-              <Textarea value={editing.sql} onChange={(e) => setEditing({ ...editing, sql: e.target.value })} placeholder={'SQL 模板，例如：\nSELECT * FROM ${table} WHERE id = ${id};'} className="min-h-32 font-mono text-[12px]" />
+              <Textarea value={editing.sql} onChange={(e) => setEditing({ ...editing, sql: e.target.value })} placeholder={'SQL 模板，例如：\nSELECT * FROM ${table} WHERE id = ${id};'} className="min-h-32 font-mono text-xs" />
             </div>
           )}
           <DialogFooter>

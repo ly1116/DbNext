@@ -237,11 +237,14 @@ export interface DataroostApi {
   nacosDeleteInstance(connectionId: string, tenant: string, spec: NacosInstanceSpec): Promise<void>;
 
   /** 执行 SQL（真实驱动） */
-  runSql(connectionId: string, sql: string, db?: string): Promise<QueryResult>;
+  /** confirmed：危险操作（DROP/TRUNCATE/无 WHERE DELETE·UPDATE）经渲染层二次确认后传 true 重试 */
+  runSql(connectionId: string, sql: string, db?: string, confirmed?: boolean): Promise<QueryResult>;
   /** SQL 分页执行（自动 COUNT 总数 + LIMIT/OFFSET 取当页） */
   runSqlPaged(connectionId: string, sql: string, offset: number, limit: number, db?: string): Promise<PagedSqlResult>;
   /** SQL 脚本执行（多语句顺序跑，遇错停止，逐条返回状态） */
-  runScript(connectionId: string, script: string, db?: string): Promise<ScriptResult>;
+  runScript(connectionId: string, script: string, db?: string, confirmed?: boolean): Promise<ScriptResult>;
+  /** 参数化批量 INSERT（返回实际插入行数） */
+  bulkInsert(connectionId: string, table: string, cols: DbColumn[], rows: Record<string, unknown>[], db?: string): Promise<number>;
   /** 拉取当前库/模式下所有表的列清单（SQL 编辑器智能提示数据源） */
   listSchemaColumns(connectionId: string, db?: string): Promise<Record<string, string[]>>;
   /** 列出数据库 */

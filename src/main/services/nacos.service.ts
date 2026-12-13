@@ -356,10 +356,16 @@ function unwrapV2<T>(raw: string, what: string): T {
  */
 async function csProbe(connectionId: string, tenant: string, flavor: 'v1' | 'v2'): Promise<'ok' | 'forbidden' | 'unknown'> {
   try {
+    // Nacos 的 public 命名空间用「不传 tenant/namespaceId」表示；传空字符串（tenant=）会被
+    // 当成名为空的非法空间而 403，导致有权限的 public 被误判为 forbidden。
+    const q: Record<string, string> = { search: 'blur', dataId: '', group: '', app: '', pageNo: '1', pageSize: '1' };
+    if (tenant) q.tenant = tenant;
+    const q2: Record<string, string> = { search: 'blur', dataId: '', groupName: '', appName: '', pageNo: '1', pageSize: '1' };
+    if (tenant) q2.namespaceId = tenant;
     const path =
       flavor === 'v1'
-        ? `/v1/cs/configs?${new URLSearchParams({ search: 'blur', dataId: '', group: '', app: '', pageNo: '1', pageSize: '1', tenant }).toString()}`
-        : `/v2/cs/config/list?${new URLSearchParams({ search: 'blur', dataId: '', groupName: '', appName: '', pageNo: '1', pageSize: '1', namespaceId: tenant }).toString()}`;
+        ? `/v1/cs/configs?${new URLSearchParams(q).toString()}`
+        : `/v2/cs/config/list?${new URLSearchParams(q2).toString()}`;
     const { status, text } = await getText(connectionId, path);
     if (status !== 200) {
       console.log(`[DataRoost][nacos] probe ${flavor} tenant="${tenant}" → HTTP ${status} :: ${text.slice(0, 120)}`);
@@ -416,8 +422,12 @@ async function csCanRead(connectionId: string, tenant: string): Promise<'ok' | '
     csFlavor.set(connectionId, 'v2');
     return 'ok';
   }
-  if (r2 === 'forbidden') rememberForbidden(connectionId, tenant);
-  return r2;
+  // v2 不可用（404=该版本 API 不存在 / 5xx）时不能覆盖 v1 的明确判定。
+  // 否则企业 Nacos 未开放 /v2/cs/* 时，v1 的 403 forbidden 会被 v2 的 404 unknown
+  // 冲掉，导致所有无权限空间被当成 unknown 保留下来（日志表现：57 forbidden 变 57 unknown）。
+  const final = r2 === 'forbidden' ? 'forbidden' : (r1 === 'unknown' ? r2 : r1);
+  if (final === 'forbidden') rememberForbidden(connectionId, tenant);
+  return final;
 }
 
 /**
@@ -499,11 +509,12 @@ export async function nacosNamespaces(connectionId: string): Promise<NacosNamesp
           `如果参考工具能看到配置，请核对其登录的账号/服务器是否与本连接完全一致。`,
         );
       }
-      // 保留 ok 与 unknown；仅丢弃明确 403 的空间。unknown 的空间用户仍可点开尝试，
-      // 真正无权限时读配置会返回 403 并在详情区显示，比直接隐藏更可诊断。
-      // 额外：服务端报告 configCount>0 的空间直接保留——有配置却无读权限不合常理，
-      // 多半是探活 API 与该空间权限模型不匹配（如自定义角色只授权了控制台 API）。
-      list = list.filter((_, i) => probes[i] !== 'forbidden' || (list[i].configCount ?? 0) > 0);
+      // 只保留有读权限（ok）或探活无法判定（unknown）的空间；明确 403（forbidden）一律隐藏。
+      // 对齐官方控制台「只显示有权限的命名空间」——用户要求点开即可用，不要列出点了就报 403 的空间。
+      // 注意：不能因服务端报告 configCount>0 就放行——v1 console/namespaces 返回的是全量空间的
+      // 配置数（与当前账号权限无关），曾导致 57 个无权限空间全部漏出。
+      // unknown（404/5xx/网关拦截/超时）仍保留：它只是探活失败，不代表无权限，避免误杀有权限空间。
+      list = list.filter((_, i) => probes[i] !== 'forbidden');
     }
   }
   return list;

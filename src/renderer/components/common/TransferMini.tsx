@@ -207,34 +207,34 @@ export function TransferMini() {
             ? <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" strokeWidth={2} />
             : <ChevronUp className="h-3.5 w-3.5 shrink-0 text-muted-foreground" strokeWidth={2} />)}
           <ArrowLeftRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" strokeWidth={1.8} />
-          <span className="text-[11px] font-medium text-foreground">传输队列</span>
+          <span className="text-2xs font-medium text-foreground">传输队列</span>
           <div className="flex items-center gap-1.5">
             {active.length > 0 && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-primary/12 px-2 py-0.5 text-[10px] font-medium text-primary">
+              <span className="inline-flex items-center gap-1 rounded-full bg-primary/12 px-2 py-0.5 text-2xs font-medium text-primary">
                 <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-primary" />
                 {active.length} 进行中
               </span>
             )}
             {doneCount > 0 && active.length === 0 && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
+              <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-2xs font-medium text-muted-foreground">
                 <Check className="h-2.5 w-2.5" strokeWidth={2.2} />
                 本次 {doneCount} 项
               </span>
             )}
             {doneCount > 0 && active.length > 0 && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-success/12 px-2 py-0.5 text-[10px] font-medium text-success">
+              <span className="inline-flex items-center gap-1 rounded-full bg-success/12 px-2 py-0.5 text-2xs font-medium text-success">
                 <Check className="h-2.5 w-2.5" strokeWidth={2.2} />
                 {doneCount} 完成
               </span>
             )}
             {failCount > 0 && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-destructive/12 px-2 py-0.5 text-[10px] font-medium text-destructive">
+              <span className="inline-flex items-center gap-1 rounded-full bg-destructive/12 px-2 py-0.5 text-2xs font-medium text-destructive">
                 <AlertTriangle className="h-2.5 w-2.5" strokeWidth={2} />
                 {failCount} 失败
               </span>
             )}
             {cancelCount > 0 && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
+              <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-2xs font-medium text-muted-foreground">
                 {cancelCount} 已取消
               </span>
             )}
@@ -242,13 +242,13 @@ export function TransferMini() {
           {/* 折叠态：首个进行中任务的迷你进度（不占额外高度） */}
           {!expanded && lead && (
             <div className="ml-auto flex min-w-0 items-center gap-2">
-              <span className="max-w-[120px] truncate text-[10px] text-muted-foreground">
+              <span className="max-w-[120px] truncate text-2xs text-muted-foreground">
                 {pathLeaf(lead.direction === 'upload' ? lead.localPath : lead.remotePath)}
               </span>
               <div className="h-1 w-16 overflow-hidden rounded-full bg-secondary">
                 <div className="h-full rounded-full bg-primary transition-[width] duration-200" style={{ width: `${leadPct}%` }} />
               </div>
-              <span className="shrink-0 text-[10px] font-semibold tabular-nums text-primary">{leadPct}%</span>
+              <span className="shrink-0 text-2xs font-semibold tabular-nums text-primary">{leadPct}%</span>
             </div>
           )}
           {!expanded && !lead && <span className="ml-auto" />}
@@ -258,7 +258,7 @@ export function TransferMini() {
         {expanded && canExpand && (
           <div className={cn('border-t border-border/60 px-2', list.length > 0 ? 'max-h-52 overflow-y-auto py-1.5' : 'py-1')}>
             {list.length === 0 ? (
-              <div className="flex items-center gap-2 px-1 py-0.5 text-[10px] text-muted-foreground">
+              <div className="flex items-center gap-2 px-1 py-0.5 text-2xs text-muted-foreground">
                 <CheckCircle2 className="h-3 w-3 shrink-0 text-success/60" strokeWidth={2} />
                 <span className="truncate">
                   {doneCount > 0
@@ -266,7 +266,7 @@ export function TransferMini() {
                     : '暂无传输任务'}
                 </span>
                 {doneCount > 0 && (
-                  <Button variant="ghost" size="sm" className="ml-auto h-5 shrink-0 gap-1 px-1.5 text-[10px]" onClick={doClear}>
+                  <Button variant="ghost" size="sm" className="ml-auto h-5 shrink-0 gap-1 px-1.5 text-2xs" onClick={doClear}>
                     <Broom className="h-3 w-3" strokeWidth={1.9} />
                     清除计数
                   </Button>
@@ -287,7 +287,7 @@ export function TransferMini() {
                 </div>
                 {settledCount > 0 && (
                   <div className="mt-1.5 flex justify-end">
-                    <Button variant="ghost" size="sm" className="h-6 gap-1 px-2 text-[10px] text-muted-foreground" onClick={doClear}>
+                    <Button variant="ghost" size="sm" className="h-6 gap-1 px-2 text-2xs text-muted-foreground" onClick={doClear}>
                       <Broom className="h-3 w-3" strokeWidth={1.9} />
                       清除已结束
                     </Button>
@@ -355,21 +355,21 @@ function TransferRow({
           {/* 文件名：Tooltip 显示完整路径（替代原生 title，不遮挡其它内容） */}
           <Tooltip>
             <TooltipTrigger asChild>
-              <span className="block truncate text-[11px] font-medium leading-tight text-foreground">
+              <span className="block truncate text-2xs font-medium leading-tight text-foreground">
                 {pathLeaf(src)}
               </span>
             </TooltipTrigger>
-            <TooltipContent side="top" className="max-w-[420px] text-[10px]">
+            <TooltipContent side="top" className="max-w-[420px] text-2xs">
               <div className="break-all">{src}</div>
               <div className="mt-0.5 text-muted-foreground">→ {dst}</div>
             </TooltipContent>
           </Tooltip>
-          <span className={cn('flex items-center gap-1 text-[10px] leading-tight', statusMeta.cls)}>
+          <span className={cn('flex items-center gap-1 text-2xs leading-tight', statusMeta.cls)}>
             <StatusIcon className={cn('h-2.5 w-2.5', isActive && 'animate-spin')} strokeWidth={2} />
             {statusMeta.text}
           </span>
         </div>
-        <span className="shrink-0 text-[12px] font-semibold tabular-nums text-primary">{pct}%</span>
+        <span className="shrink-0 text-xs font-semibold tabular-nums text-primary">{pct}%</span>
         {/* 操作：进行中=取消；失败/取消=重试 */}
         {isActive && (
           <Tooltip>
@@ -378,7 +378,7 @@ function TransferRow({
                 <X className="h-3.5 w-3.5" strokeWidth={2} />
               </Button>
             </TooltipTrigger>
-            <TooltipContent side="top" className="text-[10px]">取消传输</TooltipContent>
+            <TooltipContent side="top" className="text-2xs">取消传输</TooltipContent>
           </Tooltip>
         )}
         {(isError || isCancelled) && task.connId && (
@@ -388,7 +388,7 @@ function TransferRow({
                 <RotateCw className="h-3.5 w-3.5" strokeWidth={2} />
               </Button>
             </TooltipTrigger>
-            <TooltipContent side="top" className="text-[10px]">重试</TooltipContent>
+            <TooltipContent side="top" className="text-2xs">重试</TooltipContent>
           </Tooltip>
         )}
       </div>
@@ -402,7 +402,7 @@ function TransferRow({
         </div>
       )}
       {/* 详情行：大小 / 速度 / 剩余时间；失败显示原因 */}
-      <div className="mt-1 flex items-center justify-between gap-2 text-[10px] tabular-nums text-muted-foreground">
+      <div className="mt-1 flex items-center justify-between gap-2 text-2xs tabular-nums text-muted-foreground">
         {isError ? (
           <span className="min-w-0 flex-1 truncate text-destructive" title={task.error}>
             {task.error ?? '传输失败'}

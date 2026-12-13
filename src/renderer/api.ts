@@ -1,5 +1,6 @@
 import type { DataroostApi } from '@shared/api';
-import type { SyncAutoPush } from '@shared/types';
+import type { SyncAutoPush, QueryResult, ScriptResult } from '@shared/types';
+import { parseDangerousSqlError, type DangerousSqlInfo } from '@shared/dangerous-sql';
 
 /**
  * 渲染进程 API 封装。
@@ -96,6 +97,7 @@ const browserFallback: DataroostApi = {
   nacosUpdateInstance: async () => { throw new Error(NOT_DESKTOP); },
   nacosDeleteInstance: async () => { throw new Error(NOT_DESKTOP); },
   runSql: async () => { throw new Error(NOT_DESKTOP); },
+  bulkInsert: async () => { throw new Error(NOT_DESKTOP); },
   runSqlPaged: async () => { throw new Error(NOT_DESKTOP); },
   runScript: async () => { throw new Error(NOT_DESKTOP); },
   listSchemaColumns: async () => { throw new Error(NOT_DESKTOP); },
@@ -207,8 +209,49 @@ const browserFallback: DataroostApi = {
   onUpdateStatus: () => () => {},
 };
 
+/**
+ * 危险操作守卫包装：主进程对 DROP/TRUNCATE/无 WHERE 的 DELETE·UPDATE 抛 `DANGEROUS_SQL`，
+ * 这里统一弹二次确认（生产环境额外警示），确认后带 confirmed=true 重试。
+ * 所有调用点（27 处）无需改动。
+ */
+function withDangerousGuard(base: DataroostApi): DataroostApi {
+  if (!base.runSql) return base;
+  const wrapped = { ...base } as DataroostApi;
+  const confirmDangerous = async (info: DangerousSqlInfo, retry: () => Promise<never | QueryResult | ScriptResult>) => {
+    // 动态 import 避免循环依赖（PromptDialog → api）
+    const { confirmDialog } = await import('@renderer/components/common/PromptDialog');
+    const isProd = info.environment === 'prod' || info.environment === 'staging';
+    const ok = await confirmDialog({
+      title: `确认执行 ${info.kind} 操作？`,
+      description: `${isProd ? '⚠️ 当前是生产/预发环境，操作不可逆！\n\n' : ''}${info.sql.length > 300 ? `${info.sql.slice(0, 300)}…` : info.sql}`,
+      okText: `仍要执行 ${info.kind}`,
+      danger: true,
+    });
+    return ok ? retry() : Promise.reject(new Error('已取消危险操作'));
+  };
+  wrapped.runSql = async (connectionId, sql, db, confirmed) => {
+    try {
+      return await base.runSql(connectionId, sql, db, confirmed);
+    } catch (e) {
+      const info = parseDangerousSqlError(e);
+      if (info && !confirmed) return confirmDangerous(info, () => base.runSql(connectionId, sql, db, true)) as Promise<QueryResult>;
+      throw e;
+    }
+  };
+  wrapped.runScript = async (connectionId, script, db, confirmed) => {
+    try {
+      return await base.runScript(connectionId, script, db, confirmed);
+    } catch (e) {
+      const info = parseDangerousSqlError(e);
+      if (info && !confirmed) return confirmDangerous(info, () => base.runScript(connectionId, script, db, true)) as Promise<ScriptResult>;
+      throw e;
+    }
+  };
+  return wrapped;
+}
+
 /** 对外暴露的统一 API（Electron 优先，浏览器诚实拒绝） */
-export const api: DataroostApi = host ?? browserFallback;
+export const api: DataroostApi = withDangerousGuard(host ?? browserFallback);
 
 /** 当前是否运行在真实桌面端 */
 export const isDesktop = !!host;

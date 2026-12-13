@@ -530,7 +530,7 @@ export function SftpTree({ connectionId, hostLabel }: { connectionId: string | n
     return (
       <div className="flex h-full w-full shrink-0 flex-col border-l border-border bg-background">
         <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border px-4">
-          <span className="text-[12px] font-medium">SFTP</span>
+          <span className="text-xs font-medium">SFTP</span>
         </div>
         <Empty text="主机尚未连接。连接成功后即可浏览其文件系统。" />
       </div>
@@ -541,9 +541,9 @@ export function SftpTree({ connectionId, hostLabel }: { connectionId: string | n
     <div className="flex h-full w-full shrink-0 flex-col bg-background">
       <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border px-4">
         <Icon name="folder" className="h-3.5 w-3.5 text-primary" strokeWidth={1.8} />
-        <span className="text-[12px] font-medium">SFTP</span>
+        <span className="text-xs font-medium">SFTP</span>
         <span className="h-1.5 w-1.5 rounded-full bg-success" />
-        <span className="text-[10px] text-muted-foreground">{hostLabel ?? connectionId}</span>
+        <span className="text-2xs text-muted-foreground">{hostLabel ?? connectionId}</span>
         <div className="ml-auto flex items-center gap-0.5">
           <IconBtn
             title={following ? '跟随终端：已开启（终端 cd 后自动跳转，点击关闭）' : '跟随终端：已关闭（点击开启）'}
@@ -579,7 +579,7 @@ export function SftpTree({ connectionId, hostLabel }: { connectionId: string | n
             }}
             onBlur={() => setPathDraft(pwd)}
             spellCheck={false}
-            className="min-w-0 flex-1 bg-transparent font-mono text-[11px] text-foreground outline-none placeholder:text-muted-foreground"
+            className="min-w-0 flex-1 bg-transparent font-mono text-2xs text-foreground outline-none placeholder:text-muted-foreground"
             placeholder="输入远端路径后回车"
             title="输入路径回车跳转（如 /etc/nginx）"
           />
@@ -590,7 +590,7 @@ export function SftpTree({ connectionId, hostLabel }: { connectionId: string | n
               value={filter}
               onChange={(e) => setFilter(e.target.value)}
               placeholder="过滤"
-              className="w-full min-w-0 bg-transparent text-[11px] text-foreground outline-none placeholder:text-muted-foreground"
+              className="w-full min-w-0 bg-transparent text-2xs text-foreground outline-none placeholder:text-muted-foreground"
               title="按名称过滤当前目录"
             />
           </div>
@@ -600,7 +600,7 @@ export function SftpTree({ connectionId, hostLabel }: { connectionId: string | n
       {error && <ErrorBox message={error} onRetry={refresh} />}
       {toast && (
         <div
-          className="flex shrink-0 cursor-pointer items-center gap-2 border-b border-border px-3 py-1.5 text-[11px] text-foreground"
+          className="flex shrink-0 cursor-pointer items-center gap-2 border-b border-border px-3 py-1.5 text-2xs text-foreground"
           onClick={() => setToast(null)}
           title="点击关闭"
         >
@@ -658,7 +658,7 @@ export function SftpTree({ connectionId, hostLabel }: { connectionId: string | n
         />
         {/* 拖拽放置提示：非遮挡式小条（右下角），明确目标目录且不挡住文件列表 */}
         {dragging && (
-          <div className="pointer-events-none absolute bottom-3 right-3 z-20 flex items-center gap-1.5 rounded-full border border-border bg-background/95 px-3 py-1.5 text-[11px] text-foreground shadow-sm backdrop-blur-sm">
+          <div className="pointer-events-none absolute bottom-3 right-3 z-20 flex items-center gap-1.5 rounded-full border border-border bg-background/95 px-3 py-1.5 text-2xs text-foreground shadow-sm backdrop-blur-sm">
             <Icon name="upload" className="h-3 w-3 text-primary" strokeWidth={1.8} />
             <span className="mono">松手以上传到 {dropTarget ?? pwd}</span>
           </div>
@@ -708,7 +708,7 @@ function TreeRows({
   const list = childrenMap[dir];
   if (!list) {
     return (
-      <div className="px-2 py-1 text-[11px] text-muted-foreground" style={{ paddingLeft: 10 + depth * 14 }}>
+      <div className="px-2 py-1 text-2xs text-muted-foreground" style={{ paddingLeft: 10 + depth * 14 }}>
         {loadingDir === dir ? '读取中…' : '…'}
       </div>
     );
@@ -800,13 +800,13 @@ function TreeRows({
               <FileIcon name={n.name} isDir={isDir} open={isOpen} />
               {/* 文件名：默认 UI 字体（等宽字体渲染文件名反而不易读），超长中间省略 */}
               <span
-                className={`min-w-0 flex-1 truncate text-[length:calc(var(--pref-fs)*0.857)] ${isDir ? 'font-medium' : ''} ${isHidden ? 'text-muted-foreground' : ''}`}
+                className={`min-w-0 flex-1 truncate text-[length:calc(var(--pref-fs)*0.95)] ${isDir ? 'font-medium' : ''} ${isHidden ? 'text-muted-foreground' : ''}`}
               >
                 {n.name}
               </span>
               {/* 尺寸：默认隐藏，hover 或选中时才显示（去视觉噪音） */}
               {!isDir && (
-                <span className="shrink-0 tabular-nums text-[10px] text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100">
+                <span className="shrink-0 tabular-nums text-2xs text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100">
                   {formatSize(n.size)}
                 </span>
               )}
@@ -831,7 +831,7 @@ function TreeRows({
           </div>
         );
       })}
-      {visible.length === 0 && f ? null : visible.length === 0 && <div className="px-3 py-1 text-[11px] text-muted-foreground" style={{ paddingLeft: 10 + depth * 14 }}>空目录</div>}
+      {visible.length === 0 && f ? null : visible.length === 0 && <div className="px-3 py-1 text-2xs text-muted-foreground" style={{ paddingLeft: 10 + depth * 14 }}>空目录</div>}
     </>
   );
 }

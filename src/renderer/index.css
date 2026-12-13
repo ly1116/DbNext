@@ -1,4 +1,4 @@
-/* 字体：全局 JetBrains Mono（离线打包，跟随主题统一换肤） */
+/* 字体：UI 用 Inter（企业级克制），代码/数据用 JetBrains Mono（离线打包） */
 @import '@fontsource/inter/400.css';
 @import '@fontsource/inter/500.css';
 @import '@fontsource/inter/600.css';
@@ -55,7 +55,7 @@
   /* 全局统一字体：JetBrains Mono（终端同款，字形饱满、英文等宽清晰）。
      JetBrains Mono 不含中文字形，中文自动回退到 PingFang SC / 微软雅黑，
      形成「中文圆润 + 英文等宽」的混排效果（与终端观感一致）。 */
-  --font-ui: 'JetBrains Mono', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif;
+  --font-ui: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif;
   --font-mono: 'JetBrains Mono', 'SF Mono', Menlo, Consolas, monospace;
 }
 
@@ -72,20 +72,21 @@
   --popover-foreground: 240 10% 3.9%;
   --primary: 221.2 83.2% 53.3%;
   --primary-foreground: 210 40% 98%;
-  --secondary: 210 40% 96.1%;
+  --secondary: 214 32% 93%;
   --secondary-foreground: 222.2 47.4% 11.2%;
-  --muted: 210 40% 96.1%;
+  --muted: 213 28% 90%;
   --muted-foreground: 215.4 16.3% 46.9%;
-  --accent: 210 40% 96.1%;
+  --accent: 214 32% 93%;
   --accent-foreground: 222.2 47.4% 11.2%;
-  --destructive: 0 84.2% 60.2%;
+  /* 语义色与主题 token（--c-prod/--c-warn/--c-ok）对齐，避免同义两色；foreground 保证浅底深字可读 */
+  --destructive: 4 62% 53%;
   --destructive-foreground: 210 40% 98%;
-  --success: 142.1 76.2% 36.3%;
-  --success-foreground: 355.7 100% 97.3%;
-  --warning: 32.6 94.6% 43.7%;
-  --warning-foreground: 355.7 100% 97.3%;
-  --border: 214.3 31.8% 91.4%;
-  --input: 214.3 31.8% 91.4%;
+  --success: 155 74% 33%;
+  --success-foreground: 210 40% 98%;
+  --warning: 36 90% 40%;
+  --warning-foreground: 210 40% 98%;
+  --border: 214 24% 85%;
+  --input: 214 24% 85%;
   --ring: 221.2 83.2% 53.3%;
   --radius: 0.5rem;
 }
@@ -100,18 +101,19 @@
   --popover-foreground: 210 40% 98%;
   --primary: 217.2 91.2% 59.8%;
   --primary-foreground: 222.2 47.4% 11.2%;
-  --secondary: 217.2 32.6% 19%;
+  --secondary: 217 30% 22%;
   --secondary-foreground: 210 40% 98%;
-  --muted: 217.2 32.6% 17.5%;
+  --muted: 216 28% 15%;
   --muted-foreground: 215 20.2% 65.1%;
-  --accent: 217.2 32.6% 19%;
+  --accent: 217 30% 22%;
   --accent-foreground: 210 40% 98%;
-  --destructive: 0 62.8% 30.6%;
-  --destructive-foreground: 210 40% 98%;
-  --success: 142.1 70.6% 45.3%;
-  --success-foreground: 144.9 80.4% 10%;
-  --warning: 32.6 94.6% 43.7%;
-  --warning-foreground: 20 14.3% 4.1%;
+  /* 语义色与主题 token 对齐（深色档），避免同义两色 */
+  --destructive: 2 83% 65%;
+  --destructive-foreground: 0 0% 12%;
+  --success: 153 60% 53%;
+  --success-foreground: 153 60% 10%;
+  --warning: 35 81% 59%;
+  --warning-foreground: 35 60% 10%;
   --border: 217.2 32.6% 21%;
   --input: 217.2 32.6% 17.5%;
   --ring: 224.3 76.3% 48%;
@@ -654,4 +656,16 @@ textarea,
 }
 [data-glass='1'] .cm-editor .cm-gutters {
   background: rgba(0, 0, 0, 0.2) !important;
+}
+
+/* SQL 编辑器：表名超链接（点击跳转到表数据 tab） */
+.sql-table-link {
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: hsl(var(--primary) / 0.55);
+  text-underline-offset: 2px;
+}
+.sql-table-link:hover {
+  text-decoration-color: hsl(var(--primary));
+  background: hsl(var(--primary) / 0.12);
 }

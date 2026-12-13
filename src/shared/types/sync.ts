@@ -225,6 +225,8 @@ export interface DumpRequest {
   dropIfExists?: boolean;
   includeViews?: boolean;
   batchSize?: number;
+  /** 单表最大导出行数（默认 5 万，0=不限制）。防止 dump 撑爆内存 */
+  maxRowsPerTable?: number;
 }
 
 export interface DumpResult {

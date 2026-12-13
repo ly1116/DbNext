@@ -118,18 +118,18 @@ export function RemoteFileEditor({
 
   if (error) {
     return (
-      <div className="flex h-full items-center justify-center p-6 text-[12px] text-muted-foreground">
+      <div className="flex h-full items-center justify-center p-6 text-xs text-muted-foreground">
         <div className="max-w-md text-center">
           <div className="mb-2 text-destructive">无法打开文件</div>
           <div className="text-muted-foreground">{error}</div>
-          <div className="mt-3 break-all text-[11px] text-muted-foreground">{path}</div>
+          <div className="mt-3 break-all text-2xs text-muted-foreground">{path}</div>
         </div>
       </div>
     );
   }
 
   if (loading) {
-    return <div className="flex h-full items-center justify-center text-[12px] text-muted-foreground">正在加载远端文件…</div>;
+    return <div className="flex h-full items-center justify-center text-xs text-muted-foreground">正在加载远端文件…</div>;
   }
 
   return (
@@ -138,10 +138,10 @@ export function RemoteFileEditor({
       <div className="flex h-11 shrink-0 items-center gap-3 border-b border-border bg-muted/25 px-4">
         <div className="flex min-w-0 flex-1 items-center gap-2">
           <FileIcon name={fileName} isDir={false} className="h-4 w-4" />
-          <span className="truncate text-[13px] font-medium text-foreground" title={path}>
+          <span className="truncate text-md font-medium text-foreground" title={path}>
             {fileName}
           </span>
-          <span className="shrink-0 rounded border border-border/70 bg-background px-1.5 py-px font-mono text-[10px] text-muted-foreground">
+          <span className="shrink-0 rounded border border-border/70 bg-background px-1.5 py-px font-mono text-2xs text-muted-foreground">
             {language}
           </span>
         </div>
@@ -149,11 +149,11 @@ export function RemoteFileEditor({
           const st = saving ? STATUS.saving : dirty ? STATUS.dirty : STATUS.saved;
           return (
             <div className="flex shrink-0 items-center gap-3">
-              <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
+              <span className="font-mono text-2xs tabular-nums text-muted-foreground">
                 {size > 1024 ? `${(size / 1024).toFixed(1)} KB` : `${size} B`}
               </span>
               <span className="h-4 w-px bg-border" />
-              <span className={`flex items-center gap-1.5 text-[11px] ${st.cls}`}>
+              <span className={`flex items-center gap-1.5 text-2xs ${st.cls}`}>
                 <span className={`h-1.5 w-1.5 rounded-full ${st.dot}`} />
                 {st.label}
               </span>
@@ -162,7 +162,7 @@ export function RemoteFileEditor({
                 size="sm"
                 onClick={() => void doSave()}
                 disabled={!dirty || saving}
-                className="h-7 gap-1.5 px-2.5 text-[11px]"
+                className="h-7 gap-1.5 px-2.5 text-2xs"
                 title="保存回远端（Ctrl/⌘+S）"
               >
                 <Icon name="save" className="h-3 w-3" strokeWidth={1.8} />
@@ -194,7 +194,7 @@ export function RemoteFileEditor({
             smoothScrolling: true,
             wordWrap: 'off',
           }}
-          loading={<div className="flex h-full items-center justify-center text-[12px] text-muted-foreground">编辑器加载中…</div>}
+          loading={<div className="flex h-full items-center justify-center text-xs text-muted-foreground">编辑器加载中…</div>}
         />
       </div>
     </div>

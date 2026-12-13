@@ -125,7 +125,7 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
                 <button
                   key={c.id}
                   onClick={() => setCat(c.id)}
-                  className={`mx-2 flex items-center rounded-md px-3 py-1.5 text-left text-[12px] transition-colors ${
+                  className={`mx-2 flex items-center rounded-md px-3 py-1.5 text-left text-xs transition-colors ${
                     cat === c.id ? 'bg-secondary text-foreground' : 'text-muted-foreground hover:bg-secondary/60 hover:text-foreground'
                   }`}
                 >
@@ -168,7 +168,7 @@ function GeneralPane() {
   const [prefs, patch] = usePrefsForm();
 
   return (
-    <div className="max-w-[460px] space-y-3.5 text-[12px]">
+    <div className="max-w-[460px] space-y-3.5 text-xs">
       <Row label="默认终端">
         <Sel
           value={prefs.defaultShell}
@@ -199,7 +199,7 @@ function GeneralPane() {
       </Row>
 
       <Divider />
-      <div className="text-[11px] font-medium text-muted-foreground">终端体验</div>
+      <div className="text-2xs font-medium text-muted-foreground">终端体验</div>
       <Row label="回滚行数">
         <NumInput value={prefs.terminalScrollback} min={200} max={100000} onChange={(v) => patch({ terminalScrollback: v })} hint="可回看的历史行数" />
       </Row>
@@ -231,7 +231,7 @@ function GeneralPane() {
       </Row>
 
       <Divider />
-      <div className="text-[11px] font-medium text-muted-foreground">外观</div>
+      <div className="text-2xs font-medium text-muted-foreground">外观</div>
       <Row label="界面缩放">
         <NumInput
           value={Math.round(prefs.zoomFactor * 100)}
@@ -268,7 +268,7 @@ function AiSettingsPane() {
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState<AiModelConfig | null>(null);
 
-  if (!ai) return <div className="text-[12px] text-muted-foreground">加载中…</div>;
+  if (!ai) return <div className="text-xs text-muted-foreground">加载中…</div>;
   const s = ai;
 
   /** 暂存一次 AI 设置改动（不立即持久化，等弹窗底部「应用」） */
@@ -315,7 +315,7 @@ function AiSettingsPane() {
   const remove = (id: string) => save({ ...s, models: s.models.filter((x) => x.id !== id) });
 
   return (
-    <div className="max-w-[520px] space-y-3 text-[12px]">
+    <div className="max-w-[520px] space-y-3 text-xs">
       <Row label="默认模型">
         <Sel
           className="w-[260px]"
@@ -331,13 +331,13 @@ function AiSettingsPane() {
       {/* 模型列表 */}
       <div className="space-y-2">
         <div className="flex items-center justify-between">
-          <span className="text-[11px] text-muted-foreground">自定义模型（{s.models.length}）</span>
-          <Button variant="outline" size="sm" className="h-6 px-2 text-[11px]" onClick={openNew}>
+          <span className="text-2xs text-muted-foreground">自定义模型（{s.models.length}）</span>
+          <Button variant="outline" size="sm" className="h-6 px-2 text-2xs" onClick={openNew}>
             + 新增模型
           </Button>
         </div>
         {s.models.length === 0 && (
-          <div className="rounded border border-dashed border-border px-3 py-4 text-center text-[11px] text-muted-foreground">
+          <div className="rounded border border-dashed border-border px-3 py-4 text-center text-2xs text-muted-foreground">
             还没有配置任何模型。点击「+ 新增模型」添加 OpenAI 兼容的接口（如 GPT / 自建 Qwen 网关）。
           </div>
         )}
@@ -345,8 +345,8 @@ function AiSettingsPane() {
           <div key={m.id} className="rounded border border-border bg-background px-3 py-2">
             <div className="flex items-center gap-2">
               <span className="font-medium text-foreground">{m.name || '(未命名)'}</span>
-              {m.isDefault && <span className="rounded bg-primary/15 px-1.5 py-0.5 text-[10px] text-primary">默认</span>}
-              <div className="ml-auto flex items-center gap-2 text-[11px]">
+              {m.isDefault && <span className="rounded bg-primary/15 px-1.5 py-0.5 text-2xs text-primary">默认</span>}
+              <div className="ml-auto flex items-center gap-2 text-2xs">
                 {!m.isDefault && (
                   <button onClick={() => makeDefault(m.id)} className="text-muted-foreground hover:text-foreground">设为默认</button>
                 )}
@@ -354,7 +354,7 @@ function AiSettingsPane() {
                 <button onClick={() => remove(m.id)} className="text-destructive hover:underline">删除</button>
               </div>
             </div>
-            <div className="mt-0.5 truncate text-[10px] text-muted-foreground">{m.model} · {m.baseURL}</div>
+            <div className="mt-0.5 truncate text-2xs text-muted-foreground">{m.model} · {m.baseURL}</div>
           </div>
         ))}
       </div>
@@ -362,34 +362,34 @@ function AiSettingsPane() {
       {/* 新增/编辑编辑器 */}
       {draft && (
         <div className="space-y-2 rounded border border-border bg-background p-3">
-          <div className="text-[11px] font-medium text-foreground">{editing === 'new' ? '新增模型' : '编辑模型'}</div>
+          <div className="text-2xs font-medium text-foreground">{editing === 'new' ? '新增模型' : '编辑模型'}</div>
           <Field label="名称">
-            <Input value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} className="h-8 text-[12px]" placeholder="如 GPT-4o / 自建 Qwen-32B" />
+            <Input value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} className="h-8 text-xs" placeholder="如 GPT-4o / 自建 Qwen-32B" />
           </Field>
           <Field label="接口地址">
-            <Input value={draft.baseURL} onChange={(e) => setDraft({ ...draft, baseURL: e.target.value })} className="h-8 text-[12px]" placeholder="https://api.openai.com/v1" />
+            <Input value={draft.baseURL} onChange={(e) => setDraft({ ...draft, baseURL: e.target.value })} className="h-8 text-xs" placeholder="https://api.openai.com/v1" />
           </Field>
           <Field label="模型 ID">
-            <Input value={draft.model} onChange={(e) => setDraft({ ...draft, model: e.target.value })} className="h-8 text-[12px]" placeholder="gpt-4o-mini" />
+            <Input value={draft.model} onChange={(e) => setDraft({ ...draft, model: e.target.value })} className="h-8 text-xs" placeholder="gpt-4o-mini" />
           </Field>
           <Field label="API Key">
-            <Input type="password" value={draft.apiKey} onChange={(e) => setDraft({ ...draft, apiKey: e.target.value })} className="h-8 text-[12px]" placeholder="sk-…（保存后加密落盘）" />
+            <Input type="password" value={draft.apiKey} onChange={(e) => setDraft({ ...draft, apiKey: e.target.value })} className="h-8 text-xs" placeholder="sk-…（保存后加密落盘）" />
           </Field>
           <div className="flex items-center gap-2">
             <Switch id="mdl-default" checked={draft.isDefault} onCheckedChange={(v) => setDraft({ ...draft, isDefault: v })} />
-            <label htmlFor="mdl-default" className="cursor-pointer text-[12px] text-muted-foreground">设为默认模型（对话默认使用）</label>
+            <label htmlFor="mdl-default" className="cursor-pointer text-xs text-muted-foreground">设为默认模型（对话默认使用）</label>
           </div>
           <div className="flex items-center gap-2 pt-1">
-            <Button size="sm" className="h-7 text-[11px]" onClick={submitEdit} disabled={false}>保存</Button>
-            <Button variant="outline" size="sm" className="h-7 text-[11px]" onClick={() => { setEditing(null); setDraft(null); }}>取消</Button>
+            <Button size="sm" className="h-7 text-2xs" onClick={submitEdit} disabled={false}>保存</Button>
+            <Button variant="outline" size="sm" className="h-7 text-2xs" onClick={() => { setEditing(null); setDraft(null); }}>取消</Button>
           </div>
         </div>
       )}
 
-      <p className="text-[11px] leading-relaxed text-muted-foreground">
+      <p className="text-2xs leading-relaxed text-muted-foreground">
         兼容任何 OpenAI 格式接口（含自建网关）。每条模型的 Key 仅存储在本机加密配置中，不会随连接导出文件外泄。
       </p>
-      {msg && <div className="text-[11px] text-muted-foreground">{msg}</div>}
+      {msg && <div className="text-2xs text-muted-foreground">{msg}</div>}
     </div>
   );
 }
@@ -399,14 +399,14 @@ function DbPane() {
   const [prefs, patch] = usePrefsForm();
 
   return (
-    <div className="max-w-[460px] space-y-3.5 text-[12px]">
+    <div className="max-w-[460px] space-y-3.5 text-xs">
       <Row label="只读模式">
         <Tog checked={prefs.readOnlyMode} onChange={(v) => patch({ readOnlyMode: v })} />
-        <span className="text-[10px] text-muted-foreground">开启后查询页禁止执行非查询语句</span>
+        <span className="text-2xs text-muted-foreground">开启后查询页禁止执行非查询语句</span>
       </Row>
       <Row label="危险 SQL 确认">
         <Tog checked={prefs.dangerousSqlConfirm} onChange={(v) => patch({ dangerousSqlConfirm: v })} />
-        <span className="text-[10px] text-muted-foreground">无 WHERE 的 UPDATE/DELETE、DROP/TRUNCATE 先确认</span>
+        <span className="text-2xs text-muted-foreground">无 WHERE 的 UPDATE/DELETE、DROP/TRUNCATE 先确认</span>
       </Row>
       <Row label="结果集行数上限">
         <NumInput value={prefs.maxResultRows} min={0} max={100000} onChange={(v) => patch({ maxResultRows: v })} hint="0 = 不限制" />
@@ -416,7 +416,7 @@ function DbPane() {
       </Row>
 
       <Divider />
-      <div className="text-[11px] font-medium text-muted-foreground">SQL 编辑器</div>
+      <div className="text-2xs font-medium text-muted-foreground">SQL 编辑器</div>
       <Row label="自动补全">
         <Tog checked={prefs.sqlAutoComplete} onChange={(v) => patch({ sqlAutoComplete: v })} hint="关键字 + 表/列名提示" />
       </Row>
@@ -435,12 +435,12 @@ function SshPane() {
   const [prefs, patch] = usePrefsForm();
 
   return (
-    <div className="max-w-[460px] space-y-3.5 text-[12px]">
+    <div className="max-w-[460px] space-y-3.5 text-xs">
       <Row label="默认 SFTP 目录">
         <Input
           value={prefs.defaultSftpDir}
           onChange={(e) => patch({ defaultSftpDir: e.target.value })}
-          className="h-8 text-[12px]"
+          className="h-8 text-xs"
           placeholder="/root"
         />
       </Row>
@@ -448,13 +448,13 @@ function SshPane() {
         <Input
           value={prefs.defaultCmdDir}
           onChange={(e) => patch({ defaultCmdDir: e.target.value })}
-          className="h-8 text-[12px]"
+          className="h-8 text-xs"
           placeholder="/"
         />
       </Row>
 
       <Divider />
-      <div className="text-[11px] font-medium text-muted-foreground">连接调优</div>
+      <div className="text-2xs font-medium text-muted-foreground">连接调优</div>
       <Row label="连接超时（秒）">
         <NumInput value={prefs.sshConnectTimeoutSec} min={1} max={120} onChange={(v) => patch({ sshConnectTimeoutSec: v })} hint="下次连接生效" />
       </Row>
@@ -465,13 +465,13 @@ function SshPane() {
         <Input
           value={prefs.sshDefaultPrivateKey}
           onChange={(e) => patch({ sshDefaultPrivateKey: e.target.value })}
-          className="h-8 text-[12px]"
+          className="h-8 text-xs"
           placeholder="如 C:\Users\me\.ssh\id_rsa 或 ~/.ssh/id_rsa"
         />
-        <span className="text-[10px] text-muted-foreground">连接未内置私钥时回退读取该文件</span>
+        <span className="text-2xs text-muted-foreground">连接未内置私钥时回退读取该文件</span>
       </Row>
 
-      <p className="text-[11px] leading-relaxed text-muted-foreground">
+      <p className="text-2xs leading-relaxed text-muted-foreground">
         新开 SSH / SFTP 会话时以此为初始路径。终端字体大小与配色方案在「系统 → 外观」中调整。
       </p>
     </div>
@@ -507,7 +507,7 @@ function AboutPane() {
   const err = status?.type === 'error' ? status : null;
 
   return (
-    <div className="max-w-[480px] space-y-3.5 text-[12px]">
+    <div className="max-w-[480px] space-y-3.5 text-xs">
       <Row label="当前版本">
         <span className="font-medium text-foreground">DataRoost v{version}</span>
       </Row>
@@ -516,7 +516,7 @@ function AboutPane() {
         <Button
           variant="outline"
           size="sm"
-          className="h-7 text-[11px]"
+          className="h-7 text-2xs"
           onClick={() => {
             setBusy(true);
             setStatus({ type: 'checking' });
@@ -530,7 +530,7 @@ function AboutPane() {
       </Row>
 
       {/* 更新状态区 */}
-      <div className="min-h-[64px] rounded border border-border bg-background p-3 text-[11px] leading-relaxed">
+      <div className="min-h-[64px] rounded border border-border bg-background p-3 text-2xs leading-relaxed">
         {checking && <span className="text-muted-foreground">正在检查更新…</span>}
         {notAvail && <span className="text-muted-foreground">已是最新版本（v{notAvail.version}）。</span>}
         {available && (
@@ -539,7 +539,7 @@ function AboutPane() {
               发现新版本 <span className="font-medium text-primary">v{available.version}</span>，后台下载中…
             </div>
             {available.releaseNotes && (
-              <pre className="max-h-[120px] overflow-auto whitespace-pre-wrap rounded bg-background p-2 text-[10px] text-muted-foreground">
+              <pre className="max-h-[120px] overflow-auto whitespace-pre-wrap rounded bg-background p-2 text-2xs text-muted-foreground">
                 {notesText(available.releaseNotes)}
               </pre>
             )}
@@ -551,7 +551,7 @@ function AboutPane() {
             <div className="h-1.5 w-full overflow-hidden rounded bg-border">
               <div className="h-full bg-primary transition-all" style={{ width: `${Math.min(100, progress.percent)}%` }} />
             </div>
-            <div className="text-[10px] text-muted-foreground">
+            <div className="text-2xs text-muted-foreground">
               {(progress.transferred / 1048576).toFixed(1)} / {(progress.total / 1048576).toFixed(1)} MB
             </div>
           </div>
@@ -559,7 +559,7 @@ function AboutPane() {
         {downloaded && (
           <div className="flex items-center gap-3">
             <span className="text-foreground">更新 v{downloaded.version} 已下载完成。</span>
-            <Button size="sm" className="h-7 text-[11px]" onClick={() => api.installUpdate()}>
+            <Button size="sm" className="h-7 text-2xs" onClick={() => api.installUpdate()}>
               重启并更新
             </Button>
           </div>
@@ -577,7 +577,7 @@ function AboutPane() {
                 前往 GitHub Releases 手动下载
               </a>
             )}
-            <div className="text-[10px] text-muted-foreground">
+            <div className="text-2xs text-muted-foreground">
               提示：若仓库为私有，需在主进程启动时设置 GH_TOKEN 环境变量；未签名构建（当前 Windows/macOS）安装会触发系统拦截，可手动下载安装包覆盖安装。
             </div>
           </div>
@@ -585,7 +585,7 @@ function AboutPane() {
         {!status && <span className="text-muted-foreground">点击下方「立即检查」或等待启动自动检查。</span>}
       </div>
 
-      <p className="text-[11px] leading-relaxed text-muted-foreground">
+      <p className="text-2xs leading-relaxed text-muted-foreground">
         应用启动后会自动检查一次更新。检测到新版本时后台下载，下载完成后点击「重启并更新」即可一键升级（Linux AppImage 支持静默安装；Windows/macOS 未签名时会跳转发布页手动安装）。
       </p>
     </div>
@@ -597,7 +597,7 @@ function AboutPane() {
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <label className="flex items-center gap-4">
-      <span className="w-[130px] shrink-0 text-right text-[11px] text-muted-foreground">{label}</span>
+      <span className="w-[130px] shrink-0 text-right text-2xs text-muted-foreground">{label}</span>
       <div className="min-w-0 flex-1">{children}</div>
     </label>
   );
@@ -606,7 +606,7 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="flex items-center gap-3">
-      <span className="w-16 shrink-0 text-right text-[11px] text-muted-foreground">{label}</span>
+      <span className="w-16 shrink-0 text-right text-2xs text-muted-foreground">{label}</span>
       <div className="min-w-0 flex-1">{children}</div>
     </div>
   );
@@ -630,7 +630,7 @@ function Sel({
 }) {
   return (
     <Select value={value} onValueChange={onValueChange}>
-      <SelectTrigger className={cn('h-8 w-[200px] text-[12px]', className)}>
+      <SelectTrigger className={cn('h-8 w-[200px] text-xs', className)}>
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
@@ -647,7 +647,7 @@ function Tog({ checked, onChange, hint }: { checked: boolean; onChange: (v: bool
   return (
     <div className="flex items-center gap-2">
       <Switch checked={checked} onCheckedChange={onChange} />
-      {hint && <span className="text-[10px] text-muted-foreground">{hint}</span>}
+      {hint && <span className="text-2xs text-muted-foreground">{hint}</span>}
     </div>
   );
 }
@@ -679,9 +679,9 @@ function NumInput({
           const n = Number(e.target.value);
           if (!Number.isNaN(n)) onChange(Math.min(max ?? Infinity, Math.max(min ?? -Infinity, n)));
         }}
-        className="h-8 w-24 text-[12px]"
+        className="h-8 w-24 text-xs"
       />
-      {hint && <span className="text-[10px] text-muted-foreground">{hint}</span>}
+      {hint && <span className="text-2xs text-muted-foreground">{hint}</span>}
     </div>
   );
 }

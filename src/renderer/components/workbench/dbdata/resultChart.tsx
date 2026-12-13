@@ -89,7 +89,7 @@ export function ResultChart({
 
   if (!y) {
     return (
-      <div className="flex h-full items-center justify-center p-6 text-center text-[length:calc(var(--pref-fs)*0.857)] text-muted-foreground">
+      <div className="flex h-full items-center justify-center p-6 text-center text-[length:calc(var(--pref-fs)*0.95)] text-muted-foreground">
         当前结果没有可识别的数值列，无法生成图表
       </div>
     );
@@ -98,10 +98,10 @@ export function ResultChart({
   return (
     <div className="flex h-full flex-col gap-2 p-3">
       {/* 控制条 */}
-      <div className="flex shrink-0 flex-wrap items-center gap-2 text-[length:calc(var(--pref-fs)*0.786)]">
+      <div className="flex shrink-0 flex-wrap items-center gap-2 text-[length:calc(var(--pref-fs)*0.9)]">
         <span className="text-muted-foreground">X 轴</span>
         <Select value={x ?? '__row__'} onValueChange={(v) => setXCol(v === '__row__' ? null : v)}>
-          <SelectTrigger className="h-7 w-32 text-[length:calc(var(--pref-fs)*0.786)]"><SelectValue /></SelectTrigger>
+          <SelectTrigger className="h-7 w-32 text-[length:calc(var(--pref-fs)*0.9)]"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="__row__">行号</SelectItem>
             {labelCols.map((c) => (<SelectItem key={c} value={c}>{c}</SelectItem>))}
@@ -109,7 +109,7 @@ export function ResultChart({
         </Select>
         <span className="text-muted-foreground">Y 轴</span>
         <Select value={y} onValueChange={setYCol}>
-          <SelectTrigger className="h-7 w-32 text-[length:calc(var(--pref-fs)*0.786)]"><SelectValue /></SelectTrigger>
+          <SelectTrigger className="h-7 w-32 text-[length:calc(var(--pref-fs)*0.9)]"><SelectValue /></SelectTrigger>
           <SelectContent>
             {numericCols.map((c) => (<SelectItem key={c} value={c}>{c}</SelectItem>))}
           </SelectContent>

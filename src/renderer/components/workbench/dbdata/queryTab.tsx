@@ -5,9 +5,12 @@ import { api } from '@renderer/api';
 import { useConnections } from '@renderer/store/connectionStore';
 import { useScriptStore } from '@renderer/store/scriptStore';
 import { usePrefs } from '@renderer/store/prefsStore';
+import { useAppStore } from '@renderer/store/appStore';
 import { useTabVisible } from '@renderer/utils/useTabVisible';
 import { Markdown } from '@renderer/components/common/Markdown';
 import { SqlEditor } from '@renderer/components/workbench/SqlEditor';
+import { ExplainPanel } from './ExplainPanel';
+import { extractPlanText, parseExplainTree, parseMysqlTable, type ExplainNode } from './explainParser';
 import { Button } from '@renderer/components/ui/button';
 import { Input } from '@renderer/components/ui/input';
 import {
@@ -39,7 +42,7 @@ function QResTab({ label, badge, active, onClick }: { label: string; badge?: str
       className={`flex h-full items-center gap-1.5 border-b-2 px-3 transition-colors ${active ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
     >
       <span>{label}</span>
-      {badge && <span className={`rounded-full px-1.5 text-[10px] leading-4 ${badge === '!' ? 'bg-destructive/15 text-destructive' : 'bg-secondary text-muted-foreground'}`}>{badge}</span>}
+      {badge && <span className={`rounded-full px-1.5 text-2xs leading-4 ${badge === '!' ? 'bg-destructive/15 text-destructive' : 'bg-secondary text-muted-foreground'}`}>{badge}</span>}
     </button>
   );
 }
@@ -87,6 +90,22 @@ function MultiResultGrid({ columns, rows }: { columns: QueryColumn[]; rows: Reco
 
 export function QueryTab({ connId, tabId, initialSql, initialDb }: { connId: string; tabId: string; initialSql?: string; /** 初始库/模式（树中选中节点新建查询时携带）：MySQL=库 / PG=库 / Oracle=模式 */ initialDb?: string }) {
   const conn = useConnections((s) => s.connections.find((c) => c.id === connId));
+  const openDbTab = useAppStore((s) => s.openDbTab);
+  /** 点击 SQL 中的表名 → 打开该表数据 tab */
+  const jumpToTable = (raw: string) => {
+    const dot = raw.indexOf('.');
+    const schemaPart = dot >= 0 ? raw.slice(0, dot) : (activeDbRef.current ?? currentDb ?? '');
+    const table = dot >= 0 ? raw.slice(dot + 1) : raw;
+    openDbTab({
+      id: `t:${connId}:${activeDbRef.current ?? ''}:${schemaPart}:${table}`,
+      connId,
+      type: 'table',
+      db: schemaPart || undefined,
+      pgDb: activeDbRef.current ?? undefined,
+      table,
+      title: table,
+    });
+  };
   // 常驻挂载：隐藏 tab 的自动刷新/快捷键必须跳过，见 useTabVisible
   const { ref: rootRef, isHidden } = useTabVisible();
   // SQL 持久化：脚本打开带 initialSql > 按标签 ID 恢复本标签内容 > 新标签回退到该连接上次的 SQL
@@ -245,7 +264,10 @@ export function QueryTab({ connId, tabId, initialSql, initialDb }: { connId: str
     [scriptResult],
   );
   /** 结果区页签（Navicat 式）：数据表（网格/语句数据）/ 结果（逐条语句执行表 + 进度条）/ 图表 / 消息 */
-  const [qresTab, setQresTab] = useState<'data' | 'summary' | 'chart' | 'message'>('data');
+  const [qresTab, setQresTab] = useState<'data' | 'summary' | 'chart' | 'message' | 'explain'>('data');
+  /** 执行计划可视化：解析后的节点树 + 原文 */
+  const [explainNodes, setExplainNodes] = useState<ExplainNode[]>([]);
+  const [explainRaw, setExplainRaw] = useState('');
   /** 「结果」页选中的语句序号（点击行 → 「数据表」页展示该语句返回的数据） */
   const [sumSel, setSumSel] = useState<number | null>(null);
   /** 单语句运行的影响行数（DML 时作为「结果」页的返回行展示） */
@@ -277,11 +299,35 @@ export function QueryTab({ connId, tabId, initialSql, initialDb }: { connId: str
   const [selCell, setSelCell] = useState<{ ri: number; col: string } | null>(null);
   // 智能提示数据源：表名(小写) -> 列名数组（进入标签页后异步加载一次）
   const [schema, setSchema] = useState<Record<string, string[]> | undefined>(undefined);
+  /** JOIN 建议用的外键元数据（schema 就绪后异步拉取，限前 40 张表） */
+  const [fkMap, setFkMap] = useState<Record<string, { table: string; columns: string[]; refTable: string; refColumns: string[] }[]> | undefined>(undefined);
   /** 当前库 / 模式下拉：可选项与当前选中项（查询内切换库；MySQL/PG 按库路由连接池，Oracle 用会话语句） */
   const [dbOptions, setDbOptions] = useState<string[]>([]);
   const [currentDb, setCurrentDb] = useState<string | null>(null);
   /** 切库后的实际执行上下文（ref 保证 run/loadMore 拿到最新值；MySQL/PG 路由连接池，Oracle 仍走会话） */
   const activeDbRef = useRef<string | undefined>(undefined);
+
+  /** 外键元数据：JOIN 建议。schema 就绪后拉前 40 张表的外键，失败静默退化 */
+  useEffect(() => {
+    if (!connId || !schema || Object.keys(schema).length === 0) return;
+    let alive = true;
+    const names = Object.keys(schema).slice(0, 40);
+    void Promise.all(names.map(async (t) => {
+      try {
+        const fks = await api.listForeignKeys(connId, activeDbRef.current ?? 'public', t, activeDbRef.current ?? undefined);
+        return [t.toLowerCase(), fks] as const;
+      } catch { return [t.toLowerCase(), []] as const; }
+    })).then((pairs) => {
+      if (!alive) return;
+      const map: Record<string, { table: string; columns: string[]; refTable: string; refColumns: string[] }[]> = {};
+      for (const [t, fks] of pairs) {
+        if (!fks.length) continue;
+        map[t] = fks.map((f) => ({ table: t, columns: f.columns, refTable: f.refTable, refColumns: f.refColumns }));
+      }
+      if (Object.keys(map).length) setFkMap(map);
+    });
+    return () => { alive = false; };
+  }, [connId, schema]);
 
   useEffect(() => {
     let alive = true;
@@ -619,14 +665,45 @@ export function QueryTab({ connId, tabId, initialSql, initialDb }: { connId: str
     }
   };
 
-  /** 解释计划：编辑器有选中时只解释选中，否则全文；MySQL/PG 直接 EXPLAIN 前缀走真实查询，Oracle 需 EXPLAIN PLAN 两步不走此按钮 */
+  /** 执行计划可视化：EXPLAIN (ANALYZE) → 解析文本 → 树形展示；Vastbase/PG 不保证 FORMAT JSON，走文本兼容 */
   const runExplain = async () => {
     if (busyRef.current) return;
     const text = pickRunText();
     if (!text) return;
-    if (conn?.kind === 'oracle') return;
-    const stripped = text.replace(/;\s*$/, '').trim(); // EXPLAIN 只接受单条语句，去掉尾部分号
-    await runText(`EXPLAIN ${stripped}`, { noHistory: true });
+    if (conn?.kind === 'oracle') { setError('Oracle 执行计划请用 EXPLAIN PLAN + DBMS_XPLAN 在 SQL 编辑器执行'); setQresTab('message'); return; }
+    const stripped = text.replace(/;\s*$/, '').trim();
+    const isMy = conn?.kind === 'mysql';
+    const explainSql = isMy ? `EXPLAIN ${stripped}` : `EXPLAIN (ANALYZE, COSTS, BUFFERS) ${stripped}`;
+    busyRef.current = true;
+    setLoading(true);
+    setError(null);
+    try {
+      const r = await withTimeout(
+        api.runSql(connId, explainSql, activeDbRef.current),
+        usePrefs.getState().prefs.queryTimeoutSec,
+        () => { void api.cancelQuery(connId, activeDbRef.current).catch(() => {}); },
+      );
+      const raw = extractPlanText(r.rows, r.columns);
+      setExplainRaw(raw);
+      setExplainNodes(isMy ? parseMysqlTable(r.rows) : parseExplainTree(raw));
+      setHasRun(true);
+      setQresTab('explain');
+    } catch (e) {
+      // ANALYZE/COSTS 选项不被支持（如 Vastbase 老版本）→ 降级为纯 EXPLAIN 再试
+      if (!isMy) {
+        try {
+          const r = await api.runSql(connId, `EXPLAIN ${stripped}`, activeDbRef.current);
+          const raw = extractPlanText(r.rows, r.columns);
+          setExplainRaw(raw);
+          setExplainNodes(parseExplainTree(raw));
+          setHasRun(true);
+          setQresTab('explain');
+        } catch (e2) { setError(`执行计划失败：${(e2 as Error).message}`); setQresTab('message'); }
+      } else { setError(`执行计划失败：${(e as Error).message}`); setQresTab('message'); }
+    } finally {
+      busyRef.current = false;
+      setLoading(false);
+    }
   };
 
   /** 脚本运行：编辑器全文按语句切分（识别字符串/注释/$$ 引用）逐条顺序执行，遇错停止；结果区显示逐条日志 */
@@ -905,43 +982,43 @@ export function QueryTab({ connId, tabId, initialSql, initialDb }: { connId: str
   return (
     <div ref={rootRef} className="flex min-h-0 flex-1 flex-col bg-background">
       {/* 顶部工具栏（Navicat 图标式）：左=运行/脚本/格式化/解释/历史/保存；右=连接信息 */}
-      <div className="flex h-9 shrink-0 items-center gap-1 border-b border-border px-2 text-[length:calc(var(--pref-fs)*0.786)]">
-        <Button size="sm" variant="ghost" className="h-7 gap-1 px-2 text-[length:calc(var(--pref-fs)*0.786)] text-success" onClick={() => void run()} disabled={loading} title="运行（Ctrl/⌘+Enter）：有选中只跑选中，否则全文">
+      <div className="flex h-9 shrink-0 items-center gap-1 border-b border-border px-2 text-[length:calc(var(--pref-fs)*0.9)]">
+        <Button size="sm" variant="ghost" className="h-7 gap-1 px-2 text-[length:calc(var(--pref-fs)*0.9)] text-success" onClick={() => void run()} disabled={loading} title="运行（Ctrl/⌘+Enter）：有选中只跑选中，否则全文">
           <Icon name="play" className="h-3.5 w-3.5" strokeWidth={2.4} />运行
         </Button>
-        <Button size="sm" variant="ghost" className="h-7 px-2 text-[length:calc(var(--pref-fs)*0.786)]" onClick={() => void runScriptAll()} disabled={loading} title="脚本运行（Ctrl/⌘+Shift+Enter）：全文按语句切分逐条执行">脚本运行</Button>
-        <Button size="sm" variant="ghost" className="h-7 px-2 text-[length:calc(var(--pref-fs)*0.786)]" onClick={formatSql} disabled={loading} title="格式化 SQL（有选中只格式化选中）">格式化</Button>
+        <Button size="sm" variant="ghost" className="h-7 px-2 text-[length:calc(var(--pref-fs)*0.9)]" onClick={() => void runScriptAll()} disabled={loading} title="脚本运行（Ctrl/⌘+Shift+Enter）：全文按语句切分逐条执行">脚本运行</Button>
+        <Button size="sm" variant="ghost" className="h-7 px-2 text-[length:calc(var(--pref-fs)*0.9)]" onClick={formatSql} disabled={loading} title="格式化 SQL（有选中只格式化选中）">格式化</Button>
         {conn?.kind !== 'oracle' && (
-          <Button size="sm" variant="ghost" className="h-7 px-2 text-[length:calc(var(--pref-fs)*0.786)]" onClick={() => void runExplain()} disabled={loading}>解释计划</Button>
+          <Button size="sm" variant="ghost" className="h-7 px-2 text-[length:calc(var(--pref-fs)*0.9)]" onClick={() => void runExplain()} disabled={loading}>解释计划</Button>
         )}
-        <Button size="sm" variant="ghost" className="h-7 px-2 text-[length:calc(var(--pref-fs)*0.786)]" onClick={() => setHistoryOpen(true)} title="查询历史（落盘、可收藏、可回放）">
+        <Button size="sm" variant="ghost" className="h-7 px-2 text-[length:calc(var(--pref-fs)*0.9)]" onClick={() => setHistoryOpen(true)} title="查询历史（落盘、可收藏、可回放）">
           历史{historyCount > 0 ? ` (${historyCount})` : ''}
         </Button>
-        <Button size="sm" variant="ghost" className="h-7 px-2 text-[length:calc(var(--pref-fs)*0.786)]" onClick={() => setSnippetOpen(true)} title="SQL 片段库（变量占位、插入编辑器）">片段</Button>
-        <Button size="sm" variant="ghost" className="h-7 px-2 text-[length:calc(var(--pref-fs)*0.786)]" onClick={() => setSaveDlg(true)} title="保存脚本（Ctrl/⌘+S）">保存</Button>
-        <Button size="sm" variant="ghost" className="h-7 px-2 text-[length:calc(var(--pref-fs)*0.786)]" onClick={() => void importSqlFile()} title="导入 SQL 文件">导入</Button>
+        <Button size="sm" variant="ghost" className="h-7 px-2 text-[length:calc(var(--pref-fs)*0.9)]" onClick={() => setSnippetOpen(true)} title="SQL 片段库（变量占位、插入编辑器）">片段</Button>
+        <Button size="sm" variant="ghost" className="h-7 px-2 text-[length:calc(var(--pref-fs)*0.9)]" onClick={() => setSaveDlg(true)} title="保存脚本（Ctrl/⌘+S）">保存</Button>
+        <Button size="sm" variant="ghost" className="h-7 px-2 text-[length:calc(var(--pref-fs)*0.9)]" onClick={() => void importSqlFile()} title="导入 SQL 文件">导入</Button>
         <span className="mx-1 h-4 w-px shrink-0 bg-border" />
         {/* 手动事务控制（PG/MySQL）：关闭=自动提交；开启后所有运行走独立事务 client */}
         {conn?.kind !== 'oracle' && (
           <>
             {tx.active ? (
               <>
-                <span className="flex shrink-0 items-center gap-1 rounded bg-warning/15 px-1.5 py-0.5 text-[11px] text-warning" title={`事务开启于 ${tx.startedAt ? new Date(tx.startedAt).toLocaleTimeString('zh-CN', { hour12: false }) : ''}`}>
+                <span className="flex shrink-0 items-center gap-1 rounded bg-warning/15 px-1.5 py-0.5 text-2xs text-warning" title={`事务开启于 ${tx.startedAt ? new Date(tx.startedAt).toLocaleTimeString('zh-CN', { hour12: false }) : ''}`}>
                   <span className="h-1.5 w-1.5 rounded-full bg-warning" />事务中
                 </span>
-                <Button size="sm" variant="ghost" className="h-7 shrink-0 px-2 text-[length:calc(var(--pref-fs)*0.786)] text-success" onClick={() => void doTxEnd(true)} disabled={loading} title="COMMIT：提交事务中的所有改动">提交</Button>
-                <Button size="sm" variant="ghost" className="h-7 shrink-0 px-2 text-[length:calc(var(--pref-fs)*0.786)] text-destructive" onClick={() => void doTxEnd(false)} disabled={loading} title="ROLLBACK：回滚事务中的所有改动">回滚</Button>
+                <Button size="sm" variant="ghost" className="h-7 shrink-0 px-2 text-[length:calc(var(--pref-fs)*0.9)] text-success" onClick={() => void doTxEnd(true)} disabled={loading} title="COMMIT：提交事务中的所有改动">提交</Button>
+                <Button size="sm" variant="ghost" className="h-7 shrink-0 px-2 text-[length:calc(var(--pref-fs)*0.9)] text-destructive" onClick={() => void doTxEnd(false)} disabled={loading} title="ROLLBACK：回滚事务中的所有改动">回滚</Button>
               </>
             ) : (
-              <Button size="sm" variant="ghost" className="h-7 shrink-0 px-2 text-[length:calc(var(--pref-fs)*0.786)] text-muted-foreground" onClick={() => void doTxBegin()} disabled={!connId} title="开启手动事务（BEGIN）：之后的 SQL 需显式提交或回滚">开启事务</Button>
+              <Button size="sm" variant="ghost" className="h-7 shrink-0 px-2 text-[length:calc(var(--pref-fs)*0.9)] text-muted-foreground" onClick={() => void doTxBegin()} disabled={!connId} title="开启手动事务（BEGIN）：之后的 SQL 需显式提交或回滚">开启事务</Button>
             )}
-            {txMsg && <span className={`shrink-0 text-[11px] ${txMsg.includes('失败') ? 'text-destructive' : 'text-success'}`}>{txMsg}</span>}
+            {txMsg && <span className={`shrink-0 text-2xs ${txMsg.includes('失败') ? 'text-destructive' : 'text-success'}`}>{txMsg}</span>}
           </>
         )}
         <span className="flex-1" />
         {/* 右侧连接信息（Navicat 式） */}
         {conn && (
-          <div className="flex shrink-0 items-center gap-2 text-[length:calc(var(--pref-fs)*0.786)]">
+          <div className="flex shrink-0 items-center gap-2 text-[length:calc(var(--pref-fs)*0.9)]">
             <span className="flex items-center gap-1 rounded border border-border bg-secondary px-1.5 py-0.5 text-foreground">
               <Icon name="database" className="h-3.5 w-3.5" strokeWidth={1.8} />{conn.name}
             </span>
@@ -949,7 +1026,7 @@ export function QueryTab({ connId, tabId, initialSql, initialDb }: { connId: str
               <span className="flex items-center gap-1 rounded border border-border bg-secondary px-1.5 py-0.5 text-foreground">
                 <Icon name="database" className="h-3.5 w-3.5" strokeWidth={1.8} />
                 <Select value={currentDb ?? undefined} onValueChange={(v) => void switchDb(v)}>
-                  <SelectTrigger className="h-6 w-24 border-0 bg-transparent px-1 text-[length:calc(var(--pref-fs)*0.786)]" title="切换当前库 / 模式">
+                  <SelectTrigger className="h-6 w-24 border-0 bg-transparent px-1 text-[length:calc(var(--pref-fs)*0.9)]" title="切换当前库 / 模式">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -966,7 +1043,7 @@ export function QueryTab({ connId, tabId, initialSql, initialDb }: { connId: str
 
       {/* 编辑器（上块）：行号槽 ▶ = 逐行运行；未执行查询前占满高度 */}
       <div className={`${!hasRun && aiAsked === null ? 'min-h-0 flex-1' : 'shrink-0'} overflow-hidden border-b border-border`} style={!hasRun && aiAsked === null ? undefined : { height: editorH }} onContextMenu={(e) => { e.preventDefault(); setSqlMenu({ x: e.clientX, y: e.clientY }); }}>
-        <SqlEditor initialValue={initSql} schema={schema} dialect={conn?.kind === 'postgres' ? 'postgres' : conn?.kind === 'mysql' ? 'mysql' : undefined} onRun={() => void run()} onRunScript={() => void runScriptAll()} onSave={() => setSaveDlg(true)} injectRef={injectRef} selectionRef={selectionRef} highlightRef={highlightRef} onChange={(v) => { sqlRef.current = v; persistSql(v); }} onRunLine={(line) => { const t = line.trim(); if (!t) return; baseSqlRef.current = t; setResWhere(''); setResOrderBy(''); setResSort(null); void runText(t); }} />
+        <SqlEditor initialValue={initSql} schema={schema} dialect={conn?.kind === 'postgres' ? 'postgres' : conn?.kind === 'mysql' ? 'mysql' : undefined} onRun={() => void run()} onRunScript={() => void runScriptAll()} onSave={() => setSaveDlg(true)} injectRef={injectRef} selectionRef={selectionRef} highlightRef={highlightRef} onChange={(v) => { sqlRef.current = v; persistSql(v); }} onRunLine={(line) => { const t = line.trim(); if (!t) return; baseSqlRef.current = t; setResWhere(''); setResOrderBy(''); setResSort(null); void runText(t); }} onTableNameClick={jumpToTable} foreignKeys={fkMap} onFormat={formatSql} />
       </div>
 
       {/* 可拖拽分隔 + 结果区：未执行查询（且无 AI 回答）前整体隐藏，编辑器占满 */}
@@ -979,23 +1056,23 @@ export function QueryTab({ connId, tabId, initialSql, initialDb }: { connId: str
             /* @ai 回答面板 */
             <div className="min-h-0 flex-1 overflow-auto bg-background">
               <div className="p-3">
-                <div className="mb-2 flex items-center gap-2 text-[length:calc(var(--pref-fs)*0.786)]">
-                  <span className="rounded-md border border-border bg-secondary px-1.5 py-px text-[10px] text-secondary-foreground">AI</span>
+                <div className="mb-2 flex items-center gap-2 text-[length:calc(var(--pref-fs)*0.9)]">
+                  <span className="rounded-md border border-border bg-secondary px-1.5 py-px text-2xs text-secondary-foreground">AI</span>
                   <span className="min-w-0 flex-1 truncate text-muted-foreground" title={aiAsked}>{aiAsked}</span>
                   {!aiStreaming && aiAnswer && (<>
-                    <Button variant="outline" size="sm" className="h-6 px-2 text-[length:calc(var(--pref-fs)*0.714)]" onClick={() => setEditorSql(extractSql(aiAnswer))} title="提取回答中的 SQL 替换编辑器内容">填入编辑器</Button>
-                    <Button variant="outline" size="sm" className="h-6 px-2 text-[length:calc(var(--pref-fs)*0.714)]" onClick={() => { setAiAsked(null); setAiAnswer(''); }}>关闭</Button>
+                    <Button variant="outline" size="sm" className="h-6 px-2 text-[length:calc(var(--pref-fs)*0.82)]" onClick={() => setEditorSql(extractSql(aiAnswer))} title="提取回答中的 SQL 替换编辑器内容">填入编辑器</Button>
+                    <Button variant="outline" size="sm" className="h-6 px-2 text-[length:calc(var(--pref-fs)*0.82)]" onClick={() => { setAiAsked(null); setAiAnswer(''); }}>关闭</Button>
                   </>)}
                 </div>
-                {aiAnswer ? <Markdown text={aiAnswer} /> : <pre className="whitespace-pre-wrap rounded border border-border bg-background p-2 font-mono text-[length:calc(var(--pref-fs)*0.786)] text-muted-foreground">{aiStreaming ? '思考中…' : ''}</pre>}
+                {aiAnswer ? <Markdown text={aiAnswer} /> : <pre className="whitespace-pre-wrap rounded border border-border bg-background p-2 font-mono text-[length:calc(var(--pref-fs)*0.9)] text-muted-foreground">{aiStreaming ? '思考中…' : ''}</pre>}
               </div>
             </div>
           ) : (
             /* 结果区（下块，单栏） */
             <div className="flex min-h-0 flex-1 flex-col">
               {/* 结果顶部条：结果标签 + 字段筛选 / DDL */}
-              <div className="flex h-8 shrink-0 items-center gap-1 border-b border-border px-2 text-[length:calc(var(--pref-fs)*0.786)]">
-                <span className="max-w-[240px] shrink-0 truncate rounded bg-foreground px-1.5 py-0.5 text-[length:calc(var(--pref-fs)*0.786)] text-background" title={lastSqlRef.current}>{sqlSourceTable(lastSqlRef.current) !== 'query_result' ? sqlSourceTable(lastSqlRef.current) : '结果'}</span>
+              <div className="flex h-8 shrink-0 items-center gap-1 border-b border-border px-2 text-[length:calc(var(--pref-fs)*0.9)]">
+                <span className="max-w-[240px] shrink-0 truncate rounded bg-foreground px-1.5 py-0.5 text-[length:calc(var(--pref-fs)*0.9)] text-background" title={lastSqlRef.current}>{sqlSourceTable(lastSqlRef.current) !== 'query_result' ? sqlSourceTable(lastSqlRef.current) : '结果'}</span>
                 <span className="flex-1" />
                 <button className={`rounded px-1.5 py-0.5 transition-colors hover:bg-secondary hover:text-foreground ${showFilter ? 'text-primary' : 'text-muted-foreground'}`} onClick={() => setShowFilter((v) => !v)} title="字段筛选（WHERE / ORDER BY）">字段筛选</button>
                 <button className="rounded px-1.5 py-0.5 text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground" onClick={() => { const t = sqlSourceTable(lastSqlRef.current); if (t !== 'query_result') { const ddl = `SHOW CREATE TABLE ${t}`; baseSqlRef.current = ddl; void runText(ddl); } }} title="查看建表 DDL">DDL</button>
@@ -1003,14 +1080,15 @@ export function QueryTab({ connId, tabId, initialSql, initialDb }: { connId: str
               </div>
 
               {/* 结果标签栏 + 右侧操作栏 */}
-              <div className="flex h-9 shrink-0 items-center border-b border-border text-[length:calc(var(--pref-fs)*0.786)]">
+              <div className="flex h-9 shrink-0 items-center border-b border-border text-[length:calc(var(--pref-fs)*0.9)]">
                 <div className="flex h-full">
                   <QResTab label="数据表" badge={scriptResult ? undefined : columns ? String(rows.length) : undefined} active={qresTab === 'data'} onClick={() => setQresTab('data')} />
                   <QResTab label="结果" active={qresTab === 'summary'} onClick={() => setQresTab('summary')} />
                   <QResTab label="图表" active={qresTab === 'chart'} onClick={() => setQresTab('chart')} />
+                  <QResTab label="执行计划" active={qresTab === 'explain'} onClick={() => setQresTab('explain')} />
                   <QResTab label="消息" badge={error ? '!' : undefined} active={qresTab === 'message'} onClick={() => setQresTab('message')} />
                   <Select value={String(resLimit)} onValueChange={(v) => { const lim = Number(v); setResLimit(lim); if (lastSqlRef.current) void runText(lastSqlRef.current, { lim }); }}>
-                    <SelectTrigger className="h-7 w-20 self-center border-transparent bg-transparent px-1 text-[length:calc(var(--pref-fs)*0.786)] text-muted-foreground hover:border-border">
+                    <SelectTrigger className="h-7 w-20 self-center border-transparent bg-transparent px-1 text-[length:calc(var(--pref-fs)*0.9)] text-muted-foreground hover:border-border">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -1019,22 +1097,22 @@ export function QueryTab({ connId, tabId, initialSql, initialDb }: { connId: str
                   </Select>
                 </div>
                 <div className="relative ml-auto flex h-full items-center gap-1 border-l border-border pl-2 pr-2">
-                  <Button size="sm" variant="ghost" className="h-6 px-2 text-[length:calc(var(--pref-fs)*0.786)]" onClick={() => void runExplain()} disabled={loading}>执行计划</Button>
-                  <Button size="sm" variant="ghost" className="h-6 px-2 text-[length:calc(var(--pref-fs)*0.786)]" onClick={() => setExportOpen((o) => !o)} disabled={!columns || rows.length === 0}>保存结果</Button>
+                  <Button size="sm" variant="ghost" className="h-6 px-2 text-[length:calc(var(--pref-fs)*0.9)]" onClick={() => void runExplain()} disabled={loading}>执行计划</Button>
+                  <Button size="sm" variant="ghost" className="h-6 px-2 text-[length:calc(var(--pref-fs)*0.9)]" onClick={() => setExportOpen((o) => !o)} disabled={!columns || rows.length === 0}>保存结果</Button>
                   {exportOpen && (
                     <div className="absolute left-0 top-full z-50 mt-1 min-w-[150px] rounded-md border border-border bg-background p-1 shadow-xl">
                       {([['csv', 'CSV（Excel 可开）'], ['json', 'JSON 数据'], ['insert', 'INSERT 语句'], ['md', 'Markdown 表格']] as const).map(([k, label]) => (
-                        <Button key={k} variant="ghost" size="sm" className="h-7 w-full justify-start px-2.5 text-[length:calc(var(--pref-fs)*0.786)]" onClick={() => exportResult(k)}>{label}</Button>
+                        <Button key={k} variant="ghost" size="sm" className="h-7 w-full justify-start px-2.5 text-[length:calc(var(--pref-fs)*0.9)]" onClick={() => exportResult(k)}>{label}</Button>
                       ))}
                     </div>
                   )}
-                  <Button size="sm" variant="ghost" className="h-6 px-2 text-[length:calc(var(--pref-fs)*0.786)]" onClick={() => { if (lastSqlRef.current) void runText(lastSqlRef.current); }} disabled={loading} title="刷新（重跑当前查询）">刷新</Button>
-                  <Button size="sm" variant="ghost" className={`h-6 px-2 text-[length:calc(var(--pref-fs)*0.786)] ${autoRefresh ? 'text-primary' : ''}`} onClick={() => setAutoRefresh((v) => !v)} title={`自动刷新（每 ${AUTO_REFRESH_MS / 1000} 秒重跑当前页）`}>自动</Button>
-                  <Button size="sm" variant="ghost" className="h-6 gap-1 px-2 text-[length:calc(var(--pref-fs)*0.786)] text-success" onClick={() => { setNewRows((a) => [...a, {}]); setNewRowAnchors((an) => [...an, selCell?.ri ?? null]); }} title="新增一行（提交时生成 INSERT，插入到选中行下方）"><Icon name="plus" className="h-3 w-3" strokeWidth={2.4} />新建行</Button>
-                  <Button size="sm" variant="ghost" className="h-6 gap-1 px-2 text-[length:calc(var(--pref-fs)*0.786)] text-destructive" onClick={() => selCell && setDeleted((s) => { const n = new Set(s); n.add(selCell.ri); return n; })} disabled={!selCell} title="删除选中行（提交时生成 DELETE）"><Icon name="trash" className="h-3 w-3" strokeWidth={2} />删除行</Button>
-                  <Button size="sm" variant="ghost" className="h-6 px-2 text-[length:calc(var(--pref-fs)*0.786)]" onClick={() => void commitChanges()} disabled={committing || pkCols.length === 0}>提交</Button>
-                  <Button size="sm" variant="ghost" className="h-6 px-2 text-[length:calc(var(--pref-fs)*0.786)]" onClick={rollbackChanges} title="回滚：丢弃所有未提交改动">回滚</Button>
-                  {commitMsg && <span className={`ml-1 shrink-0 text-[length:calc(var(--pref-fs)*0.786)] ${commitMsg.startsWith('提交失败') ? 'text-destructive' : 'text-success'}`}>{commitMsg}</span>}
+                  <Button size="sm" variant="ghost" className="h-6 px-2 text-[length:calc(var(--pref-fs)*0.9)]" onClick={() => { if (lastSqlRef.current) void runText(lastSqlRef.current); }} disabled={loading} title="刷新（重跑当前查询）">刷新</Button>
+                  <Button size="sm" variant="ghost" className={`h-6 px-2 text-[length:calc(var(--pref-fs)*0.9)] ${autoRefresh ? 'text-primary' : ''}`} onClick={() => setAutoRefresh((v) => !v)} title={`自动刷新（每 ${AUTO_REFRESH_MS / 1000} 秒重跑当前页）`}>自动</Button>
+                  <Button size="sm" variant="ghost" className="h-6 gap-1 px-2 text-[length:calc(var(--pref-fs)*0.9)] text-success" onClick={() => { setNewRows((a) => [...a, {}]); setNewRowAnchors((an) => [...an, selCell?.ri ?? null]); }} title="新增一行（提交时生成 INSERT，插入到选中行下方）"><Icon name="plus" className="h-3 w-3" strokeWidth={2.4} />新建行</Button>
+                  <Button size="sm" variant="ghost" className="h-6 gap-1 px-2 text-[length:calc(var(--pref-fs)*0.9)] text-destructive" onClick={() => selCell && setDeleted((s) => { const n = new Set(s); n.add(selCell.ri); return n; })} disabled={!selCell} title="删除选中行（提交时生成 DELETE）"><Icon name="trash" className="h-3 w-3" strokeWidth={2} />删除行</Button>
+                  <Button size="sm" variant="ghost" className="h-6 px-2 text-[length:calc(var(--pref-fs)*0.9)]" onClick={() => void commitChanges()} disabled={committing || pkCols.length === 0}>提交</Button>
+                  <Button size="sm" variant="ghost" className="h-6 px-2 text-[length:calc(var(--pref-fs)*0.9)]" onClick={rollbackChanges} title="回滚：丢弃所有未提交改动">回滚</Button>
+                  {commitMsg && <span className={`ml-1 shrink-0 text-[length:calc(var(--pref-fs)*0.9)] ${commitMsg.startsWith('提交失败') ? 'text-destructive' : 'text-success'}`}>{commitMsg}</span>}
                 </div>
               </div>
 
@@ -1046,22 +1124,24 @@ export function QueryTab({ connId, tabId, initialSql, initialDb }: { connId: str
                     <FilterInput className="flex-[2]" value={resOrderBy} onChange={setResOrderBy} onSubmit={() => void rerunRes(resWhere.trim(), resOrderBy.trim())} onClear={() => { setResOrderBy(''); void rerunRes(resWhere.trim(), ''); }} fields={columns.map((c) => c.name)} keywords={['asc', 'desc']} placeholder="如 created_at desc, id asc" title="回车对当前结果追加 ORDER BY；Esc 或 ✕ 清空" label="order by" icon={<Icon name="sort" className="h-3.5 w-3.5" strokeWidth={1.8} />} />
                   </div>
                 )}
-                {qresTab === 'chart' ? (
+                {qresTab === 'explain' ? (
+                  <ExplainPanel nodes={explainNodes} rawText={explainRaw} onClose={() => setQresTab('data')} />
+                ) : qresTab === 'chart' ? (
                   columns && rows.length > 0 ? (
                     <ResultChart columns={columns.map((c) => c.name)} rows={rows} />
                   ) : (
-                    <div className="p-6 text-center text-[length:calc(var(--pref-fs)*0.857)] text-muted-foreground">执行查询后在此生成图表</div>
+                    <div className="p-6 text-center text-[length:calc(var(--pref-fs)*0.95)] text-muted-foreground">执行查询后在此生成图表</div>
                   )
                 ) : qresTab === 'message' ? (
-                  <div className="p-3 font-mono text-[length:calc(var(--pref-fs)*0.786)]">
+                  <div className="p-3 font-mono text-[length:calc(var(--pref-fs)*0.9)]">
                     {error ? <div className="whitespace-pre-wrap text-destructive">{error}</div> : <div className="text-muted-foreground">无消息{elapsedMs > 0 ? ` · 上次执行耗时 ${elapsedMs} ms${fetchedAt ? ` · ${fetchedAt}` : ''}` : ''}</div>}
                   </div>
                 ) : qresTab === 'summary' ? (
                   <div className="min-h-0 flex-1 overflow-auto p-3">
                     {summaryRows.length === 0 ? (
-                      <div className="text-[length:calc(var(--pref-fs)*0.786)] text-muted-foreground">执行 SQL 后在此查看逐条语句执行结果</div>
+                      <div className="text-[length:calc(var(--pref-fs)*0.9)] text-muted-foreground">执行 SQL 后在此查看逐条语句执行结果</div>
                     ) : (
-                      <table className="w-full border-collapse text-[length:calc(var(--pref-fs)*0.786)]">
+                      <table className="w-full border-collapse text-[length:calc(var(--pref-fs)*0.9)]">
                         <thead>
                           <tr className="border-b border-border text-left text-muted-foreground">
                             <th className="w-10 px-2 py-1 font-medium">#</th>
@@ -1091,7 +1171,7 @@ export function QueryTab({ connId, tabId, initialSql, initialDb }: { connId: str
                               </tr>
                               {!s.ok && s.error && (
                                 <tr className="border-b border-border/50 bg-destructive/5">
-                                  <td colSpan={5} className="px-2 py-1.5 font-mono text-[length:calc(var(--pref-fs)*0.75)] leading-relaxed text-destructive">
+                                  <td colSpan={5} className="px-2 py-1.5 font-mono text-[length:calc(var(--pref-fs)*0.95)] leading-relaxed text-destructive">
                                     <span className="mr-1 select-none opacity-60">↳</span>{s.error}
                                   </td>
                                 </tr>
@@ -1111,7 +1191,7 @@ export function QueryTab({ connId, tabId, initialSql, initialDb }: { connId: str
                           key={s.index}
                           onClick={() => setMultiSel(i)}
                           title={`第 ${s.index} 条：${s.sql.replace(/\s+/g, ' ').slice(0, 120)}`}
-                          className={`flex shrink-0 items-center gap-1.5 border-b-2 px-2.5 text-[length:calc(var(--pref-fs)*0.786)] transition-colors ${
+                          className={`flex shrink-0 items-center gap-1.5 border-b-2 px-2.5 text-[length:calc(var(--pref-fs)*0.9)] transition-colors ${
                             multiSel === i ? 'border-primary font-medium text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'
                           }`}
                         >
@@ -1164,12 +1244,12 @@ export function QueryTab({ connId, tabId, initialSql, initialDb }: { connId: str
                     isPg={conn?.kind === 'postgres'}
                   />
                 ) : (
-                  <div className="p-3 text-[length:calc(var(--pref-fs)*0.786)] text-muted-foreground">执行 SQL 查看结果（Ctrl/⌘+Enter 运行 · 有选中只跑选中 · Ctrl/⌘+Shift+Enter 脚本运行 · 输入 @ai 提问让 AI 生成或查询）</div>
+                  <div className="p-3 text-[length:calc(var(--pref-fs)*0.9)] text-muted-foreground">执行 SQL 查看结果（Ctrl/⌘+Enter 运行 · 有选中只跑选中 · Ctrl/⌘+Shift+Enter 脚本运行 · 输入 @ai 提问让 AI 生成或查询）</div>
                 )}
               </div>
 
               {/* 底部状态栏（结果页脚：行数/耗时/SQL/分页/导出） */}
-              <div className="flex h-7 shrink-0 items-center gap-3 border-t border-border px-3 text-[length:calc(var(--pref-fs)*0.786)] text-muted-foreground">
+              <div className="flex h-7 shrink-0 items-center gap-3 border-t border-border px-3 text-[length:calc(var(--pref-fs)*0.9)] text-muted-foreground">
                 {multiResults.length > 0 && multiSel != null && qresTab === 'data' ? (
                   <>
                     <span className="shrink-0 tabular-nums">共 {multiResults.find((x) => x.i === multiSel)?.s.result?.rows.length ?? 0} 行{multiResults.find((x) => x.i === multiSel)?.s.result?.truncated ? '+（截断）' : ''}</span>
@@ -1214,9 +1294,9 @@ export function QueryTab({ connId, tabId, initialSql, initialDb }: { connId: str
       {saveDlg && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40" onMouseDown={() => setSaveDlg(false)}>
           <div className="w-72 rounded-lg border border-border bg-muted p-4 shadow-xl" onMouseDown={(e) => e.stopPropagation()}>
-            <div className="mb-2 text-[length:calc(var(--pref-fs)*0.857)] font-semibold text-foreground">保存脚本</div>
-            <Input autoFocus value={scriptName} onChange={(e) => setScriptName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') submitSaveScript(); if (e.key === 'Escape') setSaveDlg(false); }} placeholder="输入脚本名称" className="h-8 bg-background text-[length:calc(var(--pref-fs)*0.786)]" />
-            <div className="mt-2 text-[length:calc(var(--pref-fs)*0.714)] text-muted-foreground">同名脚本将覆盖内容 · 保存到左侧连接树「脚本」节点</div>
+            <div className="mb-2 text-[length:calc(var(--pref-fs)*0.95)] font-semibold text-foreground">保存脚本</div>
+            <Input autoFocus value={scriptName} onChange={(e) => setScriptName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') submitSaveScript(); if (e.key === 'Escape') setSaveDlg(false); }} placeholder="输入脚本名称" className="h-8 bg-background text-[length:calc(var(--pref-fs)*0.9)]" />
+            <div className="mt-2 text-[length:calc(var(--pref-fs)*0.82)] text-muted-foreground">同名脚本将覆盖内容 · 保存到左侧连接树「脚本」节点</div>
             <div className="mt-3 flex justify-end gap-2">
               <Button variant="outline" size="sm" onClick={() => setSaveDlg(false)}>取消</Button>
               <Button variant="default" size="sm" onClick={() => submitSaveScript()}>保存</Button>

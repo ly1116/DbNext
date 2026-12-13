@@ -778,11 +778,11 @@ export function TerminalPane({ connectionId, active, sessionKey: externalSession
         {dragOver && (
           <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center rounded-md border-2 border-dashed border-primary bg-primary/10">
             <div className="rounded-md border border-primary/40 bg-muted px-3 py-2 text-center shadow-lg">
-              <div className="flex items-center justify-center gap-1.5 text-[12px] font-medium text-primary">
+              <div className="flex items-center justify-center gap-1.5 text-xs font-medium text-primary">
                 <Icon name="upload" className="h-3.5 w-3.5" strokeWidth={1.8} />
                 松开以上传到当前目录
               </div>
-              <div className="mt-1 text-[10px] text-muted-foreground">{cwd || '（当前目录未识别，将回退到登录目录）'}</div>
+              <div className="mt-1 text-2xs text-muted-foreground">{cwd || '（当前目录未识别，将回退到登录目录）'}</div>
             </div>
           </div>
         )}
@@ -790,17 +790,17 @@ export function TerminalPane({ connectionId, active, sessionKey: externalSession
         {!ready && (
           <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3" style={{ background: termBg }}>
             <Icon name="info-2" className="h-7 w-7 animate-spin text-primary"  />
-            <span className="text-[12px] text-muted-foreground">正在连接主机并初始化 shell…</span>
+            <span className="text-xs text-muted-foreground">正在连接主机并初始化 shell…</span>
           </div>
         )}
         {/* 远端 shell 已退出（未开启自动重连）：明确提示并提供重连入口，避免冻屏无响应 */}
         {shellExited && ready && (
           <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3" style={{ background: termBg }}>
             <Icon name="info" className="h-7 w-7 text-warning" />
-            <span className="text-[12px] text-muted-foreground">远端 shell 已退出（空闲超时或已关闭）</span>
+            <span className="text-xs text-muted-foreground">远端 shell 已退出（空闲超时或已关闭）</span>
             <button
               onClick={reconnectFromOverlay}
-              className="inline-flex items-center gap-1 rounded-md border border-border bg-secondary px-3 py-1.5 text-[12px] text-foreground transition-colors hover:bg-sel"
+              className="inline-flex items-center gap-1 rounded-md border border-border bg-secondary px-3 py-1.5 text-xs text-foreground transition-colors hover:bg-sel"
             >
               <Icon name="refresh-4" className="h-3.5 w-3.5" />
               重新连接

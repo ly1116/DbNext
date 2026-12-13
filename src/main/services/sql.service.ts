@@ -869,7 +869,9 @@ export async function listObjectsMeta(connectionId: string, kind: DbMetaKind, sc
   }
   const pgPool = getPg(connectionId) ? await getPgPool(connectionId, db) : undefined;
   if (pgPool) {
-    const relkind = kind === 'table' ? "('r','p')" : kind === 'view' ? "('v')" : "('m')";
+    // 'f' = foreign table（dblink / postgres_fdw 映射过来的外部表）。
+    // 不加 'f' 时，dblink 同步过来的 schema 下清单与计数都会是空。
+    const relkind = kind === 'table' ? "('r','p','f')" : kind === 'view' ? "('v')" : "('m')";
     // 行数取 reltuples 统计估算（analyze 后才准）；大小 = 表 + 索引 + toast（视图无存储返回 NULL）
     const baseSelect = `SELECT c.relname AS name, obj_description(c.oid, 'pg_class') AS comment,
               c.reltuples::bigint AS row_estimate,
@@ -910,7 +912,7 @@ export async function listObjectsMeta(connectionId: string, kind: DbMetaKind, sc
            FROM pg_class c
            JOIN pg_namespace n ON n.oid = c.relnamespace
            LEFT JOIN pg_object po ON po.object_oid = c.oid
-           WHERE n.nspname = $1 AND c.relkind IN ('r','p','m')`,
+           WHERE n.nspname = $1 AND c.relkind IN ('r','p','m','f')`,
           [schema],
         );
         const createdMap = new Map(cr.rows.map((r: Record<string, unknown>) => [String(r.name), fmtDt(r.created_at)]));
@@ -927,7 +929,7 @@ export async function listObjectsMeta(connectionId: string, kind: DbMetaKind, sc
             `SELECT c.relname AS name, (pg_stat_file(pg_relation_filepath(c.oid))).creation AS created_at
              FROM pg_class c
              JOIN pg_namespace n ON n.oid = c.relnamespace
-             WHERE n.nspname = $1 AND c.relkind IN ('r','p','m')`,
+             WHERE n.nspname = $1 AND c.relkind IN ('r','p','m','f')`,
             [schema],
           );
           const createdMap = new Map(cr.rows.map((r: Record<string, unknown>) => [String(r.name), fmtDt(r.created_at)]));
@@ -999,9 +1001,13 @@ export async function listObjects(connectionId: string, kind: DbObjKind, schema:
   if (pgPool) {
     switch (kind) {
       case 'table':
+        // 用 pg_class.relkind 而非 information_schema.table_type：
+        // dblink / postgres_fdw 映射的外部表 relkind='f'，但 table_type='FOREIGN'，
+        // 只认 BASE TABLE 会把它们全部漏掉（左树计数 + 对象清单都为空）。
+        // relkind 口径在 PG 与 Vastbase/openGauss 一致。
         return (
           await pgPool.query(
-            "SELECT table_name FROM information_schema.tables WHERE table_schema = $1 AND table_type = 'BASE TABLE' ORDER BY table_name",
+            "SELECT c.relname AS table_name FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = $1 AND c.relkind IN ('r','p','f') ORDER BY c.relname",
             [s],
           )
         ).rows.map((r: Record<string, unknown>) => r.table_name as string);
@@ -2116,4 +2122,70 @@ export async function dropUser(connectionId: string, name: string, host?: string
     return;
   }
   throw new Error('该连接不是数据库类型或未建立连接');
+}
+
+/**
+ * 参数化批量 INSERT（模拟数据写入用，避免拼 SQL 文本 + 多次 IPC 往返）。
+ * 每批 200 行，MySQL 用 ? / PG 用 $n / Oracle 用 executeMany。
+ */
+export async function bulkInsert(
+  connId: string,
+  table: string,
+  cols: DbColumn[],
+  rows: Record<string, unknown>[],
+  db?: string,
+): Promise<number> {
+  if (!rows.length || !cols.length) return 0;
+  const names = cols.map((c) => c.name);
+  const qi = (n: string) => `"${n.replace(/"/g, '""')}"`;
+  const qt = table.includes('.') ? table.split('.').map(qi).join('.') : qi(table);
+  const colList = names.map(qi).join(', ');
+  const norm = (v: unknown) => v instanceof Date ? v : (typeof v === 'object' && v !== null ? JSON.stringify(v) : v);
+  const start = Date.now();
+  let inserted = 0;
+
+  try {
+    if (getOracle(connId)) {
+      const sql = `INSERT INTO ${qt} (${colList}) VALUES (${names.map((_, i) => `:${i + 1}`).join(',')})`;
+      const oraPool = getOracle(connId)!;
+      const conn = await oraPool.getConnection();
+      try {
+        for (let i = 0; i < rows.length; i += 200) {
+          const batch = rows.slice(i, i + 200);
+          const binds = batch.map((r) => names.map((n) => norm(r[n])));
+          await conn.executeMany(sql, binds as never[], { autoCommit: true });
+          inserted += batch.length;
+        }
+      } finally { await conn.close(); }
+    } else if (getMysql(connId)) {
+      const pool = db ? await getMysqlPool(connId, db) : getMysql(connId)!;
+      const ph = `(${names.map(() => '?').join(',')})`;
+      for (let i = 0; i < rows.length; i += 200) {
+        const batch = rows.slice(i, i + 200);
+        const params: unknown[] = [];
+        for (const r of batch) for (const n of names) params.push(norm(r[n]));
+        const [res] = (await pool.query(`INSERT INTO ${qt} (${colList}) VALUES ${batch.map(() => ph).join(',')}`, params)) as unknown as [{ affectedRows?: number }, unknown];
+        inserted += res.affectedRows ?? batch.length;
+      }
+    } else {
+      const pool = await getPgPool(connId, db);
+      for (let i = 0; i < rows.length; i += 200) {
+        const batch = rows.slice(i, i + 200);
+        const params: unknown[] = [];
+        const groups: string[] = [];
+        let k = 0;
+        for (const r of batch) {
+          groups.push(`(${names.map(() => `$${++k}`).join(',')})`);
+          for (const n of names) params.push(norm(r[n]));
+        }
+        await pool.query(`INSERT INTO ${qt} (${colList}) VALUES ${groups.join(',')}`, params);
+        inserted += batch.length;
+      }
+    }
+    audit({ connId, db, sql: `/* BULK INSERT ${table} × ${inserted} */`, ok: true, elapsedMs: Date.now() - start, affectedRows: inserted, source: 'bulk' });
+    return inserted;
+  } catch (e) {
+    audit({ connId, db, sql: `/* BULK INSERT ${table} 失败 */`, ok: false, elapsedMs: Date.now() - start, source: 'bulk' });
+    throw e;
+  }
 }

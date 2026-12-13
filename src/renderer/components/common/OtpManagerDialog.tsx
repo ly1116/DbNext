@@ -182,36 +182,36 @@ export function OtpManagerDialog({ onClose, onChanged }: { onClose: () => void; 
           </DialogDescription>
         </DialogHeader>
 
-        <div className="min-h-0 flex-1 overflow-y-auto p-4 text-[12px]">
+        <div className="min-h-0 flex-1 overflow-y-auto p-4 text-xs">
           {editing ? (
             <div className="flex flex-col gap-3">
               <div className="flex items-center gap-3">
-                <span className="w-16 shrink-0 text-right text-[11px] text-muted-foreground">名称</span>
+                <span className="w-16 shrink-0 text-right text-2xs text-muted-foreground">名称</span>
                 <Input
                   value={editing.label}
                   onChange={(e) => setEditing({ ...editing, label: e.target.value })}
-                  className="h-8 flex-1 text-[12px]"
+                  className="h-8 flex-1 text-xs"
                   placeholder="请输入名称"
                   autoFocus
                 />
               </div>
               <div className="flex items-start gap-3">
-                <span className="w-16 shrink-0 pt-1.5 text-right text-[11px] text-muted-foreground">密钥</span>
+                <span className="w-16 shrink-0 pt-1.5 text-right text-2xs text-muted-foreground">密钥</span>
                 <textarea
                   value={editing.secret}
                   onChange={(e) => setEditing({ ...editing, secret: e.target.value })}
-                  className="flex min-h-[64px] w-full flex-1 rounded-md border border-input bg-background px-3 py-1.5 font-mono text-[12px] shadow-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                  className="flex min-h-[64px] w-full flex-1 rounded-md border border-input bg-background px-3 py-1.5 font-mono text-xs shadow-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
                   placeholder={editing.id ? '留空则沿用已存密钥' : 'Base32 密钥，如 JBSWY3DPEHPK3PXP'}
                   spellCheck={false}
                 />
               </div>
               <div className="flex items-center gap-3">
-                <span className="w-16 shrink-0 text-right text-[11px] text-muted-foreground">算法</span>
+                <span className="w-16 shrink-0 text-right text-2xs text-muted-foreground">算法</span>
                 <Select
                   value={editing.algorithm}
                   onValueChange={(v) => setEditing({ ...editing, algorithm: v as OtpAlgorithm })}
                 >
-                  <SelectTrigger className="h-8 w-24 text-[12px]">
+                  <SelectTrigger className="h-8 w-24 text-xs">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -224,7 +224,7 @@ export function OtpManagerDialog({ onClose, onChanged }: { onClose: () => void; 
                   value={String(editing.digits)}
                   onValueChange={(v) => setEditing({ ...editing, digits: Number(v) as 6 | 8 })}
                 >
-                  <SelectTrigger className="h-8 w-20 text-[12px]">
+                  <SelectTrigger className="h-8 w-20 text-xs">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -232,20 +232,20 @@ export function OtpManagerDialog({ onClose, onChanged }: { onClose: () => void; 
                     <SelectItem value="8">8 位</SelectItem>
                   </SelectContent>
                 </Select>
-                <span className="text-[11px] text-muted-foreground">周期</span>
+                <span className="text-2xs text-muted-foreground">周期</span>
                 <Input
                   type="number"
                   value={editing.period}
                   onChange={(e) => setEditing({ ...editing, period: Number(e.target.value) || 30 })}
-                  className="h-8 w-16 text-[12px]"
+                  className="h-8 w-16 text-xs"
                 />
-                <span className="text-[11px] text-muted-foreground">秒</span>
+                <span className="text-2xs text-muted-foreground">秒</span>
               </div>
               <div className="flex justify-end gap-2 pt-1">
-                <Button variant="ghost" size="sm" className="h-8 text-[12px]" onClick={() => setEditing(null)}>
+                <Button variant="ghost" size="sm" className="h-8 text-xs" onClick={() => setEditing(null)}>
                   取消
                 </Button>
-                <Button size="sm" className="h-8 text-[12px]" onClick={() => void save()} disabled={busy}>
+                <Button size="sm" className="h-8 text-xs" onClick={() => void save()} disabled={busy}>
                   保存条目
                 </Button>
               </div>
@@ -253,7 +253,7 @@ export function OtpManagerDialog({ onClose, onChanged }: { onClose: () => void; 
           ) : (
             <>
               {views.length === 0 && (
-                <p className="py-4 text-center text-[12px] text-muted-foreground">
+                <p className="py-4 text-center text-xs text-muted-foreground">
                   还没有 OTP 条目。可手动录入 Base32 密钥，或用<strong className="text-foreground">扫码导入</strong>
                   （截图后 Ctrl+V 粘贴、拖拽图片、或点击按钮选择图片）。
                 </p>
@@ -266,15 +266,15 @@ export function OtpManagerDialog({ onClose, onChanged }: { onClose: () => void; 
                   }`}
                 >
                   <div className="min-w-0 flex-1">
-                    <div className="truncate text-[12px] text-foreground">{v.label}</div>
-                    <div className="text-[11px] text-muted-foreground">
+                    <div className="truncate text-xs text-foreground">{v.label}</div>
+                    <div className="text-2xs text-muted-foreground">
                       TOTP · {(v.algorithm ?? 'sha1').toUpperCase()} · {v.digits ?? 6} 位 · {v.period ?? 30}s
                     </div>
                   </div>
                   {previewId === v.id && preview && (
                     <div className="text-right">
-                      <div className="font-mono text-[15px] tracking-widest text-primary">{preview.code}</div>
-                      <div className="text-[10px] text-muted-foreground">{preview.secondsRemaining}s 后刷新</div>
+                      <div className="font-mono text-sm tracking-widest text-primary">{preview.code}</div>
+                      <div className="text-2xs text-muted-foreground">{preview.secondsRemaining}s 后刷新</div>
                     </div>
                   )}
                   <Button
@@ -318,14 +318,14 @@ export function OtpManagerDialog({ onClose, onChanged }: { onClose: () => void; 
               <div className="mt-1 flex gap-2">
                 <Button
                   variant="outline"
-                  className="min-w-0 flex-1 border-dashed text-[12px] font-normal text-muted-foreground"
+                  className="min-w-0 flex-1 border-dashed text-xs font-normal text-muted-foreground"
                   onClick={() => setEditing({ ...EMPTY_FORM })}
                 >
                   ＋ 新增 OTP 条目
                 </Button>
                 <Button
                   variant="outline"
-                  className="min-w-0 flex-1 border-dashed text-[12px] font-normal text-muted-foreground"
+                  className="min-w-0 flex-1 border-dashed text-xs font-normal text-muted-foreground"
                   onClick={() => fileRef.current?.click()}
                   disabled={scanning}
                   title="从 otpauth:// 二维码图片导入（也支持 Ctrl+V 粘贴截图 / 拖拽图片到窗口）"
@@ -346,8 +346,8 @@ export function OtpManagerDialog({ onClose, onChanged }: { onClose: () => void; 
               />
             </>
           )}
-          {scanTip && <p className="pt-2 text-[11px] text-success">{scanTip}</p>}
-          {err && <p className="pt-2 text-[11px] text-destructive">{err}</p>}
+          {scanTip && <p className="pt-2 text-2xs text-success">{scanTip}</p>}
+          {err && <p className="pt-2 text-2xs text-destructive">{err}</p>}
         </div>
       </DialogContent>
     </Dialog>

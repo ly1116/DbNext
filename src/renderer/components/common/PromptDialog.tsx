@@ -88,7 +88,7 @@ export function PromptDialogHost() {
         className="w-[320px] overflow-hidden rounded-lg border border-border bg-background shadow-2xl"
         onMouseDown={(e) => e.stopPropagation()}
       >
-        <div className="px-4 pt-3.5 text-[13px] font-medium text-foreground">{cur.opts.title}</div>
+        <div className="px-4 pt-3.5 text-md font-medium text-foreground">{cur.opts.title}</div>
         <div className="px-4 pt-2.5">
           <input
             ref={inputRef}
@@ -100,18 +100,18 @@ export function PromptDialogHost() {
             }}
             placeholder={cur.opts.placeholder}
             spellCheck={false}
-            className="ipt w-full text-[12px] placeholder:text-muted-foreground"
+            className="ipt w-full text-xs placeholder:text-muted-foreground"
           />
         </div>
         <div className="flex justify-end gap-2 px-4 py-3">
           <button
-            className="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-md border border-input bg-background px-3 text-[13px] font-medium shadow-sm transition-colors hover:bg-secondary"
+            className="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-md border border-input bg-background px-3 text-md font-medium shadow-sm transition-colors hover:bg-secondary"
             onClick={() => close(null)}
           >
             取消
           </button>
           <button
-            className="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-md bg-primary px-3 text-[13px] font-medium text-primary-foreground shadow-sm transition-colors hover:bg-primary/90 disabled:opacity-40"
+            className="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-md bg-primary px-3 text-md font-medium text-primary-foreground shadow-sm transition-colors hover:bg-primary/90 disabled:opacity-40"
             disabled={!val.trim() && !cur.opts.allowEmpty}
             onClick={() => close(val.trim())}
           >
@@ -191,25 +191,25 @@ export function ChmodDialogHost() {
         className="w-[300px] overflow-hidden rounded-lg border border-border bg-background shadow-2xl"
         onMouseDown={(e) => e.stopPropagation()}
       >
-        <div className="px-4 pt-3.5 text-[13px] font-medium text-foreground">{cur.opts.title}</div>
+        <div className="px-4 pt-3.5 text-md font-medium text-foreground">{cur.opts.title}</div>
 
         {/* 九宫格：行=身份，列=读/写/执行 */}
         <div className="px-4 pt-3">
           <div className="grid grid-cols-[64px_repeat(3,1fr)] gap-y-1.5">
             <span />
             {heads.map((h) => (
-              <span key={h} className="text-center text-[11px] text-muted-foreground">{h}</span>
+              <span key={h} className="text-center text-2xs text-muted-foreground">{h}</span>
             ))}
             {rows.map((label, who) => (
               <Fragment key={label}>
-                <span className="flex items-center text-[11px] text-muted-foreground">{label}</span>
+                <span className="flex items-center text-2xs text-muted-foreground">{label}</span>
                 {[0, 1, 2].map((bit) => {
                   const on = checked[who][bit];
                   return (
                     <button
                       key={bit}
                       onClick={() => setChecked((c) => c.map((r, i) => (i === who ? r.map((v, j) => (j === bit ? !v : v)) : r)))}
-                      className={`mx-auto flex h-7 w-9 items-center justify-center rounded border text-[12px] transition-colors ${
+                      className={`mx-auto flex h-7 w-9 items-center justify-center rounded border text-xs transition-colors ${
                         on
                           ? 'border-primary bg-primary/15 text-primary'
                           : 'border-border bg-background text-muted-foreground hover:border-border hover:text-muted-foreground'
@@ -231,19 +231,19 @@ export function ChmodDialogHost() {
 
         {/* 实时预览：rwxrwxrwx (755) */}
         <div className="mt-3 flex items-center justify-center gap-2 border-t border-border/60 px-4 pt-2.5">
-          <code className="rounded bg-background px-2 py-0.5 font-mono text-[12px] tracking-wider text-foreground">{perms}</code>
-          <code className="font-mono text-[12px] font-semibold text-primary">({octal})</code>
+          <code className="rounded bg-background px-2 py-0.5 font-mono text-xs tracking-wider text-foreground">{perms}</code>
+          <code className="font-mono text-xs font-semibold text-primary">({octal})</code>
         </div>
 
         <div className="flex justify-end gap-2 px-4 py-3">
           <button
-            className="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-md border border-input bg-background px-3 text-[13px] font-medium shadow-sm transition-colors hover:bg-secondary"
+            className="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-md border border-input bg-background px-3 text-md font-medium shadow-sm transition-colors hover:bg-secondary"
             onClick={() => close(null)}
           >
             取消
           </button>
           <button
-            className="h-7 rounded bg-primary px-3 text-[12px] text-white hover:opacity-90"
+            className="h-7 rounded bg-primary px-3 text-xs text-white hover:opacity-90"
             onClick={() => close(octal)}
           >
             {cur.opts.okText ?? '应用'}
@@ -323,9 +323,9 @@ export function ConfirmDialogHost() {
         >
           <DialogHeader>
             {/* break-all：超长标识符（表名/连接名）必须强制折行，否则等宽字体下会冲出卡片边界 */}
-            <DialogTitle className="break-all text-[14px] leading-relaxed">{cur.opts.title}</DialogTitle>
+            <DialogTitle className="break-all text-sm leading-relaxed">{cur.opts.title}</DialogTitle>
             {cur.opts.description && (
-              <DialogDescription className="whitespace-pre-line break-all font-mono text-[11px] leading-relaxed">
+              <DialogDescription className="whitespace-pre-line break-all font-mono text-2xs leading-relaxed">
                 {cur.opts.description}
               </DialogDescription>
             )}

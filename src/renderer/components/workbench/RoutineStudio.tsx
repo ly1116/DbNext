@@ -338,51 +338,51 @@ export function RoutineStudio({
   /** 工具条内容：对象身份 + 属性 + 操作。独立页横贯顶部；内嵌浏览器时收进代码卡头部（三栏顶底对齐等高） */
   const toolbarBody = (
     <>
-        <h1 className="text-[length:calc(var(--pref-fs)*0.929)] font-semibold text-foreground">
+        <h1 className="text-[length:calc(var(--pref-fs)*1)] font-semibold text-foreground">
           <span className="font-medium text-muted-foreground">{schema}.</span>
           {name}
         </h1>
-        <span className="rounded-md border border-border px-1.5 py-px text-[length:calc(var(--pref-fs)*0.714)] text-muted-foreground">{kindLabel}</span>
+        <span className="rounded-md border border-border px-1.5 py-px text-[length:calc(var(--pref-fs)*0.82)] text-muted-foreground">{kindLabel}</span>
         <span className="min-w-4 flex-1" />
-        {msg && <span className={`shrink-0 text-[length:calc(var(--pref-fs)*0.786)] ${msg.kind === 'err' ? 'text-destructive' : 'text-success'}`}>{msg.text}</span>}
-        {dirty && <span className="shrink-0 text-[length:calc(var(--pref-fs)*0.786)] text-warning">● 未保存</span>}
-        <Button variant="outline" size="sm" className="h-7 shrink-0 text-[12px]" onClick={() => void load()} title="还原为数据库中的当前定义（放弃本地修改）">
+        {msg && <span className={`shrink-0 text-[length:calc(var(--pref-fs)*0.9)] ${msg.kind === 'err' ? 'text-destructive' : 'text-success'}`}>{msg.text}</span>}
+        {dirty && <span className="shrink-0 text-[length:calc(var(--pref-fs)*0.9)] text-warning">● 未保存</span>}
+        <Button variant="outline" size="sm" className="h-7 shrink-0 text-xs" onClick={() => void load()} title="还原为数据库中的当前定义（放弃本地修改）">
           <Icon name="refresh-4" className="h-3.5 w-3.5"  />
           还原
         </Button>
-        <Button variant="outline" size="sm" className="h-7 shrink-0 text-[12px]" onClick={() => void api.clipboardWrite(text).catch(() => undefined)} title="复制定义文本">
+        <Button variant="outline" size="sm" className="h-7 shrink-0 text-xs" onClick={() => void api.clipboardWrite(text).catch(() => undefined)} title="复制定义文本">
           复制
         </Button>
         {isView && (
-          <Button variant="outline" size="sm" className="h-7 shrink-0 text-[12px]" onClick={() => void previewData()}>
+          <Button variant="outline" size="sm" className="h-7 shrink-0 text-xs" onClick={() => void previewData()}>
             预览数据
           </Button>
         )}
         {isRoutine && !debugId && (
           <>
-            <Button size="sm" className="h-7 shrink-0 text-[12px]" onClick={() => void exec()} disabled={running} title="按右侧参数执行一次">
+            <Button size="sm" className="h-7 shrink-0 text-xs" onClick={() => void exec()} disabled={running} title="按右侧参数执行一次">
               ▶ 执行
             </Button>
-            <Button variant="outline" size="sm" className="h-7 shrink-0 text-[12px]" onClick={() => void dbgStart()} disabled={dbgBusy} title="启动 DBMS_DEBUG 调试（F8）">
+            <Button variant="outline" size="sm" className="h-7 shrink-0 text-xs" onClick={() => void dbgStart()} disabled={dbgBusy} title="启动 DBMS_DEBUG 调试（F8）">
               调试
             </Button>
           </>
         )}
         {isRoutine && debugId && (
           <>
-            <span className="shrink-0 rounded bg-warn/15 px-1.5 py-0.5 text-[10px] text-warning">● 调试中 第 {dbg?.line ?? 0} 行</span>
-            <Button variant="outline" size="sm" className="h-7 shrink-0 text-[12px]" onClick={() => void dbgStep('step')} disabled={dbgBusy} title="单步执行一行（F10）">
+            <span className="shrink-0 rounded bg-warn/15 px-1.5 py-0.5 text-2xs text-warning">● 调试中 第 {dbg?.line ?? 0} 行</span>
+            <Button variant="outline" size="sm" className="h-7 shrink-0 text-xs" onClick={() => void dbgStep('step')} disabled={dbgBusy} title="单步执行一行（F10）">
               单步
             </Button>
-            <Button variant="outline" size="sm" className="h-7 shrink-0 text-[12px]" onClick={() => void dbgStep('continue')} disabled={dbgBusy} title="运行到下一个断点（Shift+F8）">
+            <Button variant="outline" size="sm" className="h-7 shrink-0 text-xs" onClick={() => void dbgStep('continue')} disabled={dbgBusy} title="运行到下一个断点（Shift+F8）">
               继续
             </Button>
-            <Button variant="outline" size="sm" className="h-7 shrink-0 text-[12px]" onClick={() => void dbgStop()} title="结束调试并释放连接（Shift+F5）">
+            <Button variant="outline" size="sm" className="h-7 shrink-0 text-xs" onClick={() => void dbgStop()} title="结束调试并释放连接（Shift+F5）">
               结束
             </Button>
           </>
         )}
-        <Button size="sm" className="h-7 shrink-0 text-[12px]" onClick={() => void save()} disabled={saving} title="执行 DDL 重建对象（Ctrl/⌘+S）">
+        <Button size="sm" className="h-7 shrink-0 text-xs" onClick={() => void save()} disabled={saving} title="执行 DDL 重建对象（Ctrl/⌘+S）">
           {saving ? '保存中…' : '执行（保存定义）'}
         </Button>
     </>
@@ -394,7 +394,7 @@ export function RoutineStudio({
       <ErrorBox message={error} onRetry={() => void load()} />
     </div>
   ) : loading ? (
-    <div className="p-3 text-[length:calc(var(--pref-fs)*0.857)] text-muted-foreground">加载定义…</div>
+    <div className="p-3 text-[length:calc(var(--pref-fs)*0.95)] text-muted-foreground">加载定义…</div>
   ) : (
     <>
       <div ref={hostRef} className="min-h-0 flex-1" />
@@ -413,16 +413,16 @@ export function RoutineStudio({
             {isRoutine && (
               <div className="border-b border-border px-3.5 py-2.5">
                 <div className="mb-1.5 flex items-baseline gap-2">
-                  <span className="text-[length:calc(var(--pref-fs)*0.786)] font-medium text-foreground">参数</span>
-                  <span className="text-[10px] tabular-nums text-muted-foreground">{params.length} 个</span>
-                  <span className="ml-auto text-[10px] text-muted-foreground">留空 = NULL</span>
+                  <span className="text-[length:calc(var(--pref-fs)*0.9)] font-medium text-foreground">参数</span>
+                  <span className="text-2xs tabular-nums text-muted-foreground">{params.length} 个</span>
+                  <span className="ml-auto text-2xs text-muted-foreground">留空 = NULL</span>
                 </div>
                 {params.length === 0 ? (
-                  <div className="text-[11px] text-muted-foreground">无参数（或该连接不支持参数元数据）</div>
+                  <div className="text-2xs text-muted-foreground">无参数（或该连接不支持参数元数据）</div>
                 ) : (
                   <table className="w-full table-fixed">
                     <thead>
-                      <tr className="border-b border-border text-left text-[length:calc(var(--pref-fs)*0.714)] text-muted-foreground">
+                      <tr className="border-b border-border text-left text-[length:calc(var(--pref-fs)*0.82)] text-muted-foreground">
                         <th className="w-[32%] py-1 pr-2 font-normal">名称</th>
                         <th className="w-[38%] py-1 pr-2 font-normal">类型</th>
                         <th className="py-1 font-normal">方向 / 默认</th>
@@ -432,22 +432,22 @@ export function RoutineStudio({
                       {params.map((p) => (
                         <Fragment key={p.name}>
                           <tr className="border-b border-border/50 align-middle">
-                            <td className="max-w-0 truncate py-1 pr-2 font-mono text-[12px] font-medium text-foreground" title={p.name}>
+                            <td className="max-w-0 truncate py-1 pr-2 font-mono text-xs font-medium text-foreground" title={p.name}>
                               {p.name}
                             </td>
-                            <td className="max-w-0 truncate py-1 pr-2 font-mono text-[11px] text-muted-foreground" title={p.dataType}>
+                            <td className="max-w-0 truncate py-1 pr-2 font-mono text-2xs text-muted-foreground" title={p.dataType}>
                               {p.dataType}
                             </td>
                             <td className="py-1">
-                              <span className="rounded border border-border px-1 text-[9.5px] font-semibold leading-[14px] text-muted-foreground" title={p.mode}>
+                              <span className="rounded border border-border px-1 text-2xs font-semibold leading-[14px] text-muted-foreground" title={p.mode}>
                                 {p.mode}
                               </span>
-                              {p.hasDefault && <span className="ml-1 text-[9.5px] text-muted-foreground">DEFAULT</span>}
+                              {p.hasDefault && <span className="ml-1 text-2xs text-muted-foreground">DEFAULT</span>}
                             </td>
                           </tr>
                           {p.mode === 'OUT' ? (
                             <tr className="border-b border-border/50">
-                              <td colSpan={3} className="py-1 text-[10px] text-muted-foreground">
+                              <td colSpan={3} className="py-1 text-2xs text-muted-foreground">
                                 输出参数，执行后回填
                               </td>
                             </tr>
@@ -459,7 +459,7 @@ export function RoutineStudio({
                                   onChange={(e) => setArgs((a) => ({ ...a, [p.name]: e.target.value }))}
                                   onFocus={() => insertTextRef.current?.(p.name)}
                                   placeholder={p.required ? '必填' : '留空 = NULL'}
-                                  className="w-full rounded border border-border bg-background px-1.5 py-0.5 font-mono text-[11px] text-foreground outline-none focus:border-primary"
+                                  className="w-full rounded border border-border bg-background px-1.5 py-0.5 font-mono text-2xs text-foreground outline-none focus:border-primary"
                                 />
                               </td>
                             </tr>
@@ -475,13 +475,13 @@ export function RoutineStudio({
             {/* 返回 */}
             {isRoutine && retType && (
               <div className="border-b border-border px-3.5 py-2.5">
-                <div className="mb-1.5 text-[length:calc(var(--pref-fs)*0.786)] font-medium text-foreground">返回</div>
+                <div className="mb-1.5 text-[length:calc(var(--pref-fs)*0.9)] font-medium text-foreground">返回</div>
                 <div className="space-y-1">
-                  <div className="flex gap-2 text-[11px]">
+                  <div className="flex gap-2 text-2xs">
                     <span className="w-14 shrink-0 text-muted-foreground">类型</span>
                     <span className="min-w-0 break-all font-mono text-foreground">{retType}</span>
                   </div>
-                  <div className="flex gap-2 text-[11px]">
+                  <div className="flex gap-2 text-2xs">
                     <span className="w-14 shrink-0 text-muted-foreground">结果集</span>
                     <span className="min-w-0 text-foreground">{isSetof ? '是（返回集合）' : '否（标量函数）'}</span>
                   </div>
@@ -492,7 +492,7 @@ export function RoutineStudio({
             {/* 属性：语言 / 易变性 / 并行 / NULL 处理 / 安全声明（从 DDL 解析，解析不到就不显示） */}
             {isRoutine && (lang || volat || paral || strict || security) && (
               <div className="border-b border-border px-3.5 py-2.5">
-                <div className="mb-1.5 text-[length:calc(var(--pref-fs)*0.786)] font-medium text-foreground">属性</div>
+                <div className="mb-1.5 text-[length:calc(var(--pref-fs)*0.9)] font-medium text-foreground">属性</div>
                 <div className="space-y-1">
                   {[
                     ['语言', lang, false],
@@ -503,7 +503,7 @@ export function RoutineStudio({
                   ]
                     .filter(([, v]) => !!v)
                     .map(([label, v]) => (
-                      <div key={label as string} className="flex gap-2 text-[11px]">
+                      <div key={label as string} className="flex gap-2 text-2xs">
                         <span className="w-14 shrink-0 text-muted-foreground">{label}</span>
                         <span className="min-w-0 break-all font-mono text-foreground">{v as string}</span>
                       </div>
@@ -515,9 +515,9 @@ export function RoutineStudio({
             {/* 执行结果：OUT 回填 + DBMS_OUTPUT */}
             {isRoutine && (execErr || execOut) && (
               <div className="border-b border-border px-3.5 py-2.5">
-                {execErr && <div className="rounded border border-prod/40 bg-destructive/10 p-1.5 text-[11px] text-destructive">执行失败：{execErr}</div>}
+                {execErr && <div className="rounded border border-prod/40 bg-destructive/10 p-1.5 text-2xs text-destructive">执行失败：{execErr}</div>}
                 {execOut && (
-                  <div className="rounded border border-ok/30 bg-success/5 p-1.5 text-[11px]">
+                  <div className="rounded border border-ok/30 bg-success/5 p-1.5 text-2xs">
                     <div className="mb-1 text-success">✓ 执行成功（{execOut.elapsedMs} ms）</div>
                     {Object.keys(execOut.outputs).length > 0 && (
                       <table className="w-full">
@@ -532,7 +532,7 @@ export function RoutineStudio({
                       </table>
                     )}
                     {execOut.message && (
-                      <div className="mt-1.5 max-h-40 overflow-auto whitespace-pre-wrap rounded bg-background/60 p-1.5 font-mono text-[10px] leading-relaxed text-muted-foreground">{execOut.message}</div>
+                      <div className="mt-1.5 max-h-40 overflow-auto whitespace-pre-wrap rounded bg-background/60 p-1.5 font-mono text-2xs leading-relaxed text-muted-foreground">{execOut.message}</div>
                     )}
                   </div>
                 )}
@@ -542,15 +542,15 @@ export function RoutineStudio({
             {/* 调试变量面板 */}
             {isRoutine && (
               <div className="border-b border-border px-3.5 py-2.5">
-                <div className="mb-1.5 flex items-baseline gap-2 text-[length:calc(var(--pref-fs)*0.786)]">
+                <div className="mb-1.5 flex items-baseline gap-2 text-[length:calc(var(--pref-fs)*0.9)]">
                   <span className="font-medium text-foreground">调试 · 变量</span>
-                  {debugId && <span className="rounded bg-warn/15 px-1 text-[10px] text-warning">第 {dbg?.line ?? 0} 行</span>}
+                  {debugId && <span className="rounded bg-warn/15 px-1 text-2xs text-warning">第 {dbg?.line ?? 0} 行</span>}
                 </div>
-                {dbgErr && <div className="rounded border border-prod/40 bg-destructive/10 p-1.5 text-[11px] text-destructive">调试出错：{dbgErr}</div>}
+                {dbgErr && <div className="rounded border border-prod/40 bg-destructive/10 p-1.5 text-2xs text-destructive">调试出错：{dbgErr}</div>}
                 {!debugId && !dbgErr && (
-                  <div className="text-[11px] leading-relaxed text-muted-foreground">
+                  <div className="text-2xs leading-relaxed text-muted-foreground">
                     点击「🐛 调试」启动 DBMS_DEBUG 会话，单步执行时可看到每个变量的当前值。
-                    <div className="mt-1.5 rounded bg-warn/10 p-1.5 text-[10px] text-warning">
+                    <div className="mt-1.5 rounded bg-warn/10 p-1.5 text-2xs text-warning">
                       提示：过程需以调试权限编译 —— <code className="font-mono">alter {schema}.{name} debug</code>
                     </div>
                   </div>
@@ -558,16 +558,16 @@ export function RoutineStudio({
                 {debugId && dbg && (
                   <>
                     {dbg.finished ? (
-                      <div className="rounded border border-ok/30 bg-success/10 p-1.5 text-[11px] text-success">调试已结束（过程执行完毕）</div>
+                      <div className="rounded border border-ok/30 bg-success/10 p-1.5 text-2xs text-success">调试已结束（过程执行完毕）</div>
                     ) : dbg.variables.length === 0 ? (
-                      <div className="text-[11px] text-muted-foreground">当前作用域无可见变量</div>
+                      <div className="text-2xs text-muted-foreground">当前作用域无可见变量</div>
                     ) : (
                       <table className="w-full">
                         <tbody>
                           {dbg.variables.map((v) => (
                             <tr key={v.name} className="align-top">
-                              <td className="w-[42%] break-all pr-1.5 font-mono text-[11px] text-primary">{v.name}</td>
-                              <td className="break-all font-mono text-[11px] text-foreground">
+                              <td className="w-[42%] break-all pr-1.5 font-mono text-2xs text-primary">{v.name}</td>
+                              <td className="break-all font-mono text-2xs text-foreground">
                                 {v.value === null ? <i className="text-muted-foreground">NULL</i> : v.value === '' ? <i className="text-muted-foreground">('')</i> : v.value}
                               </td>
                             </tr>
@@ -575,7 +575,7 @@ export function RoutineStudio({
                         </tbody>
                       </table>
                     )}
-                    <div className="mt-2 flex gap-1.5 text-[10px] text-muted-foreground">
+                    <div className="mt-2 flex gap-1.5 text-2xs text-muted-foreground">
                       <kbd className="rounded border border-border px-1">F8</kbd> 调试
                       <kbd className="rounded border border-border px-1">F10</kbd> 单步
                       <kbd className="rounded border border-border px-1">Shift+F8</kbd> 继续
@@ -589,8 +589,8 @@ export function RoutineStudio({
             {/* 视图数据预览 */}
             {(preview || previewErr) && (
               <div className="px-3.5 py-2.5">
-                <div className="mb-1.5 text-[length:calc(var(--pref-fs)*0.786)] font-medium text-foreground">数据预览（最多 200 行）</div>
-                {previewErr ? <div className="text-[11px] text-destructive">{previewErr}</div> : preview ? <MiniGrid r={preview} /> : null}
+                <div className="mb-1.5 text-[length:calc(var(--pref-fs)*0.9)] font-medium text-foreground">数据预览（最多 200 行）</div>
+                {previewErr ? <div className="text-2xs text-destructive">{previewErr}</div> : preview ? <MiniGrid r={preview} /> : null}
               </div>
             )}
       </div>
@@ -623,7 +623,7 @@ export function RoutineStudio({
             editorHost
           ) : (
             <>
-              <div className="flex shrink-0 items-center gap-2.5 border-b border-border bg-muted px-3 py-1.5 text-[length:calc(var(--pref-fs)*0.714)] text-muted-foreground">
+              <div className="flex shrink-0 items-center gap-2.5 border-b border-border bg-muted px-3 py-1.5 text-[length:calc(var(--pref-fs)*0.82)] text-muted-foreground">
                 <span className="truncate font-mono" title={sig}>
                   {sig}
                 </span>
@@ -641,7 +641,7 @@ export function RoutineStudio({
 /** 极简结果网格（侧栏窄，列自适应 + 横向滚动） */
 function MiniGrid({ r }: { r: QueryResult }) {
   return (
-    <div className="overflow-x-auto text-[11px]">
+    <div className="overflow-x-auto text-2xs">
       <table className="w-full border-collapse">
         <thead>
           <tr>
@@ -664,7 +664,7 @@ function MiniGrid({ r }: { r: QueryResult }) {
           ))}
         </tbody>
       </table>
-      {r.rowCount > 200 && <div className="mt-1 text-[10px] text-muted-foreground">共 {r.rowCount} 行，仅显示前 200 行</div>}
+      {r.rowCount > 200 && <div className="mt-1 text-2xs text-muted-foreground">共 {r.rowCount} 行，仅显示前 200 行</div>}
     </div>
   );
 }

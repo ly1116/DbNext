@@ -81,9 +81,9 @@ export function GenerateSqlDialog({
         </DialogHeader>
 
         {loading ? (
-          <div className="p-6 text-center text-[12px] text-muted-foreground">读取列元数据…</div>
+          <div className="p-6 text-center text-xs text-muted-foreground">读取列元数据…</div>
         ) : cols.length === 0 ? (
-          <div className="p-6 text-center text-[12px] text-muted-foreground">没有读取到列信息</div>
+          <div className="p-6 text-center text-xs text-muted-foreground">没有读取到列信息</div>
         ) : (
           <Tabs defaultValue="select" className="flex min-h-0 flex-1 flex-col">
             <TabsList>
@@ -95,7 +95,7 @@ export function GenerateSqlDialog({
             </TabsList>
             {(['select', 'insert', 'update', 'delete', 'ddl'] as const).map((key) => (
               <TabsContent key={key} value={key} className="mt-2 flex min-h-0 flex-1 flex-col gap-2">
-                <pre className="min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-all rounded-md bg-muted/40 p-3 font-mono text-[12px] leading-5">{scripts[key]}</pre>
+                <pre className="min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-all rounded-md bg-muted/40 p-3 font-mono text-xs leading-5">{scripts[key]}</pre>
                 <div className="flex shrink-0 justify-end gap-2">
                   {onInsert && <Button variant="outline" size="sm" onClick={() => { onInsert(scripts[key]); onOpenChange(false); }}>插入编辑器</Button>}
                   <Button size="sm" onClick={() => void copy(key, scripts[key])}>{copied === key ? '已复制' : '复制'}</Button>

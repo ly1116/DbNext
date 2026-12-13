@@ -53,6 +53,12 @@ interface Managed {
 
 const managed = new Map<string, Managed>();
 
+/** 连接断开时的事务清理钩子（由 transaction.service 注册，避免循环依赖） */
+let txAbortHook: ((id: string) => void) | null = null;
+export function onConnectionLost(cb: (id: string) => void): void {
+  txAbortHook = cb;
+}
+
 /** 状态变化回调（由 IPC 层注入，用于推送渲染端） */
 let statusListener: ((id: string, status: ConnectionStatus) => void) | null = null;
 export function onStatusChange(cb: (id: string, status: ConnectionStatus) => void): void {
@@ -64,6 +70,10 @@ function setStatus(id: string, status: ConnectionStatus, error?: string): void {
   if (!m) return;
   m.status = status;
   m.error = error;
+  // 连接断开/出错时清理该连接的事务会话，避免悬挂 client 占用
+  if (status === 'disconnected' || status === 'error') {
+    try { txAbortHook?.(id); } catch { /* 清理失败不影响状态推送 */ }
+  }
   statusListener?.(id, status);
 }
 

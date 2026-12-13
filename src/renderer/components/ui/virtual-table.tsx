@@ -81,7 +81,7 @@ export function VirtualTable<T>({
       <table className="w-full table-fixed caption-bottom border-collapse text-sm">
         <thead
           className={cn(
-            'z-10 bg-muted text-[length:calc(var(--pref-fs)*0.786)]',
+            'z-10 bg-muted text-[length:calc(var(--pref-fs)*0.9)]',
             stickyHeader && 'sticky top-0',
           )}
         >
