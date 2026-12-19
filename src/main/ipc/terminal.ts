@@ -1,5 +1,5 @@
-import { BrowserWindow } from 'electron';
 import { handle } from './_shared';
+import { pushToRenderer } from './transport';
 import { IPC } from '@shared/ipc-channels';
 import { createTerminalSession, type TerminalSession } from '../services/ssh.service';
 
@@ -48,7 +48,7 @@ export function disposeTerminal(connectionId: string) {
 }
 
 export function registerTerminalIpc(): void {
-  handle(IPC.TERMINAL_CREATE, async (e, connectionId: string, opts, sessionKey = '0') => {
+  handle(IPC.TERMINAL_CREATE, async (_e, connectionId: string, opts, sessionKey = '0') => {
     // 每个 (连接, sessionKey) 一个独立 shell：多标签 = 多会话
     const key = termKey(connectionId, sessionKey);
     let entry = terminals.get(key);
@@ -82,9 +82,7 @@ export function registerTerminalIpc(): void {
         const t = terminals.get(key);
         if (!t || t.clientClosed) return;
         t.clientClosed = true;
-        for (const w of BrowserWindow.getAllWindows()) {
-          w.webContents.send(IPC.TERMINAL_CLOSED, { connectionId, sessionKey });
-        }
+        pushToRenderer(IPC.TERMINAL_CLOSED, { connectionId, sessionKey });
         // 远端 shell 已死，本条目无保留价值：直接回收，避免主进程/远端主机泄漏孤儿会话
         t.promise.then((s) => s.dispose()).catch(() => {});
         terminals.delete(key);
@@ -92,7 +90,7 @@ export function registerTerminalIpc(): void {
     }
     // 注册本订阅者，并回放首屏缓冲（哪怕订阅晚于首屏到达也补齐）
     const sub: TermSubscriber = {
-      send: (data) => e.sender.send(IPC.TERMINAL_DATA, { connectionId, sessionKey, data }),
+      send: (data) => pushToRenderer(IPC.TERMINAL_DATA, { connectionId, sessionKey, data }),
     };
     entry.subscribers.set(sessionKey, sub);
     sess.replay((backlog) => sub.send(backlog));

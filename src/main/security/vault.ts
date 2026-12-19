@@ -1,4 +1,4 @@
-import { safeStorage } from 'electron';
+import { safeStorage } from '@main/electron-shim';
 import { createLogger } from '../logger';
 
 /**

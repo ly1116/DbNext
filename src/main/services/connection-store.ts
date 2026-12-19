@@ -1,4 +1,4 @@
-import { app } from 'electron';
+import { app } from '@main/electron-shim';
 import { join } from 'node:path';
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import type { AiSettings, ConnectionConfig, ConnectionFolder, ConnectionSummary, GeneralPrefs, OtpEntry, OtpEntryView } from '@shared/types';

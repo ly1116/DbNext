@@ -1,5 +1,5 @@
-import { ipcMain, BrowserWindow } from 'electron';
 import { IPC } from '@shared/ipc-channels';
+import { pushToRenderer, unregisterAll } from './ipc/transport';
 import { createLogger } from './logger';
 import { initConnectionStore, initOtpStore } from './services/connection-store';
 import { onStatusChange } from './clients/manager';
@@ -34,9 +34,7 @@ export function registerIpc(): void {
   initOtpStore();
   onStatusChange((id, status) => {
     // 连接状态变化时广播给所有窗口，渲染端据此刷新连接树
-    for (const w of BrowserWindow.getAllWindows()) {
-      w.webContents.send(IPC.CONNECTION_STATUS, { id, status });
-    }
+    pushToRenderer(IPC.CONNECTION_STATUS, { id, status });
     // 连接断开：销毁其终端 shell，避免远端孤儿登录会话泄漏
     if (status === 'disconnected') disposeTerminal(id);
   });
@@ -58,5 +56,5 @@ export function registerIpc(): void {
 
 /** 反注册（测试/热重载用） */
 export function unregisterIpc(): void {
-  Object.values(IPC).forEach((ch) => ipcMain.removeHandler(ch));
+  Object.values(IPC).forEach((ch) => unregisterAll(ch));
 }

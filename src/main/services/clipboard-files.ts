@@ -223,9 +223,9 @@ export function readClipboardFilePaths(): string[] {
     }
   }
 
-  // 诊断日志（临时）：打印可用格式与解析结果，便于排查「剪贴板读不到文件」类问题
+  // 诊断日志（临时）：打印可用格式与解析结果；sidecar 模式下 stdout 专供协议帧，跳过
   // eslint-disable-next-line no-console
-  console.log('[DataRoost][clipboard] formats=', JSON.stringify(formats), '=> paths=', JSON.stringify([...results]));
+  if (process.env.DATAROOST_TRANSPORT !== 'sidecar') console.log('[DataRoost][clipboard] formats=', JSON.stringify(formats), '=> paths=', JSON.stringify([...results]));
 
   return [...results];
 }

@@ -1,4 +1,4 @@
-import { app, shell } from 'electron';
+import { app, shell } from '@main/electron-shim';
 import { join } from 'node:path';
 import { readdirSync, readFileSync, writeFileSync, mkdirSync, unlinkSync, existsSync, statSync } from 'node:fs';
 import type { DbScript } from '@shared/types';

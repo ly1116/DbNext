@@ -1,17 +1,23 @@
 import type { DataroostApi } from '@shared/api';
 import type { SyncAutoPush, QueryResult, ScriptResult } from '@shared/types';
 import { parseDangerousSqlError, type DangerousSqlInfo } from '@shared/dangerous-sql';
+import { isTauri, createTauriHost } from './tauri-bridge';
 
 /**
  * 渲染进程 API 封装。
  *
- * 优先调用主进程注入的 `window.dataroost`（Electron 环境，真实实现）。
- * 纯浏览器预览（`npm run web`）下无 preload，所有方法明确拒绝并提示「请使用桌面端」，
- * **不再返回任何 mock 假数据**——避免用假数据掩盖未连后端的事实。
+ * 运行环境自适应（换壳支持）：
+ * 1. Electron：优先 `window.dataroost`（preload 注入），行为零变化；
+ * 2. Tauri：检测 `window.__TAURI__`，用桥接层转成 `call` 命令发给 Node sidecar；
+ * 3. 纯浏览器预览（`npm run web`）：无后端，所有方法明确拒绝并提示「请使用桌面端」。
+ *
+ * **绝不返回 mock 假数据**——避免用假数据掩盖未连后端的事实。
  *
  * @since 0.1.0
  */
-const host = typeof window !== 'undefined' ? window.dataroost : undefined;
+const host: DataroostApi | undefined = typeof window === 'undefined'
+  ? undefined
+  : (window.dataroost ?? (isTauri() ? createTauriHost() : undefined));
 
 const NOT_DESKTOP = '当前为浏览器预览模式，无真实后端。请用桌面端（npm run electron:dev）连接服务器。';
 
@@ -216,7 +222,6 @@ const browserFallback: DataroostApi = {
  */
 function withDangerousGuard(base: DataroostApi): DataroostApi {
   if (!base.runSql) return base;
-  const wrapped = { ...base } as DataroostApi;
   const confirmDangerous = async (info: DangerousSqlInfo, retry: () => Promise<never | QueryResult | ScriptResult>) => {
     // 动态 import 避免循环依赖（PromptDialog → api）
     const { confirmDialog } = await import('@renderer/components/common/PromptDialog');
@@ -229,32 +234,41 @@ function withDangerousGuard(base: DataroostApi): DataroostApi {
     });
     return ok ? retry() : Promise.reject(new Error('已取消危险操作'));
   };
-  wrapped.runSql = async (connectionId, sql, db, confirmed) => {
-    try {
-      return await base.runSql(connectionId, sql, db, confirmed);
-    } catch (e) {
-      const info = parseDangerousSqlError(e);
-      // details 跨 IPC 丢失时 sql 为空，用本次调用实参补回，保证确认框能显示具体语句
-      if (info && !confirmed) {
-        const full = { ...info, sql: info.sql || sql };
-        return confirmDangerous(full, () => base.runSql(connectionId, sql, db, true)) as Promise<QueryResult>;
+  // 用 Proxy 包装而非 { ...base }：Tauri 的 host 是 Proxy（方法由 get 陷阱动态生成），
+  // 展开运算符只拷贝 ownKeys，会把所有方法丢掉导致 api.getVersion 等全部 undefined。
+  const overrides: Record<string, unknown> = {
+    runSql: async (connectionId: string, sql: string, db: string, confirmed: boolean) => {
+      try {
+        return await base.runSql(connectionId, sql, db, confirmed);
+      } catch (e) {
+        const info = parseDangerousSqlError(e);
+        // details 跨 IPC 丢失时 sql 为空，用本次调用实参补回，保证确认框能显示具体语句
+        if (info && !confirmed) {
+          const full = { ...info, sql: info.sql || sql };
+          return confirmDangerous(full, () => base.runSql(connectionId, sql, db, true)) as Promise<QueryResult>;
+        }
+        throw e;
       }
-      throw e;
-    }
-  };
-  wrapped.runScript = async (connectionId, script, db, confirmed) => {
-    try {
-      return await base.runScript(connectionId, script, db, confirmed);
-    } catch (e) {
-      const info = parseDangerousSqlError(e);
-      if (info && !confirmed) {
-        const full = { ...info, sql: info.sql || script };
-        return confirmDangerous(full, () => base.runScript(connectionId, script, db, true)) as Promise<ScriptResult>;
+    },
+    runScript: async (connectionId: string, script: string, db: string, confirmed: boolean) => {
+      try {
+        return await base.runScript(connectionId, script, db, confirmed);
+      } catch (e) {
+        const info = parseDangerousSqlError(e);
+        if (info && !confirmed) {
+          const full = { ...info, sql: info.sql || script };
+          return confirmDangerous(full, () => base.runScript(connectionId, script, db, true)) as Promise<ScriptResult>;
+        }
+        throw e;
       }
-      throw e;
-    }
+    },
   };
-  return wrapped;
+  return new Proxy(base, {
+    get(target, prop: string) {
+      if (prop in overrides) return overrides[prop];
+      return target[prop as keyof DataroostApi];
+    },
+  });
 }
 
 /** 对外暴露的统一 API（Electron 优先，浏览器诚实拒绝） */

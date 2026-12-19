@@ -1,4 +1,4 @@
-import { BrowserWindow } from 'electron';
+import { pushToRenderer } from '../ipc/transport';
 import { IPC } from '@shared/ipc-channels';
 import { createLogger } from '../logger';
 import type { SshInputRequest } from '@shared/types';
@@ -31,15 +31,11 @@ const TIMEOUT_MS = 180_000;
 /**
  * 向渲染端请求二次验证输入，返回用户填写的答案数组。
  *
- * @throws 当无可用窗口、用户取消、或超时时
+ * @throws 当用户取消或超时时
  */
 export function requestSshInput(base: Omit<SshInputRequest, 'requestId'>): Promise<string[]> {
   const requestId = `ssh2fa-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
   return new Promise<string[]>((resolve, reject) => {
-    const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];
-    if (!win) {
-      return reject(new Error('无可用窗口接收二次验证'));
-    }
     const timer = setTimeout(() => {
       pending.delete(requestId);
       reject(new Error('二次验证超时（>3 分钟），请重试连接'));
@@ -47,7 +43,7 @@ export function requestSshInput(base: Omit<SshInputRequest, 'requestId'>): Promi
     pending.set(requestId, { resolve, reject, timer });
 
     const payload: SshInputRequest = { ...base, requestId };
-    win.webContents.send(IPC.SSH_INPUT_REQUEST, payload);
+    pushToRenderer(IPC.SSH_INPUT_REQUEST, payload);
     logger.info(`请求二次验证输入: ${base.connectionName}`);
   });
 }

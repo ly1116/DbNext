@@ -1,6 +1,6 @@
 {
   "name": "dataroost",
-  "version": "0.2.1",
+  "version": "3.0.0",
   "description": "DataRoost — 跨平台桌面级一体化运维与数据库管理客户端（SSH + SFTP + SQL + Redis + AI）",
   "author": "ly1116 <ly1116@users.noreply.github.com>",
   "license": "MIT",
@@ -16,7 +16,12 @@
     "preview": "vite preview",
     "lint": "eslint . --ext .ts,.tsx --max-warnings 0",
     "typecheck": "tsc -b --force",
-    "dist": "npm run build && npm run build:main && electron-builder"
+    "dist": "npm run build && npm run build:main && electron-builder",
+    "build:sidecar": "node scripts/build-sidecar.mjs",
+    "sidecar:dev": "node scripts/sidecar-runner.cjs",
+    "tauri:dev": "npx tauri dev",
+    "prepare:runtime": "node scripts/prepare-tauri-runtime.mjs",
+    "tauri:build": "npm run build && npm run build:sidecar && npx tauri build"
   },
   "dependencies": {
     "electron-updater": "^6.8.9",
@@ -33,6 +38,7 @@
     "@monaco-editor/react": "^4.7.0",
     "@tanstack/react-table": "^8.21.3",
     "@tanstack/react-virtual": "^3.14.26",
+    "@tauri-apps/cli": "^2.13.1",
     "@types/node": "^20.14.0",
     "@types/react": "^18.3.3",
     "@types/react-dom": "^18.3.0",

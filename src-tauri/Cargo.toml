@@ -1,0 +1,25 @@
+[package]
+name = "dataroost"
+version = "3.0.0"
+description = "DataRoost - 一体化数据库运维客户端（Tauri 换壳 PoC）"
+authors = ["liyan"]
+edition = "2021"
+rust-version = "1.77.2"
+
+[lib]
+name = "dataroost_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+tauri-plugin-shell = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[features]
+default = ["custom-protocol"]
+custom-protocol = ["tauri/custom-protocol"]

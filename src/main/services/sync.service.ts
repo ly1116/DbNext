@@ -1,5 +1,6 @@
-import { app, BrowserWindow } from 'electron';
+import { app } from '@main/electron-shim';
 import { join } from 'node:path';
+import { pushToRenderer } from '../ipc/transport';
 import { readFileSync, writeFileSync, existsSync, mkdirSync, watch, type FSWatcher } from 'node:fs';
 import type {
   AiSettings,
@@ -390,9 +391,7 @@ function scheduleAutoPush(delayMs: number): void {
 
 /** 广播同步结果到所有窗口（渲染端据此刷新连接与偏好） */
 function broadcast(result: SyncResult): void {
-  for (const win of BrowserWindow.getAllWindows()) {
-    if (!win.isDestroyed()) win.webContents.send(IPC.SYNC_CHANGED, result);
-  }
+  pushToRenderer(IPC.SYNC_CHANGED, result);
 }
 
 /**

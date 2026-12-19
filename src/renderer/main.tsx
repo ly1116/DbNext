@@ -2,6 +2,7 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { flushSync } from 'react-dom';
 import App from './App';
+import { api } from './api';
 import './index.css';
 
 /**
@@ -42,12 +43,12 @@ flushSync(() => {
  */
 const notifyReady = () => {
   try {
-    const api = window.dataroost;
-    if (api && typeof api.notifyRendererReady === 'function') {
+    // 统一走 api（Electron 的 window.dataroost / Tauri 的 bridge 都会被正确分派）
+    if (typeof api.notifyRendererReady === 'function') {
       api.notifyRendererReady();
       console.info('[DataRoost] renderer-ready 已发送');
     } else {
-      console.info('[DataRoost] 无 preload，跳过 renderer-ready');
+      console.info('[DataRoost] 无后端桥接，跳过 renderer-ready');
     }
   } catch (e) {
     console.warn('[DataRoost] renderer-ready 发送失败', e);

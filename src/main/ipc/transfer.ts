@@ -1,4 +1,5 @@
 import { handle } from './_shared';
+import { pushToRenderer } from './transport';
 import { IPC } from '@shared/ipc-channels';
 import type { TransferTask, TransferDirection } from '@shared/types';
 import {
@@ -28,7 +29,6 @@ export function registerTransferIpc(): void {
    * run 同时收到进度回调与取消令牌；进度回调负责更新任务表并推送事件。
    */
   const trackTransfer = (
-    e: Electron.IpcMainInvokeEvent,
     direction: TransferDirection,
     remotePath: string,
     localPath: string,
@@ -54,7 +54,7 @@ export function registerTransferIpc(): void {
       registerStream: (stream) => state.streams.add(stream),
     };
     const push = () => {
-      e.sender.send(IPC.TRANSFER_PROGRESS, {
+      pushToRenderer(IPC.TRANSFER_PROGRESS, {
         id,
         localPath: t.localPath,
         remotePath: t.remotePath,
@@ -100,17 +100,17 @@ export function registerTransferIpc(): void {
       });
   };
 
-  handle(IPC.TRANSFER_UPLOAD, (e, connectionId: string, localPath: string, remotePath: string) =>
-    trackTransfer(e, 'upload', remotePath, localPath, connectionId, false,
+  handle(IPC.TRANSFER_UPLOAD, (_e, connectionId: string, localPath: string, remotePath: string) =>
+    trackTransfer('upload', remotePath, localPath, connectionId, false,
       (onProgress, ctl) => upload(connectionId, localPath, remotePath, onProgress, ctl)));
-  handle(IPC.TRANSFER_DOWNLOAD, (e, connectionId: string, remotePath: string, localPath: string) =>
-    trackTransfer(e, 'download', remotePath, localPath, connectionId, false,
+  handle(IPC.TRANSFER_DOWNLOAD, (_e, connectionId: string, remotePath: string, localPath: string) =>
+    trackTransfer('download', remotePath, localPath, connectionId, false,
       (onProgress, ctl) => download(connectionId, remotePath, localPath, onProgress, ctl)));
-  handle(IPC.TRANSFER_UPLOAD_DIR, (e, connectionId: string, localPath: string, remotePath: string) =>
-    trackTransfer(e, 'upload', remotePath, localPath, connectionId, true,
+  handle(IPC.TRANSFER_UPLOAD_DIR, (_e, connectionId: string, localPath: string, remotePath: string) =>
+    trackTransfer('upload', remotePath, localPath, connectionId, true,
       (onProgress, ctl) => uploadDir(connectionId, localPath, remotePath, onProgress, undefined, ctl)));
-  handle(IPC.TRANSFER_DOWNLOAD_DIR, (e, connectionId: string, remotePath: string, localPath: string) =>
-    trackTransfer(e, 'download', remotePath, localPath, connectionId, true,
+  handle(IPC.TRANSFER_DOWNLOAD_DIR, (_e, connectionId: string, remotePath: string, localPath: string) =>
+    trackTransfer('download', remotePath, localPath, connectionId, true,
       (onProgress, ctl) => downloadDir(connectionId, remotePath, localPath, onProgress, undefined, ctl)));
 
   handle(IPC.TRANSFER_LIST, (): TransferTask[] => [...transfers.values()]);
@@ -121,7 +121,7 @@ export function registerTransferIpc(): void {
    * 关键：即使 cancels 表里没有该任务（应用崩溃后遗留的僵尸任务，其传输 Promise 早已死亡），
    * 也必须把 transfers 里的记录标记为 cancelled 并推事件，否则 UI 的 X 按钮点了没反应。
    */
-  handle(IPC.TRANSFER_CANCEL, (e, id: string) => {
+  handle(IPC.TRANSFER_CANCEL, (_e, id: string) => {
     const state = cancels.get(id);
     if (state) {
       state.cancelled = true;
@@ -138,7 +138,7 @@ export function registerTransferIpc(): void {
     if (t && (t.status === 'active' || t.status === 'queued')) {
       t.status = 'cancelled';
       transfers.set(id, t);
-      e.sender.send(IPC.TRANSFER_PROGRESS, {
+      pushToRenderer(IPC.TRANSFER_PROGRESS, {
         id, localPath: t.localPath, remotePath: t.remotePath, direction: t.direction,
         transferred: t.transferred, total: t.total, status: 'cancelled',
       });

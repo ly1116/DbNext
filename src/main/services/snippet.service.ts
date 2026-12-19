@@ -1,4 +1,4 @@
-import { app } from 'electron';
+import { app } from '@main/electron-shim';
 import { join } from 'node:path';
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import type { SqlSnippet } from '@shared/types';

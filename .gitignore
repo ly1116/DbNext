@@ -4,7 +4,16 @@ node_modules/
 # 构建产物
 dist/
 dist-electron/
+dist-sidecar/
 release/
+
+# Tauri 构建产物
+src-tauri/target/
+src-tauri/gen/
+
+# Tauri sidecar 运行时（CI 打包前由 prepare-tauri-runtime.mjs 生成，含 Node 二进制+依赖，不入库）
+src-tauri/runtime/
+.runtime-tmp/
 
 # 日志与缓存
 *.log

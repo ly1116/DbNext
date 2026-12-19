@@ -1,4 +1,4 @@
-import { app } from 'electron';
+import { app } from '@main/electron-shim';
 import { join } from 'node:path';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, unlinkSync } from 'node:fs';
 

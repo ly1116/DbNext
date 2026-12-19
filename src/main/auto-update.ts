@@ -1,5 +1,6 @@
-import { app, BrowserWindow, shell } from 'electron';
+import { app, shell } from 'electron';
 import { autoUpdater } from 'electron-updater';
+import { pushToRenderer } from './ipc/transport';
 import { IPC } from '@shared/ipc-channels';
 import type { UpdateStatus } from '@shared/types';
 import { createLogger } from './logger';
@@ -32,9 +33,7 @@ let initialized = false;
 /** 渲染端订阅的更新状态（主 → 渲染 推送） */
 /** 把更新状态广播给所有窗口（渲染端 About 面板据此展示） */
 function broadcast(payload: UpdateStatus): void {
-  for (const w of BrowserWindow.getAllWindows()) {
-    w.webContents.send(IPC.UPDATE_STATUS, payload);
-  }
+  pushToRenderer(IPC.UPDATE_STATUS, payload);
 }
 
 /** 初始化自动更新：仅打包后启用；启动 3 秒后静默检查一次 */

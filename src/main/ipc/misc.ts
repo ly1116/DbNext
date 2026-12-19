@@ -1,5 +1,7 @@
-import { app, clipboard, dialog, BrowserWindow, shell } from 'electron';
+import { clipboard, dialog, BrowserWindow, shell } from 'electron';
+import { app } from '@main/electron-shim';
 import { handle } from './_shared';
+import { windowFromCtx } from './transport';
 import { IPC } from '@shared/ipc-channels';
 import type { SyncAutoPush } from '@shared/types';
 import { getSyncConfig, setSyncConfig, resetSyncConfig, pushSync, pullSync } from '../services/sync.service';
@@ -17,7 +19,7 @@ export function registerMiscIpc(): void {
   handle(IPC.FS_READ, (_e, path: string) => readText(path));
   handle(IPC.FS_WRITE, (_e, path: string, content: string) => writeText(path, content));
   handle(IPC.DIALOG_OPEN, (e, opts: { kind: 'file' | 'folder' | 'save'; title?: string; defaultPath?: string }) => {
-    const win = BrowserWindow.fromWebContents(e.sender) ?? undefined;
+    const win = windowFromCtx(e);
     if (opts.kind === 'save') {
       return dialog
         .showSaveDialog(win ?? BrowserWindow.getFocusedWindow() ?? (undefined as never), { title: opts.title, defaultPath: opts.defaultPath })
@@ -51,7 +53,7 @@ export function registerMiscIpc(): void {
   handle(IPC.SYNC_PULL, (_e, token?: string) => pullSync(token));
   // 真实窗口控制：最小化 / 最大化-还原 / 关闭（frameless 自绘标题栏用）
   handle(IPC.WINDOW_CONTROL, (e, action: 'minimize' | 'maximize' | 'close') => {
-    const win = BrowserWindow.fromWebContents(e.sender);
+    const win = windowFromCtx(e);
     if (!win) return;
     if (action === 'minimize') win.minimize();
     else if (action === 'maximize') (win.isMaximized() ? win.unmaximize() : win.maximize());
@@ -59,7 +61,7 @@ export function registerMiscIpc(): void {
   });
   // —— 原生窗口背景色跟随主题（frameless 窗口在 HTML 加载前的底色；浅色主题防白闪）——
   handle(IPC.WINDOW_SET_BG, (e, color: string) => {
-    const win = BrowserWindow.fromWebContents(e.sender);
+    const win = windowFromCtx(e);
     if (win && typeof color === 'string' && /^#[0-9a-fA-F]{6}$/.test(color)) win.setBackgroundColor(color);
   });
 
