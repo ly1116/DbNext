@@ -217,6 +217,13 @@ export function fmtDate(d: Date, dataType?: string): string {
 export function fmt(v: unknown, dataType?: string): string {
   if (v === null || v === undefined) return 'NULL';
   if (v instanceof Date) return Number.isNaN(v.getTime()) ? String(v) : fmtDate(v, dataType);
+  // 日期/时间类列：驱动或 IPC 序列化后，Date 常变成 ISO 字符串（如 2026-12-19T11:19:32.968Z），
+  // 直接 String() 会露出 T/Z 和毫秒，观感差。这里按字面解析后统一显示成 yyyy-MM-dd HH:mm:ss。
+  // 用 parseDateTimeStr 的「本地字面」语义（不换算时区），显示值与库里存的时间一致，避免"时间对不上"。
+  if (typeof v === 'string' && isDateTimeType(dataType)) {
+    const parsed = parseDateTimeStr(v);
+    if (parsed) return fmtDate(parsed.d, dataType);
+  }
   if (typeof v === 'object') return JSON.stringify(v);
   return String(v);
 }
@@ -244,9 +251,9 @@ export function isLongValue(v: unknown, maxChars = 300): boolean {
  * 与 fmt 的区别只在于 null 返回空串而非 "NULL" 字面量，避免复制进表格/SQL 时把空值变成文本 "NULL"。 */
 export function cellCopyText(v: unknown, dataType?: string): string {
   if (v === null || v === undefined) return '';
-  if (v instanceof Date) return Number.isNaN(v.getTime()) ? '' : fmtDate(v, dataType);
-  if (typeof v === 'object') return JSON.stringify(v);
-  return String(v);
+  // 与 fmt 完全一致（含日期时间字符串的格式化），仅 null 返回空串而非 "NULL"。
+  // 这样复制出来的值与界面显示一致，不会显示成 HH:mm:ss、复制却是 ISO 串。
+  return fmt(v, dataType);
 }
 
 /** 内联编辑器初始值：NULL 单元格以空串开局（空串提交即 NULL），避免把显示用的 "NULL" 字面量填进输入框当成文本写回 */
