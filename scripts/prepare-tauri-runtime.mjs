@@ -30,7 +30,10 @@ import { Readable } from 'node:stream';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(__dirname, '..');
-const RUNTIME = resolve(ROOT, 'src-tauri', 'runtime');
+// 允许本地验证时把产物写到临时目录，避免覆盖本机 PoC 的 runtime
+const RUNTIME = process.env.DATAROOST_RUNTIME_DIR
+  ? resolve(process.env.DATAROOST_RUNTIME_DIR)
+  : resolve(ROOT, 'src-tauri', 'runtime');
 const NODE_VERSION = 'v20.18.1';
 
 /** target -> { nodeDist 包名, 归档类型, 二进制相对路径, 输出文件名 } */
@@ -67,7 +70,25 @@ async function download() {
   if (!res.ok) throw new Error(`下载失败: HTTP ${res.status}`);
   mkdirSync(dirname(archive), { recursive: true });
   await pipeline(Readable.fromWeb(res.body), createWriteStream(archive));
-  console.log(`[prepare] 下载完成: ${(statSync(archive).size / 1024 / 1024).toFixed(1)} MB`);
+  const size = statSync(archive).size;
+  console.log(`[prepare] 下载完成: ${(size / 1024 / 1024).toFixed(1)} MB`);
+  // 校验文件头，防止 CDN 偶发返回 HTML 错误页却被当成正常包（解压时报莫名的 gzip/tar 错误）
+  const MAGIC = { 'tar.gz': [0x1f, 0x8b], 'tar.xz': [0xfd, 0x37, 0x7a, 0x58, 0x5a, 0x00], 'zip': [0x50, 0x4b] };
+  const head = readFileSync(archive).subarray(0, 8);
+  const expect = MAGIC[spec.ext];
+  if (!expect?.every((b, i) => head[i] === b)) {
+    throw new Error(`下载内容不是有效的 ${spec.ext}（文件头异常，疑似 CDN 返回错误页）: ${archive}`);
+  }
+}
+
+/** Windows: 用 PowerShell Expand-Archive 解压 zip，避免依赖未预装的 unzip */
+function extractZip(zipPath, outDir) {
+  const ps = [
+    '-NoProfile', '-Command',
+    `Expand-Archive -LiteralPath '${zipPath}' -DestinationPath '${outDir}' -Force`,
+  ];
+  const r = spawnSync('powershell', ps, { stdio: 'inherit', cwd: ROOT });
+  if (r.status !== 0) throw new Error(`Expand-Archive 失败 (exit ${r.status})`);
 }
 
 function extractNode() {
@@ -75,9 +96,14 @@ function extractNode() {
   rmSync(join(tmpRoot, 'extract'), { recursive: true, force: true });
   mkdirSync(join(tmpRoot, 'extract'), { recursive: true });
   if (spec.ext === 'zip') {
-    run('unzip', ['-q', archive, '-d', join(tmpRoot, 'extract')]);
+    // 用 Windows 自带的 PowerShell 解压，不依赖第三方 unzip
+    extractZip(archive, join(tmpRoot, 'extract'));
   } else {
-    run('tar', ['-xzf', archive, '-C', join(tmpRoot, 'extract')]);
+    // tar 的解压 flag 必须与下载文件的压缩格式一致：
+    //   tar.gz -> -xzf (gzip)   tar.xz -> -xJf (xz)
+    // 之前统一用 -xzf 解 xz 包，导致 CI 上 "gzip: stdin: not in gzip format"。
+    const flag = spec.ext === 'tar.xz' ? '-xJf' : '-xzf';
+    run('tar', [flag, archive, '-C', join(tmpRoot, 'extract')]);
   }
   const src = join(tmpRoot, 'extract', spec.pkg, spec.bin);
   if (!existsSync(src)) throw new Error(`解压后找不到 Node 二进制: ${src}`);
