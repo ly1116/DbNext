@@ -5,6 +5,10 @@
 /** @type {import('tailwindcss').Config} */
 export default {
   content: ['./index.html', './src/**/*.{ts,tsx}'],
+  // 主题切换由 applyUiTheme 在 <html> 挂/摘 .dark 类驱动（见 ui-themes.ts）。
+  // 必须显式声明 class 模式：Tailwind v3 默认是 media（跟随操作系统），
+  // 否则组件里写的 dark:bg-* 永远不会因应用内切换主题而生效。
+  darkMode: 'class',
   theme: {
     extend: {
       colors: {

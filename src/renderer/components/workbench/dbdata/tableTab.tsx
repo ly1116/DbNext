@@ -32,6 +32,12 @@ import { MockDataDialog } from './MockDataDialog';
 import { ColumnsView } from './tableTab.columns';
 import { IndexListView, ForeignKeyListView, TriggerListView, DdlView, AddIndexDialog, AddForeignKeyDialog, AddTriggerDialog } from './tableTab.schema';
 
+/** 子页签图标映射（v7 精致风：数据/列/索引/外键/触发器/SQL/信息） */
+const SUB_TAB_ICONS: Record<string, string> = {
+  data: 'table', columns: 'list', indexes: 'key', foreign: 'link',
+  triggers: 'bolt', ddl: 'code', info: 'info',
+};
+
 export function TableTab({ connId, db, pgDb, table, objectKind }: { connId: string; db?: string; pgDb?: string; table: string; objectKind?: 'table' | 'view' | 'mview' }) {
   const conn = useConnections((s) => s.connections.find((c) => c.id === connId));
   /** 只读模式来自「设置 → 数据库」的全局保护开关，是权限语义；主键有无只影响定位策略 */
@@ -1340,8 +1346,9 @@ export function TableTab({ connId, db, pgDb, table, objectKind }: { connId: stri
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      {/* 顶部「表名 + 子页签」条（设计稿同款：文字页签，激活项主题色文字 + 底部 2px 下划线） */}
-      <div className="flex h-[42px] shrink-0 items-center gap-1 border-b border-border bg-background px-3.5">
+      {/* 顶部「表名 + 子页签」条（v7 精致风：浅渐变底 + 图标页签 + 渐变下划线激活态） */}
+      <div className="relative flex h-[48px] shrink-0 items-center gap-2 border-b border-line bg-gradient-to-b from-panel to-panel2/50 px-4">
+        <span aria-hidden className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-accent via-accent/50 to-transparent" />
         {/* 表身份：渐变图标底片 + 库.表 */}
         <div
           className="flex min-w-0 items-center gap-2"
@@ -1351,17 +1358,17 @@ export function TableTab({ connId, db, pgDb, table, objectKind }: { connId: stri
               ? `主键 ${pkCols.join(', ')}`
               : '无主键：编辑时按全部列定位行（完全相同的行可能被一并修改）'}
         >
-          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-gradient-to-br from-primary to-primary/75 text-primary-foreground shadow-sm">
-            <Icon name="table-2" className="h-3.5 w-3.5" strokeWidth={2} />
+          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-accent to-accent2 text-white shadow-sm ring-1 ring-inset ring-white/20">
+            <Icon name={objectKind === 'view' || objectKind === 'mview' ? 'eye' : 'table'} className="h-[15px] w-[15px]" strokeWidth={2} />
           </span>
-          <span className="truncate text-[length:calc(var(--pref-fs)*1.02)] font-semibold tracking-wide text-foreground">
-            {db && <span className="font-normal text-muted-foreground">{db}.</span>}
+          <span className="truncate font-mono text-[length:calc(var(--pref-fs)*1.02)] font-semibold tracking-tight text-fg">
+            {db && <span className="font-normal text-dim">{db}.</span>}
             {table}
           </span>
           {/* 只读 = 全局权限保护开关，与有无主键无关 */}
           {readOnlyMode && (
             <span
-              className="shrink-0 rounded border border-border/70 px-1 text-[length:calc(var(--pref-fs)*0.95)] leading-4 text-muted-foreground"
+              className="shrink-0 rounded border border-line bg-panel2 px-1.5 py-px text-2xs leading-4 text-dim"
               title="全局只读模式已开启，可在 设置 → 数据库 中关闭"
             >
               只读
@@ -1369,46 +1376,48 @@ export function TableTab({ connId, db, pgDb, table, objectKind }: { connId: stri
           )}
         </div>
 
+        {/* 子页切换（数据 / 列 / 索引 / 外键 / 触发器 / SQL 预览 / 信息） */}
+        <div className="ml-2 flex h-full shrink-0 items-stretch gap-0.5">
+          {SUB_TABS.map((t) => {
+            const on = subTab === t.k;
+            return (
+              <button
+                key={t.k}
+                type="button"
+                onClick={() => setSubTab(t.k)}
+                title={t.label}
+                className={`relative flex h-full items-center gap-1.5 px-2.5 text-xs transition-colors ${
+                  on ? 'font-semibold text-accent' : 'font-normal text-dim hover:bg-accent/[0.07] hover:text-fg'
+                }`}
+              >
+                <Icon name={SUB_TAB_ICONS[t.k] ?? 'table'} className={`h-3.5 w-3.5 ${on ? 'text-accent' : 'text-dim2'}`} strokeWidth={1.9}  />
+                {t.label}
+                {on && <span aria-hidden className="absolute inset-x-1.5 bottom-0 h-[2.5px] rounded-t-full bg-gradient-to-r from-accent to-accent2 shadow-[0_-1px_6px_rgba(59,123,240,.5)]" />}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="min-w-0 flex-1" />
         {commitMsg && (
-          <span className="ml-1.5 min-w-0 truncate text-[length:calc(var(--pref-fs)*0.82)] text-muted-foreground" title={commitMsg}>
+          <span className="min-w-0 max-w-[36%] truncate rounded-md border border-line bg-panel2 px-2 py-0.5 text-2xs text-dim" title={commitMsg}>
             {commitMsg}
           </span>
         )}
-
-        {/* 子页切换（数据 / 列 / 索引 / 外键 / 触发器 / SQL 预览） */}
-        <div className="ml-3 flex h-full shrink-0 items-stretch gap-0.5">
-          {SUB_TABS.map((t) => (
-            <Button
-              key={t.k}
-              variant="ghost"
-              size="sm"
-              onClick={() => setSubTab(t.k)}
-              title={t.label}
-              className={`relative h-[30px] rounded-md px-2.5 py-0 text-xs transition-colors ${
-                subTab === t.k
-                  ? 'bg-primary/10 font-semibold text-primary'
-                  : 'font-normal text-muted-foreground hover:bg-muted hover:text-foreground'
-              }`}
-            >
-              {t.label}
-              {subTab === t.k && <span className="absolute inset-x-2.5 bottom-0 h-[2px] rounded-t-[2px] bg-primary" />}
-            </Button>
-          ))}
-        </div>
-
-        {/* 未提交改动徽标（设计稿放在表名条最右） */}
+        {/* 未提交改动徽标（v7：主题色 pill + 数字徽章） */}
         {editable && dirtyCount > 0 && (
-          <span className="ml-auto flex shrink-0 items-center gap-1.5 rounded-md border border-warning/30 bg-warning/10 px-2 py-0.5 text-2xs font-medium text-warning" title={`${dirtyCount} 处未提交改动，工具栏「提交」写入数据库`}>
+          <span className="flex shrink-0 items-center gap-1.5 rounded-full border border-accent/30 bg-accent/10 py-0.5 pl-2 pr-0.5 text-2xs font-medium text-accent" title={`${dirtyCount} 处未提交改动，工具栏「提交」写入数据库`}>
             <Icon name="warning-2" className="h-3 w-3"  />
-            {dirtyCount} 处未提交
+            未提交
+            <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 font-mono text-[10px] font-semibold tabular-nums text-white">{dirtyCount}</span>
           </span>
         )}
       </div>
 
       {subTab === 'data' ? (
         <>
-          {/* 数据工具条：条件/排序统一 chip 化（可点重编辑），操作按钮全部平铺；窄屏时横向滚动不遮挡 */}
-          <div className="flex h-11 shrink-0 items-center gap-1.5 overflow-x-auto border-b border-border bg-muted/20 px-4">
+          {/* 数据工具条（v7 精致风）：筛选组 / 数据操作 / 编辑操作 / 提交组，分组清晰 + 窄屏横向滚动 */}
+          <div className="flex h-[50px] shrink-0 items-center gap-1.5 overflow-x-auto border-b border-line bg-gradient-to-b from-panel2/70 to-panel2/30 px-4">
             {/* 条件区：已应用时显示 chip（点=重编辑，×=清除），否则显示 ＋条件 */}
             {hasWhere ? (
               <ConditionBuilder
@@ -1434,9 +1443,9 @@ export function TableTab({ connId, db, pgDb, table, objectKind }: { connId: stri
               >
                 <button
                   type="button"
-                  className={`inline-flex h-7 shrink-0 items-center gap-1 rounded-md border px-2 text-2xs font-medium shadow-sm transition-colors ${
+                  className={`inline-flex h-7 shrink-0 items-center gap-1 rounded-full border px-2.5 text-2xs font-medium shadow-sm transition-colors ${
                     filterScope === 'server'
-                      ? 'border-primary/40 bg-primary/10 text-primary hover:border-primary'
+                      ? 'border-accent/30 bg-accent/10 text-accent hover:border-accent/60'
                       : 'border-warning/40 bg-warning/10 text-warning hover:border-warning'
                   }`}
                   title={filterScope === 'server' ? '条件（数据库重查）· 点击编辑' : '条件（仅当前页）· 点击编辑'}
@@ -1455,7 +1464,7 @@ export function TableTab({ connId, db, pgDb, table, objectKind }: { connId: stri
                       setClientConds([]);
                       void reload(limit);
                     }}
-                    className="ml-0.5 text-muted-foreground hover:text-destructive"
+                    className="ml-0.5 text-dim hover:text-destructive"
                     title="清除条件"
                   >
                     ✕
@@ -1484,7 +1493,7 @@ export function TableTab({ connId, db, pgDb, table, objectKind }: { connId: stri
               >
                 <button
                   type="button"
-                  className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-dashed border-border px-2 text-2xs text-muted-foreground hover:border-primary hover:bg-primary/5 hover:text-primary"
+                  className="inline-flex h-7 shrink-0 items-center gap-1 rounded-full border border-dashed border-line2 bg-panel/60 px-2.5 text-2xs text-dim transition-colors hover:border-accent/60 hover:bg-accent/[0.08] hover:text-accent"
                   title="选择字段构建筛选条件（支持数据库重查 / 仅当前页）"
                 >
                   <Icon name="filter" className="h-3 w-3" strokeWidth={1.8} />
@@ -1507,7 +1516,7 @@ export function TableTab({ connId, db, pgDb, table, objectKind }: { connId: stri
               >
                 <button
                   type="button"
-                  className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-primary/40 bg-primary/10 px-2 text-2xs font-medium text-primary shadow-sm hover:border-primary"
+                  className="inline-flex h-7 shrink-0 items-center gap-1 rounded-full border border-accent/30 bg-accent/10 px-2.5 text-2xs font-medium text-accent shadow-sm hover:border-accent/60"
                   title="排序 · 点击编辑"
                 >
                   <Icon name="sort" className="h-3 w-3" strokeWidth={1.8} />
@@ -1523,7 +1532,7 @@ export function TableTab({ connId, db, pgDb, table, objectKind }: { connId: stri
                       filterRef.current.orderBy = '';
                       void reload(limit);
                     }}
-                    className="ml-0.5 text-muted-foreground hover:text-destructive"
+                    className="ml-0.5 text-dim hover:text-destructive"
                     title="清除排序"
                   >
                     ✕
@@ -1543,7 +1552,7 @@ export function TableTab({ connId, db, pgDb, table, objectKind }: { connId: stri
               >
                 <button
                   type="button"
-                  className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-dashed border-border px-2 text-2xs text-muted-foreground hover:border-primary hover:bg-primary/5 hover:text-primary"
+                  className="inline-flex h-7 shrink-0 items-center gap-1 rounded-full border border-dashed border-line2 bg-panel/60 px-2.5 text-2xs text-dim transition-colors hover:border-accent/60 hover:bg-accent/[0.08] hover:text-accent"
                   title="选择字段构建排序（支持多列升/降序）"
                 >
                   <Icon name="sort" className="h-3 w-3" strokeWidth={1.8} />
@@ -1553,25 +1562,25 @@ export function TableTab({ connId, db, pgDb, table, objectKind }: { connId: stri
             )}
 
             {/* 快捷搜索：在当前结果里全文过滤（与结构化条件叠加），带清除按钮 */}
-            <label className="flex h-7 w-[184px] shrink-0 items-center gap-1.5 rounded-md border border-transparent bg-muted px-2 text-muted-foreground transition-all focus-within:border-primary/30 focus-within:bg-background focus-within:shadow-[0_0_0_3px_hsl(var(--primary)/0.08)]">
+            <label className="flex h-[30px] w-[196px] shrink-0 items-center gap-1.5 rounded-lg border border-line bg-panel px-2.5 text-dim shadow-[inset_0_1px_2px_rgba(16,24,40,.03)] transition-all focus-within:border-accent/50 focus-within:bg-bg focus-within:shadow-[0_0_0_3px_rgba(59,123,240,.12)]">
               <Icon name="search-3" className="h-3.5 w-3.5 shrink-0" strokeWidth={1.9} />
               <Input
                 value={qf}
                 onChange={(e) => setQf(e.target.value)}
                 placeholder="在结果中搜索…"
-                className="h-7 min-w-0 flex-1 border-0 bg-transparent px-0 text-xs text-foreground shadow-none outline-none placeholder:text-muted-foreground focus-visible:ring-0"
+                className="h-7 min-w-0 flex-1 border-0 bg-transparent px-0 text-xs text-fg shadow-none outline-none placeholder:text-dim2 focus-visible:ring-0"
               />
               {qf && (
-                <button type="button" onClick={() => setQf('')} className="shrink-0 text-muted-foreground hover:text-destructive" title="清除搜索">✕</button>
+                <button type="button" onClick={() => setQf('')} className="shrink-0 text-dim hover:text-destructive" title="清除搜索">✕</button>
               )}
             </label>
 
             {/* 高频操作：导入 / 导出 / 刷新 */}
-            <span className="mx-0.5 h-4 w-px shrink-0 bg-border" />
+            <span className="mx-1 h-4 w-px shrink-0 bg-line" />
             <span className="relative">
               <TBtn label="导入" disabled={!editable} onClick={() => { setExportOpen(false); setImportOpen((o) => !o); }} icon={<><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><path d="m7 8 5-5 5 5" /><path d="M12 3v12" /></>} />
               {importOpen && (
-                <div className="absolute right-0 top-full z-50 mt-1 min-w-[156px] rounded-md border border-border bg-background p-1 shadow-xl">
+                <div className="absolute right-0 top-full z-50 mt-1 min-w-[156px] rounded-lg border border-line bg-panel p-1 shadow-xl">
                   {([
                     ['csv', 'CSV 文件', '.csv,.txt'],
                     ['tsv', 'TSV 文件', '.tsv,.txt'],
@@ -1588,7 +1597,7 @@ export function TableTab({ connId, db, pgDb, table, objectKind }: { connId: stri
                         input.accept = accept;
                         input.click();
                       }}
-                      className="h-auto w-full justify-start rounded px-2.5 py-1.5 text-left text-xs font-normal text-foreground"
+                      className="h-auto w-full justify-start rounded px-2.5 py-1.5 text-left text-xs font-normal text-fg"
                     >
                       {label}
                     </Button>
@@ -1600,14 +1609,14 @@ export function TableTab({ connId, db, pgDb, table, objectKind }: { connId: stri
             <span className="relative">
               <TBtn label="导出" onClick={() => { setImportOpen(false); setExportOpen((o) => !o); }} disabled={!result} icon={<><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><path d="m7 10 5 5 5-5" /><path d="M12 15V3" /></>} />
               {exportOpen && (
-                <div className="absolute right-0 top-full z-50 mt-1 min-w-[156px] rounded-md border border-border bg-background p-1 shadow-xl">
+                <div className="absolute right-0 top-full z-50 mt-1 min-w-[156px] rounded-lg border border-line bg-panel p-1 shadow-xl">
                   {([
                     ['csv', 'CSV（Excel 可开）'],
                     ['json', 'JSON 数据'],
                     ['insert', 'INSERT 语句'],
                     ['md', 'Markdown 表格'],
                   ] as const).map(([k, label]) => (
-                    <Button key={k} variant="ghost" size="sm" onClick={() => exportData(k)} className="h-auto w-full justify-start rounded px-2.5 py-1.5 text-left text-xs font-normal text-foreground">
+                    <Button key={k} variant="ghost" size="sm" onClick={() => exportData(k)} className="h-auto w-full justify-start rounded px-2.5 py-1.5 text-left text-xs font-normal text-fg">
                       {label}
                     </Button>
                   ))}
@@ -1618,7 +1627,7 @@ export function TableTab({ connId, db, pgDb, table, objectKind }: { connId: stri
             <TBtn label="模拟数据" onClick={() => setMockOpen(true)} disabled={!editable || !colMeta.length} icon={<><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1" /></>} />
 
             {/* 编辑类操作平铺（高频操作不藏菜单） */}
-            <span className="mx-0.5 h-4 w-px shrink-0 bg-border" />
+            <span className="mx-1 h-4 w-px shrink-0 bg-line" />
             <TBtn label="插入行" onClick={() => { setNewRows((r) => [...r, {}]); setNewRowAnchors((a) => [...a, selected]); }} icon={<><rect x="3" y="5" width="18" height="14" rx="1.5" /><path d="M12 9v6M9 12h6" /></>} />
             <TBtn
               label={deleteRowLabel}
@@ -1638,7 +1647,7 @@ export function TableTab({ connId, db, pgDb, table, objectKind }: { connId: stri
             />
             {editable && (
               <>
-                <span className="mx-0.5 h-4 w-px shrink-0 bg-border" />
+                <span className="mx-1 h-4 w-px shrink-0 bg-line" />
                 <TBtn label={`提交（${dirtyCount}）`} accent disabled={committing || dirtyCount === 0} onClick={() => void commit()} icon={<><path d="M5 13l4 4L19 7" /></>} />
                 <TBtn label="回滚" disabled={dirtyCount === 0} onClick={rollback} icon={<><path d="M9 14 4 9l5-5" /><path d="M4 9h10a6 6 0 0 1 6 6v1" /></>} />
               </>
@@ -1694,7 +1703,7 @@ export function TableTab({ connId, db, pgDb, table, objectKind }: { connId: stri
               return;
             }
           }}
-          className="min-h-0 flex-1 overflow-auto bg-background outline-none"
+          className="min-h-0 flex-1 overflow-auto bg-bg outline-none"
         >
           {error ? (
             <ErrorBox message={error} onRetry={() => void reload()} />
@@ -1761,7 +1770,7 @@ export function TableTab({ connId, db, pgDb, table, objectKind }: { connId: stri
               scrollRef={gridWrapRef}
             />
           ) : (
-            <div className="p-3 text-[length:calc(var(--pref-fs)*0.9)] text-muted-foreground">加载中…</div>
+            <div className="p-3 text-[length:calc(var(--pref-fs)*0.9)] text-dim">加载中…</div>
           )}
           {/* 数据网格值单元格右键菜单（置 NULL / 复制 / 粘贴 / 编辑） */}
           {gridCellMenu && (
@@ -1834,11 +1843,11 @@ export function TableTab({ connId, db, pgDb, table, objectKind }: { connId: stri
       ) : subTab === 'info' ? (
         /* 对象信息子页：大小/行数/引擎/字符集/列统计 + 表注释编辑 */
         <div className="flex min-h-0 flex-1 flex-col">
-          <div className="flex shrink-0 items-center gap-2 border-b border-border px-3 py-2">
-            <span className="text-2xs text-muted-foreground">表注释</span>
+          <div className="flex shrink-0 items-center gap-2 border-b border-line px-3 py-2">
+            <span className="text-2xs text-dim">表注释</span>
             <Input value={tableComment} onChange={(e) => setTableComment(e.target.value)} placeholder="输入表注释…" className="h-8 max-w-[420px] text-xs" />
             <Button size="sm" className="h-8" onClick={() => void saveTableComment()}>保存注释</Button>
-            {ddlMsg && <span className="text-2xs text-muted-foreground">{ddlMsg}</span>}
+            {ddlMsg && <span className="text-2xs text-dim">{ddlMsg}</span>}
           </div>
           <TableInfoPanel connId={connId} schema={db ?? ''} table={table} db={pgDb} kind={effKind ?? undefined} />
         </div>
@@ -1863,10 +1872,10 @@ export function TableTab({ connId, db, pgDb, table, objectKind }: { connId: stri
         </div>
       )}
 
-      {/* 底部状态条：已载入行数 + 翻页 + 每页 + 双击编辑提示 + 行列坐标 */}
-      <div className="flex h-9 shrink-0 items-center gap-2.5 border-t border-border bg-muted/30 px-3 text-[length:calc(var(--pref-fs)*0.82)] text-muted-foreground">
-        {/* 翻页导航（设计稿同款：首页 / 上一页 / 下一页） */}
-        <div className="flex items-center gap-0.5 rounded-md border border-border bg-background p-0.5 shadow-sm">
+      {/* 底部状态条（v7 精致风）：翻页组 / 数据状态组 / 右侧编辑提示，信息分组清晰 */}
+      <div className="flex h-9 shrink-0 items-center gap-3 border-t border-line bg-gradient-to-b from-panel to-panel2/60 px-3.5 text-[length:calc(var(--pref-fs)*0.82)] text-dim">
+        {/* 翻页导航（首页 / 上一页 / 下一页） */}
+        <div className="flex items-center gap-0.5 rounded-lg border border-line bg-bg p-0.5 shadow-sm">
           <Button variant="ghost" size="sm" className="h-5 w-5 px-0" onClick={() => void gotoTbPage(0)} disabled={loading || tbPage === 0} title="第一页">
             <Icon name="chevronLeft" className="h-3 w-3"  />
           </Button>
@@ -1877,7 +1886,7 @@ export function TableTab({ connId, db, pgDb, table, objectKind }: { connId: stri
             <Icon name="chevronLeft-3" className="h-3 w-3"  />
           </Button>
         </div>
-        <span className="flex items-center gap-1 text-muted-foreground">每页
+        <span className="flex items-center gap-1.5 whitespace-nowrap text-dim">每页
           <select
             value={limit}
             onChange={(e) => {
@@ -1885,20 +1894,22 @@ export function TableTab({ connId, db, pgDb, table, objectKind }: { connId: stri
               setLimit(lim);
               void reload(lim);
             }}
-            className="h-5 rounded border border-border bg-background px-1 font-mono text-2xs tabular-nums text-foreground outline-none focus:border-primary"
+            className="h-5 rounded border border-line bg-panel px-1 font-mono text-2xs tabular-nums text-fg outline-none focus:border-accent"
             title="结果行数上限（修改后立即重新查询）"
           >
             {LIMITS.map((l) => (
               <option key={l} value={l}>{l}</option>
             ))}
           </select>
-          行 · 第 {tbPage + 1} 页
+          行 · 第 <b className="font-mono font-semibold tabular-nums text-fg">{tbPage + 1}</b> 页
         </span>
         {subTab === 'data' && result ? (
           <>
-            <span className="shrink-0 tabular-nums">
-              已载入 <b className="font-semibold tabular-nums text-foreground">{viewRows.length}</b> 行
-              {loadingMore ? <span className="ml-1 text-muted-foreground">· 正在加载更多…</span> : null}
+            <span className="flex shrink-0 items-center gap-1.5 whitespace-nowrap tabular-nums">
+              已载入
+              <span className="rounded bg-accent/10 px-1.5 py-px font-mono font-semibold tabular-nums text-accent">{viewRows.length}</span>
+              行
+              {loadingMore ? <span className="text-dim">· 正在加载更多…</span> : null}
               {hasMore ? (
                 <Button
                   variant="outline"
@@ -1906,28 +1917,28 @@ export function TableTab({ connId, db, pgDb, table, objectKind }: { connId: stri
                   type="button"
                   onClick={() => void loadMore()}
                   disabled={loadingMore}
-                  className="ml-1 h-auto rounded-md border border-primary/30 bg-primary/5 px-1.5 py-0.5 text-2xs font-medium text-primary hover:bg-primary/15"
+                  className="ml-0.5 h-auto rounded-full border border-accent/30 bg-accent/5 px-2 py-0.5 text-2xs font-medium text-accent hover:bg-accent/15"
                   title="点击加载下一页（不依赖滚动自动加载）"
                 >
                   {loadingMore ? '加载中…' : '加载更多'}
                 </Button>
               ) : null}
-              {hasWhere || hasOrder || qf.trim() ? '（已筛选）' : ''}
-              {`, ${(result.elapsedMs / 1000).toFixed(3)}s`}
-              {fetchedAt ? ` · ${fetchedAt}` : ''}
+              {hasWhere || hasOrder || qf.trim() ? <span className="rounded bg-warning/10 px-1.5 py-px text-warning">已筛选</span> : null}
+              <span className="rounded border border-line bg-panel/70 px-1.5 py-px font-mono tabular-nums">{(result.elapsedMs / 1000).toFixed(3)}s</span>
+              {fetchedAt ? <span className="font-mono text-dim2">{fetchedAt}</span> : null}
             </span>
             <div className="ml-auto flex items-center gap-3">
               {selected != null && curCol ? (
-                <span className="shrink-0 tabular-nums">行 {viewRows.findIndex((e) => e.ri === selected) + 1}, 列 {colOrder(curCol) + 1}</span>
+                <span className="shrink-0 rounded border border-line bg-panel/70 px-1.5 py-px font-mono tabular-nums">行 {viewRows.findIndex((e) => e.ri === selected) + 1}, 列 {colOrder(curCol) + 1}</span>
               ) : (
-                <span className="flex items-center gap-1 text-success">
+                <span className="flex items-center gap-1.5 rounded-full bg-success/10 px-2 py-0.5 text-success">
                   <Icon name="edit" className="h-3 w-3" strokeWidth={1.8} />
                   双击单元格可直接编辑
                 </span>
               )}
-              <span className="h-3.5 w-px bg-border" />
+              <span className="h-3.5 w-px bg-line" />
               <Button
-                variant="ghost" size="sm" className="h-6 px-1.5"
+                variant="ghost" size="sm" className="h-6 gap-1 px-2 hover:bg-accent/10 hover:text-accent"
                 onClick={() => {
                   if (selected == null || !curCol) return;
                   const key = `${selected}::${curCol}`;

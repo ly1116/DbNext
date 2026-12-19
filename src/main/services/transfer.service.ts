@@ -1,5 +1,5 @@
 import { createReadStream, createWriteStream, mkdirSync, readdirSync, statSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { getSsh } from '../clients/manager';
 import { createAggregateProgress } from './transfer-progress';
 
@@ -102,7 +102,7 @@ function streamTransfer(
     ctl?.registerStream(dst);
     let transferred = 0;
     let settled = false;
-    let guard: ReturnType<typeof globalThis.setInterval> | undefined;
+    let guard: ReturnType<typeof globalThis.setInterval> | undefined = undefined;
     const fail = (err: Error): void => {
       if (settled) return;
       settled = true;
@@ -134,6 +134,132 @@ function streamTransfer(
     dst.once('finish', done);
     src.pipe(dst as NodeJS.WritableStream);
   });
+}
+
+/**
+ * 单文件分片并发上传参数：
+ * - 4MB 分片：足够小以快速铺满多通道，又不至于让单条 WRITE 请求过碎；
+ * - 4 个 worker：与目录传输并发数一致，受服务端 MaxSessions 约束；
+ * - 小于 8MB 不分片：open/close/rename 的固定开销大于收益。
+ */
+const PART_UPLOAD_CHUNK = 4 * 1024 * 1024;
+const PART_UPLOAD_WORKERS = 4;
+const PART_UPLOAD_MIN = 8 * 1024 * 1024;
+
+type Sftp = import('ssh2').SFTPWrapper;
+type SftpHandle = Buffer | string;
+
+function sftpOpen(sftp: Sftp, path: string, flags: string): Promise<SftpHandle> {
+  return new Promise((resolve, reject) => {
+    sftp.open(path, flags, (e, h) => (e ? reject(new Error(e.message)) : resolve(h)));
+  });
+}
+function sftpClose(sftp: Sftp, handle: SftpHandle): Promise<void> {
+  return new Promise((resolve) => {
+    sftp.close(handle, () => resolve());
+  });
+}
+function sftpWrite(sftp: Sftp, handle: SftpHandle, buffer: Buffer, position: number): Promise<void> {
+  return new Promise((resolve, reject) => {
+    sftp.write(handle, buffer, 0, buffer.length, position, (e) => (e ? reject(new Error(e.message)) : resolve()));
+  });
+}
+function sftpStatPath(sftp: Sftp, path: string): Promise<Record<string, unknown>> {
+  return new Promise((resolve, reject) => {
+    sftp.stat(path, (e, a) => (e ? reject(new Error(e.message)) : resolve(a as Record<string, unknown>)));
+  });
+}
+function sftpRenamePath(sftp: Sftp, from: string, to: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    sftp.rename(from, to, (e) => (e ? reject(new Error(e.message)) : resolve()));
+  });
+}
+function sftpUnlinkPath(sftp: Sftp, path: string): Promise<void> {
+  return new Promise((resolve) => {
+    sftp.unlink(path, () => resolve());
+  });
+}
+
+/**
+ * 单文件分片并发上传（Navicat / FileZilla 式）：
+ * 1) 在目标目录建隐藏临时文件；
+ * 2) 每个 worker 开独立 SFTP 通道并打开临时文件句柄，按分片序号读取本地对应字节段，
+ *    用 sftp.write 写到自己的 offset —— 分片区间互不重叠，服务端按请求 offset 落盘，可安全并发；
+ * 3) 全部写完 stat 校验大小，再 rename 成目标文件；失败/取消时删除临时文件，不留半成品。
+ * 传输途中临时名对目录浏览不可见，rename 为原子操作，避免远端看到半截 jar。
+ */
+async function uploadInParts(
+  connectionId: string,
+  localPath: string,
+  remotePath: string,
+  total: number,
+  onProgress: (transferred: number, total: number) => void,
+  ctl: TransferCtl | undefined,
+  mainSftp: Sftp,
+): Promise<void> {
+  const partCount = Math.ceil(total / PART_UPLOAD_CHUNK);
+  const dir = dirname(remotePath);
+  const base = basename(remotePath);
+  const tmp = `${dir === '.' ? '' : `${dir}/`}.${base}.sftppart-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+
+  let transferred = 0;
+  let aborted = false;
+  try {
+    // 预创建空临时文件（'w' 打开再关闭），供各 worker 以 'r+' 打开写各自区间
+    const h = await sftpOpen(mainSftp, tmp, 'w');
+    await sftpClose(mainSftp, h);
+
+    let nextPart = 0;
+    const worker = async (): Promise<void> => {
+      const sftp = await getSftp(connectionId);
+      attachCtl(sftp, ctl);
+      let handle: SftpHandle | undefined;
+      try {
+        handle = await sftpOpen(sftp, tmp, 'r+');
+        while (!aborted && !ctl?.cancelled()) {
+          const part = nextPart++;
+          if (part >= partCount) break;
+          const start = part * PART_UPLOAD_CHUNK;
+          const end = Math.min(start + PART_UPLOAD_CHUNK, total) - 1;
+          let position = start;
+          const rs = createReadStream(localPath, { start, end, highWaterMark: TX_CHUNK });
+          ctl?.registerStream(rs);
+          // for-await 自带背压：写完一块再读下一块，避免大文件读进内存堆积
+          for await (const raw of rs) {
+            if (aborted || ctl?.cancelled()) throw new TransferCancelledError();
+            const buf = raw as Buffer;
+            await sftpWrite(sftp, handle, buf, position);
+            position += buf.length;
+            transferred += buf.length;
+            onProgress(Math.min(transferred, total), total);
+          }
+        }
+      } catch (e) {
+        aborted = true; // 让其他 worker 尽快退出，避免继续写已判定失败的临时文件
+        throw e;
+      } finally {
+        if (handle) {
+          try { await sftpClose(sftp, handle); } catch { /* 通道已被取消 abort */ }
+        }
+        sftp.end();
+      }
+    };
+
+    // allSettled：即便某通道失败，也等其余通道收尾后再清理临时文件
+    const results = await Promise.allSettled(Array.from({ length: Math.min(PART_UPLOAD_WORKERS, partCount) }, () => worker()));
+    const failed = results.find((r): r is PromiseRejectedResult => r.status === 'rejected');
+    if (failed) throw failed.reason;
+    if (ctl?.cancelled()) throw new TransferCancelledError();
+
+    const attrs = await sftpStatPath(mainSftp, tmp);
+    const got = Number(attrs.size ?? -1);
+    if (got !== total) throw new Error(`分片合并校验失败：远端 ${got} 字节，源文件 ${total} 字节`);
+    await sftpRenamePath(mainSftp, tmp, remotePath);
+    onProgress(total, total);
+  } catch (e) {
+    try { await sftpUnlinkPath(mainSftp, tmp); } catch { /* 临时文件可能未创建成功，或通道已关闭 */ }
+    throw e;
+  }
 }
 
 /**
@@ -172,6 +298,17 @@ export async function upload(
       });
       probe.once('error', (e) => { if (!opened) { probe.destroy(); reject(new Error(`本地文件无法打开：${localPath}（${e.message}）。如文件来自照片图库/云盘占位文件，请先导出到普通文件夹再上传。`)); } });
     });
+    // ≥8MB 走分片并发：单条 SFTP 流的吞吐受 RTT 限制，多通道并发写不同 offset 可显著提速
+    if (total >= PART_UPLOAD_MIN) {
+      try {
+        await uploadInParts(connectionId, localPath, remotePath, total, onProgress, ctl, sftp);
+        return { id, total };
+      } catch (e) {
+        if (e instanceof TransferCancelledError || ctl?.cancelled()) throw e;
+        // 服务端不支持并发 offset 写等情况：临时文件已清理，回退单流上传保证兼容
+        onProgress(0, total);
+      }
+    }
     await streamTransfer(
       () => [createReadStream(localPath, { highWaterMark: TX_CHUNK }), streamsOf(sftp).createWriteStream(remotePath, { highWaterMark: TX_CHUNK })],
       total,

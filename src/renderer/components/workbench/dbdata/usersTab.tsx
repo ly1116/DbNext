@@ -977,15 +977,23 @@ export function TBtn({ label, onClick, disabled, danger, accent, icon }: { label
       onClick={onClick}
       disabled={disabled}
       title={label}
-      className={`inline-flex h-7 items-center gap-1 rounded-md px-2 text-[length:calc(var(--pref-fs)*0.9)] font-medium transition-all duration-150 ${
+      className={`group/tb inline-flex h-[30px] items-center gap-1.5 rounded-lg px-2.5 text-[length:calc(var(--pref-fs)*0.9)] font-medium transition-all duration-150 ${
         danger
-          ? 'border border-transparent text-destructive/90 hover:border-destructive/30 hover:bg-destructive/10 hover:text-destructive'
+          ? 'border border-destructive/25 bg-destructive/[0.06] text-destructive hover:border-destructive/45 hover:bg-destructive/[0.12] hover:shadow-[0_2px_7px_rgba(209,69,59,.16)]'
           : accent
-            ? 'border border-primary/80 bg-gradient-to-r from-primary to-primary/85 text-primary-foreground shadow-sm hover:brightness-110 hover:shadow'
-            : 'border border-transparent text-foreground/90 hover:border-border hover:bg-muted hover:text-foreground'
-      } disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-transparent disabled:hover:bg-transparent`}
+            ? 'border border-accent2/70 bg-gradient-to-br from-accent to-accent2 text-white shadow-[0_2px_8px_rgba(59,123,240,.28)] hover:brightness-110 hover:shadow-[0_4px_14px_rgba(59,123,240,.36)]'
+            : 'border border-line/70 bg-panel/70 text-fg2 hover:border-line2 hover:bg-panel hover:text-fg hover:shadow-[0_2px_7px_rgba(16,24,40,.07)]'
+      } disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-transparent disabled:hover:bg-transparent disabled:hover:shadow-none`}
     >
-      <IconBox className="h-3.5 w-3.5" viewBox="0 0 24 24" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">{icon}</IconBox>
+      <span className={`flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[5px] transition-colors ${
+        accent
+          ? 'bg-white/20 text-white'
+          : danger
+            ? 'bg-destructive/[0.12]'
+            : 'bg-muted/80 group-hover/tb:bg-accent/[0.12] group-hover/tb:text-accent'
+      }`}>
+        <IconBox className="h-3 w-3" viewBox="0 0 24 24" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">{icon}</IconBox>
+      </span>
       {label}
     </button>
   );

@@ -37,6 +37,8 @@ export function CreateTableDialog({ connectionId, preset, onClose, onCreated }: 
   const [origComment, setOrigComment] = useState('');
   const [comment, setComment] = useState('');
   const [pkCols, setPkCols] = useState<string[]>([]);
+  /** 编辑模式：加载时的原始主键快照，避免把所有列误判为「原有主键」 */
+  const [origPkCols, setOrigPkCols] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [options, setOptions] = useState<DbCreateOptions | null>(null);
@@ -174,11 +176,18 @@ export function CreateTableDialog({ connectionId, preset, onClose, onCreated }: 
 
     // 3) 主键变化 → DROP/ADD PRIMARY KEY（按方言）；重命名的主键列映射为新名
     const renames = new Map(origRows.filter((r) => curUids.has(r.uid)).map((r) => [r.name, columns.find((c) => c.uid === r.uid)?.name ?? r.name]));
-    const before = [...origMap.values()].filter((r) => curUids.has(r.uid)).map((r) => r.name);
+    const beforePk = origPkCols.map((n) => renames.get(n) ?? n);
     const afterPk = pkCols.map((n) => renames.get(n) ?? n);
-    const pkChanged = JSON.stringify([...before].sort()) !== JSON.stringify([...afterPk].sort());
+    const pkChanged = JSON.stringify([...beforePk].sort()) !== JSON.stringify([...afterPk].sort());
     if (pkChanged) {
-      for (const stmt of pkStatements(dialect, schema, table, afterPk, before.length > 0, afterPk.length > 0)) {
+      const hasPkBefore = beforePk.length > 0;
+      // PG/Vastbase 的主键约束名不一定是 <table>_pkey（Vastbase 常见 <table>_key），
+      // 直接硬编码 DROP 会报 "constraint ... does not exist"。先查真实名字再生成 DDL。
+      let pkName = `${table}_pkey`;
+      if (dialect === 'postgres' && hasPkBefore) {
+        pkName = (await findPgPkConstraintName(connectionId, db, schema, table)) ?? pkName;
+      }
+      for (const stmt of pkStatements(dialect, schema, table, afterPk, hasPkBefore, afterPk.length > 0, pkName)) {
         await api.runSql(connectionId, stmt, db);
       }
     }
@@ -207,7 +216,9 @@ export function CreateTableDialog({ connectionId, preset, onClose, onCreated }: 
           }));
           setColumns(rows);
           setOrigRows(rows);
-          setPkCols(cols.filter((c) => c.key === 'PRI').map((c) => c.name));
+          const loadedPk = cols.filter((c) => c.key === 'PRI').map((c) => c.name);
+          setPkCols(loadedPk);
+          setOrigPkCols(loadedPk);
         }
       });
       api
@@ -687,18 +698,45 @@ function pkList(dialect: string, cols: string[]): string {
   return cols.map(q).join(', ');
 }
 
-/** 主键变化时的 DDL 语句序列（hasPkBefore/hasPkAfter 决定 DROP/ADD） */
-function pkStatements(dialect: string, schema: string | undefined, table: string, pkCols: string[], hasPkBefore: boolean, hasPkAfter: boolean): string[] {
+/**
+ * 查询 PG/Vastbase 表上真实的主键约束名。
+ * Vastbase(openGauss) 的默认约束名是 <table>_key 而非 PG 的 <table>_pkey，
+ * 用户自建表也可能显式命名；硬编码名字 DROP 会报 "constraint ... does not exist"。
+ * 内省失败时返回 undefined，由调用方回退到 <table>_pkey。
+ */
+async function findPgPkConstraintName(connectionId: string, db: string | undefined, schema: string | undefined, table: string): Promise<string | undefined> {
+  try {
+    const sc = (schema?.trim() || 'public').replace(/'/g, "''");
+    const tb = table.replace(/'/g, "''");
+    const res = await api.runSql(
+      connectionId,
+      `SELECT c.conname AS pkname
+         FROM pg_constraint c
+         JOIN pg_class r ON r.oid = c.conrelid
+         JOIN pg_namespace n ON n.oid = r.relnamespace
+        WHERE c.contype = 'p' AND n.nspname = '${sc}' AND r.relname = '${tb}'
+        LIMIT 1`,
+      db,
+    );
+    const name = res.rows?.[0]?.pkname;
+    return typeof name === 'string' && name ? name : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** 主键变化时的 DDL 语句序列（hasPkBefore/hasPkAfter 决定 DROP/ADD；pkName 为已存在的真实约束名） */
+function pkStatements(dialect: string, schema: string | undefined, table: string, pkCols: string[], hasPkBefore: boolean, hasPkAfter: boolean, pkName: string): string[] {
   const t = qualifiedName(dialect, schema, table);
   const stmts: string[] = [];
   if (hasPkBefore && !hasPkAfter) {
-    stmts.push(dialect === 'postgres' ? `ALTER TABLE ${t} DROP CONSTRAINT "${table}_pkey";` : `ALTER TABLE ${t} DROP PRIMARY KEY;`);
+    stmts.push(dialect === 'postgres' ? `ALTER TABLE ${t} DROP CONSTRAINT "${pkName}";` : `ALTER TABLE ${t} DROP PRIMARY KEY;`);
   } else if (hasPkBefore && hasPkAfter) {
     if (dialect === 'mysql') stmts.push(`ALTER TABLE ${t} DROP PRIMARY KEY, ADD PRIMARY KEY (${pkList(dialect, pkCols)});`);
-    else if (dialect === 'postgres') stmts.push(`ALTER TABLE ${t} DROP CONSTRAINT "${table}_pkey", ADD CONSTRAINT "${table}_pkey" PRIMARY KEY (${pkList(dialect, pkCols)});`);
+    else if (dialect === 'postgres') stmts.push(`ALTER TABLE ${t} DROP CONSTRAINT "${pkName}", ADD CONSTRAINT "${pkName}" PRIMARY KEY (${pkList(dialect, pkCols)});`);
     else { stmts.push(`ALTER TABLE ${t} DROP PRIMARY KEY;`); stmts.push(`ALTER TABLE ${t} ADD PRIMARY KEY (${pkList(dialect, pkCols)});`); }
   } else if (!hasPkBefore && hasPkAfter) {
-    stmts.push(dialect === 'postgres' ? `ALTER TABLE ${t} ADD CONSTRAINT "${table}_pkey" PRIMARY KEY (${pkList(dialect, pkCols)});` : `ALTER TABLE ${t} ADD PRIMARY KEY (${pkList(dialect, pkCols)});`);
+    stmts.push(dialect === 'postgres' ? `ALTER TABLE ${t} ADD CONSTRAINT "${pkName}" PRIMARY KEY (${pkList(dialect, pkCols)});` : `ALTER TABLE ${t} ADD PRIMARY KEY (${pkList(dialect, pkCols)});`);
   }
   return stmts;
 }

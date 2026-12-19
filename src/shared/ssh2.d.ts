@@ -33,6 +33,15 @@ declare module 'ssh2' {
     /** 打开文件（flags 同 fs.open，如 'w' 创建/清空），返回句柄 */
     open(path: string, flags: string, cb: (err: Error | undefined, handle: Buffer | string) => void): void;
     close(handle: Buffer | string, cb: (err?: Error) => void): void;
+    /** 按指定远端偏移写入（分片并发上传的核心：每个 WRITE 请求自带 position） */
+    write(
+      handle: Buffer | string,
+      buffer: Buffer,
+      offset: number,
+      length: number,
+      position: number,
+      cb: (err?: Error) => void,
+    ): void;
     fastPut(localPath: string, remotePath: string, opts: unknown, cb: (err?: Error) => void): void;
     fastGet(remotePath: string, localPath: string, opts: unknown, cb: (err?: Error) => void): void;
     end(): void;

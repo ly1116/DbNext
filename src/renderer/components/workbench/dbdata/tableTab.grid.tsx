@@ -37,7 +37,7 @@ export function RecordDetailView({ columns, pkCols, comments, rows, ri, edits, d
   const [cellMenu, setCellMenu] = useState<{ x: number; y: number; col: string; isNull: boolean } | null>(null);
   const ent = rows.find(({ ri: r }) => r === ri);
   if (!ent) {
-    return <div className="p-3 text-[length:calc(var(--pref-fs)*0.9)] text-muted-foreground">该行已不在当前筛选/排序结果中（按 Tab 返回表格）。</div>;
+    return <div className="p-3 text-[length:calc(var(--pref-fs)*0.9)] text-dim">该行已不在当前筛选/排序结果中（按 Tab 返回表格）。</div>;
   }
 
   const copyText = (s: string) => {
@@ -78,18 +78,18 @@ export function RecordDetailView({ columns, pkCols, comments, rows, ri, edits, d
   return (
     <div className="p-2">
       <div className="mb-1.5 flex items-center gap-2">
-        <span className="rounded bg-primary/20 px-1.5 text-[length:calc(var(--pref-fs)*0.82)] text-primary">记录视图 · 第 {ri + 1} 行</span>
+        <span className="rounded bg-accent/15 px-1.5 text-[length:calc(var(--pref-fs)*0.82)] font-medium text-accent">记录视图 · 第 {ri + 1} 行</span>
         {deleted && <span className="text-[length:calc(var(--pref-fs)*0.82)] text-destructive">已标记删除</span>}
-        {!editable && <span className="text-[length:calc(var(--pref-fs)*0.82)] text-muted-foreground">只读模式</span>}
-        <Button variant="outline" size="sm" onClick={onBack} className="ml-auto h-auto rounded border-border px-1.5 py-px text-[length:calc(var(--pref-fs)*0.82)] text-muted-foreground" title="返回表格（也可按 Tab）">
+        {!editable && <span className="text-[length:calc(var(--pref-fs)*0.82)] text-dim">只读模式</span>}
+        <Button variant="outline" size="sm" onClick={onBack} className="ml-auto h-auto rounded border-line px-1.5 py-px text-[length:calc(var(--pref-fs)*0.82)] text-dim" title="返回表格（也可按 Tab）">
           返回表格 (Tab)
         </Button>
       </div>
       <table className="w-full border-collapse text-[length:calc(var(--pref-fs)*0.9)]">
         <thead className="sticky top-0 z-10">
-          <tr className="bg-muted">
-            <th className="w-40 border-b-2 border-r border-border px-2 py-1 text-left font-medium text-foreground">字段</th>
-            <th className="border-b-2 border-border px-2 py-1 text-left font-medium text-foreground">值</th>
+          <tr className="bg-gradient-to-b from-panel2 to-panel3">
+            <th className="w-56 border-b-2 border-r border-line px-2 py-1.5 text-left font-medium text-fg2">字段</th>
+            <th className="border-b-2 border-line px-2 py-1.5 text-left font-medium text-fg2">值</th>
           </tr>
         </thead>
         <tbody>
@@ -99,20 +99,27 @@ export function RecordDetailView({ columns, pkCols, comments, rows, ri, edits, d
             const isNull = raw === null || raw === undefined;
             const isEditing = editing?.ri === ri && editing.col === c.name;
             return (
-              <tr key={c.name} className="hover:bg-[rgb(255_255_255_/_0.03)]">
+              <tr key={c.name} className="hover:bg-hover/40">
                 <td
-                  className="whitespace-nowrap border-b border-r border-border bg-background px-2 py-1 align-top"
+                  className="w-56 border-b border-r border-line bg-panel px-2 py-1.5 align-top"
                   title={comments?.[c.name] ? `${c.name} · ${comments[c.name]}` : `${c.name}${c.dataType ? ` · ${c.dataType}` : ''}`}
                 >
                   <span className="flex items-center gap-1">
                     <ColTypeIcon dataType={c.dataType} isPk={pkCols.includes(c.name)} />
-                    <span className="font-medium text-foreground">{c.name}</span>
-                    {pkCols.includes(c.name) && <span className="text-2xs text-warning">PK</span>}
-                    {c.dataType && <span className="text-2xs text-muted-foreground">{c.dataType}</span>}
+                    <span className="font-medium text-fg">{c.name}</span>
+                    {pkCols.includes(c.name) && (
+                      <span className="rounded border border-warn/30 bg-warn/10 px-1 text-2xs leading-4 text-warn">PK</span>
+                    )}
+                    {c.dataType && <span className={`rounded border px-1 text-2xs leading-4 ${typeTagTone(c.dataType)}`}>{c.dataType}</span>}
                   </span>
+                  {comments?.[c.name] && (
+                    <span className="mt-1 block max-w-[300px] whitespace-normal break-words text-2xs leading-snug text-dim" title={comments[c.name]}>
+                      {comments[c.name]}
+                    </span>
+                  )}
                 </td>
                 <td
-                  className="relative border-b border-border px-2 py-1 text-left"
+                  className="relative border-b border-line px-2 py-1.5 text-left"
                   onDoubleClick={() => editable && onCellDblClick(ri, c.name)}
                   onContextMenu={(e) => {
                     e.preventDefault();
@@ -155,13 +162,13 @@ export function RecordDetailView({ columns, pkCols, comments, rows, ri, edits, d
                             onCommitShortcut();
                           }
                         }}
-                        className="w-full bg-background px-1 py-0.5 text-left text-[length:calc(var(--pref-fs)*0.9)] text-foreground outline-none"
+                        className="w-full bg-panel px-1 py-0.5 text-left text-[length:calc(var(--pref-fs)*0.9)] text-fg outline-none"
                       />
                     )
                   ) : isNull ? (
-                    <span className="italic text-muted-foreground">(Null)</span>
+                    <span className="italic text-dim">(Null)</span>
                   ) : (
-                    <span className={`block whitespace-pre-wrap break-all text-foreground ${edits[key] !== undefined ? 'bg-warning/25' : ''}`}>{fmt(raw, c.dataType)}</span>
+                    <span className={`block whitespace-pre-wrap break-all text-fg ${edits[key] !== undefined ? 'bg-warn/20' : ''}`}>{fmt(raw, c.dataType)}</span>
                   )}
                 </td>
               </tr>
@@ -172,6 +179,16 @@ export function RecordDetailView({ columns, pkCols, comments, rows, ri, edits, d
       {cellMenu && <ContextMenu x={cellMenu.x} y={cellMenu.y} items={buildCellMenu()} onClose={() => setCellMenu(null)} />}
     </div>
   );
+}
+
+/** 表头「数据类型」小标签的语义配色（统一令牌，深浅主题自适应；纯展示，不影响列宽测量） */
+function typeTagTone(dt?: string): string {
+  const t = (dt ?? '').trim().toLowerCase();
+  if (/bool/.test(t)) return 'border-ok/30 bg-ok/10 text-ok';
+  if (/int|dec|num|float|double|real|numeric|money/.test(t)) return 'border-accent/30 bg-accent/10 text-accent';
+  if (/date|time|timestamp/.test(t)) return 'border-warn/30 bg-warn/10 text-warn';
+  if (/json|blob|binary|bytea|clob|text/.test(t)) return 'border-purple/30 bg-purple/10 text-purple';
+  return 'border-line2 bg-panel/80 text-fg2';
 }
 
 /* 列宽自适应测量：用 canvas 按真实网格字号测算文本像素宽，
@@ -208,10 +225,10 @@ export const GridCell = memo(function GridCell({
   const h = handlersRef.current;
   const isNull = value === null || value === undefined;
   const longVal = !isNull && isLongValue(value);
-  const cellBg = isCurCell || isCellSel ? 'bg-primary/10' : '';
+  const cellBg = isCurCell || isCellSel ? 'bg-accent/[0.13]' : '';
   return (
     <td
-      className={`relative cursor-cell border-b border-border border-r border-border/55 px-2.5 py-[6px] ${cellBg} text-left text-foreground ${isCurCell && !isEditing ? 'shadow-[inset_0_0_0_1.5px_hsl(var(--primary))]' : ''}`}
+      className={`relative cursor-cell border-b border-line/70 border-r border-line/40 px-2.5 py-[6px] ${cellBg} text-left text-fg transition-colors ${isCurCell && !isEditing ? 'shadow-[inset_0_0_0_1.5px_rgb(var(--c-accent))]' : ''}`}
       onMouseDown={(e) => {
         // 编辑器内部点击（含 portal 到 body 的日历弹层）不触发选区/抢焦点
         if ((e.target as HTMLElement).closest('[data-dt-cell-editor]')) return;
@@ -236,11 +253,11 @@ export const GridCell = memo(function GridCell({
         </button>
       ) : (
         <span
-          className={`${isEditing ? 'invisible' : ''} ${isNull ? 'italic text-muted-foreground' : 'block truncate'}`}
+          className={`${isEditing ? 'invisible' : ''} ${isNull ? 'italic text-dim/55' : 'block truncate'}`}
           title={longVal ? '内容较长已省略显示 · 双击查看/编辑完整内容，复制仍为完整值' : undefined}
         >
           {isNull ? 'NULL' : fmtPreview(value, c.dataType)}
-          {longVal && <span className="ml-1 text-2xs text-primary">⋯</span>}
+          {longVal && <span className="ml-1 text-2xs text-accent">⋯</span>}
         </span>
       )}
       {isEditing && (
@@ -298,17 +315,20 @@ export const GridRow = memo(function GridRow({
   handlersRef: MutableRefObject<GridHandlers>;
 }) {
   const h = handlersRef.current;
+  // 斑马纹按展示行号奇偶（而非原始 ri），筛选/排序后仍逐行交替；选中/脏行优先级更高
+  const zebra = rowNumber % 2 === 0 ? 'bg-hover/[0.4]' : '';
+  const rowBg = isDirty && !isSel ? 'bg-warning/[0.16]' : isSel ? 'bg-accent/[0.07]' : zebra;
   return (
-    <tr data-grid-row data-ri={ri} className={`group ${deleted ? 'opacity-40 line-through' : ''} ${isDirty && !isSel ? 'bg-warning/20' : 'hover:bg-secondary/60'}`}>
+    <tr data-grid-row data-ri={ri} className={`group ${deleted ? 'opacity-40 line-through' : ''} ${rowBg} hover:bg-hover/70`}>
       <td
-        className={`cursor-pointer border-b border-r border-border bg-muted px-1 py-[6px] group-hover:bg-secondary text-right ${isAnchor ? 'font-semibold text-primary' : isSel ? 'text-foreground' : 'text-muted-foreground'}`}
+        className={`cursor-pointer border-b border-r border-line bg-panel2/70 px-1 py-[6px] text-right font-mono text-2xs tabular-nums transition-colors group-hover:bg-accent/10 ${isAnchor ? 'font-semibold text-accent shadow-[inset_2px_0_0_rgb(var(--c-accent))]' : isSel ? 'text-fg' : 'text-dim'}`}
         onMouseDown={(e) => { e.stopPropagation(); h.onGutterMouseDown(ri, e); }}
         onMouseEnter={() => h.onGutterMouseEnter(ri)}
         title="点击/拖拽选中该行（可沿行号栏上下拖拽多选整行）；标记删除请用工具栏「删除选中行」按钮；选中后按 Tab 切换记录视图"
       >
         {rowNumber}
       </td>
-      {leftPadCols > 0 && <td colSpan={leftPadCols} aria-hidden className="border-b border-border p-0" />}
+      {leftPadCols > 0 && <td colSpan={leftPadCols} aria-hidden className="border-b border-line p-0" />}
       {columns.map((c) => {
         const key = `${ri}::${c.name}`;
         const orig = row[c.name];
@@ -327,7 +347,7 @@ export const GridRow = memo(function GridRow({
           />
         );
       })}
-      {rightPadCols > 0 && <td colSpan={rightPadCols} aria-hidden className="border-b border-border p-0" />}
+      {rightPadCols > 0 && <td colSpan={rightPadCols} aria-hidden className="border-b border-line p-0" />}
     </tr>
   );
 });
@@ -685,14 +705,14 @@ export function EditableGrid({
       </colgroup>
       <thead className="sticky top-0 z-10">
         {/* 表头：图标 + 列名，点击排序（asc → desc → 取消） */}
-        <tr className="bg-muted">
+        <tr className="bg-gradient-to-b from-panel2 via-panel2 to-panel2/60 shadow-[inset_0_2px_0_rgba(59,123,240,.10)]">
           <th
-            className="w-11 cursor-pointer select-none border-b border-r border-border bg-muted/80 px-1 py-[7px] text-right font-mono text-muted-foreground hover:bg-secondary"
+            className="w-11 cursor-pointer select-none border-b-2 border-r border-line2 bg-panel2/90 px-1 py-[7px] text-right font-mono text-2xs text-dim hover:bg-accent/10 hover:text-accent"
             onMouseDown={(e) => onGutterMouseDown(-1, e)}
             onMouseEnter={() => onGutterMouseEnter(-1)}
             title="点击/拖拽选中所有行"
           >#</th>
-          {leftPadCols > 0 && <th colSpan={leftPadCols} aria-hidden className="border-b border-r border-border bg-muted p-0" />}
+          {leftPadCols > 0 && <th colSpan={leftPadCols} aria-hidden className="border-b border-r border-line bg-panel2 p-0" />}
           {visCols.map((c) => {
             const isSorted = sort?.col === c.name;
             const isColSel = selCols.has(c.name);
@@ -703,19 +723,22 @@ export function EditableGrid({
                 onMouseDown={(e) => onHeaderMouseDown(c.name, e)}
                 onMouseEnter={() => onHeaderMouseEnter(c.name)}
                 title={`${c.name}${comments?.[c.name] ? ` · ${comments[c.name]}` : c.dataType ? ` · ${c.dataType}` : ''}${c.nullable === false ? ' · NOT NULL' : ''}（点击排序；拖拽可选中多列；拖动列右边缘可调整列宽）`}
-                className={`relative cursor-pointer select-none whitespace-nowrap border-b border-r border-border px-2.5 py-[7px] text-2xs font-semibold ${isColSel ? 'bg-primary/10' : 'bg-muted/80 hover:bg-secondary'} ${isSorted ? 'text-primary shadow-[inset_0_-2px_0_hsl(var(--primary))]' : 'text-foreground'}`}
+                className={`group/th relative cursor-pointer select-none whitespace-nowrap border-b-2 border-r border-line2 px-2.5 py-[7px] text-2xs font-semibold transition-colors ${isColSel ? 'bg-accent/[0.14]' : 'hover:bg-accent/[0.07]'} ${isSorted ? 'text-accent' : 'text-fg'}`}
               >
+                {isSorted && <span aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] bg-gradient-to-r from-accent to-accent2" />}
                 <div className="flex min-w-0 flex-col items-start gap-[3px] leading-tight">
                   <span className="flex w-full min-w-0 items-center gap-1">
-                    <span className="min-w-0 truncate" title={c.name}>{c.name}</span>
+                    <span className="min-w-0 truncate font-semibold tracking-tight" title={c.name}>{c.name}</span>
                     {pkCols.includes(c.name) && (
-                      <Icon name="key" className="h-2.5 w-2.5 shrink-0 text-success"  />
+                      <span className="inline-flex h-[13px] w-[13px] shrink-0 items-center justify-center rounded-[3px] bg-warn/15" title="主键">
+                        <Icon name="key" className="h-2.5 w-2.5 text-warn"  />
+                      </span>
                     )}
-                    {c.dataType && <span className="max-w-[88px] shrink-0 truncate rounded bg-background/70 px-1 py-px text-[9px] font-normal leading-none tracking-wide text-muted-foreground">{c.dataType}</span>}
-                    {isSorted && <span className="shrink-0 text-2xs">{sort?.dir === 'asc' ? '▲' : '▼'}</span>}
+                    {c.dataType && <span className={`max-w-[88px] shrink-0 truncate rounded border px-1 py-px text-[9px] font-medium leading-none tracking-wide ${typeTagTone(c.dataType)}`}>{c.dataType}</span>}
+                    {isSorted && <span className="shrink-0 text-accent">{sort?.dir === 'asc' ? '▲' : '▼'}</span>}
                   </span>
                   {comments?.[c.name] && (
-                    <span className="max-w-[200px] truncate text-2xs italic leading-none text-muted-foreground/70" title={comments[c.name]}>
+                    <span className="max-w-[200px] truncate text-2xs leading-none text-dim" title={comments[c.name]}>
                       {comments[c.name]}
                     </span>
                   )}
@@ -729,7 +752,7 @@ export function EditableGrid({
               </th>
             );
           })}
-          {rightPadCols > 0 && <th colSpan={rightPadCols} aria-hidden className="border-b border-r border-border bg-muted p-0" />}
+          {rightPadCols > 0 && <th colSpan={rightPadCols} aria-hidden className="border-b border-r border-line bg-panel2 p-0" />}
         </tr>
       </thead>
       <tbody>
@@ -747,9 +770,9 @@ export function EditableGrid({
             const i = item.i;
             const nr = newRows[i];
             return (
-              <tr key={`n${i}`} className="bg-success/10">
+              <tr key={`n${i}`} className="bg-ok/[0.09]">
                 <td
-                  className="border-b border-r border-border bg-muted px-1 py-[6px] text-right text-success"
+                  className="border-b border-r border-line bg-ok/10 px-1 py-[6px] text-right font-mono text-2xs font-semibold tabular-nums text-ok"
                   title="新增行（右键：粘贴/删除）"
                   onContextMenu={(e) => {
                     e.preventDefault();
@@ -759,11 +782,11 @@ export function EditableGrid({
                 >
                   +{i + 1}
                 </td>
-                {leftPadCols > 0 && <td colSpan={leftPadCols} aria-hidden className="border-b border-border p-0" />}
+                {leftPadCols > 0 && <td colSpan={leftPadCols} aria-hidden className="border-b border-line p-0" />}
                 {visCols.map((c) => (
                   <td
                     key={c.name}
-                    className="border-b border-border border-r border-border/55 px-2.5 py-[6px]"
+                    className="border-b border-line border-r border-line/50 px-2.5 py-[6px]"
                     onContextMenu={(e) => {
                       // 输入框内原生右键（系统剪贴板菜单）保留；其余区域弹自定义菜单
                       if ((e.target as HTMLElement).tagName === 'INPUT' && window.getSelection()?.toString()) return;
@@ -789,7 +812,7 @@ export function EditableGrid({
                     )}
                   </td>
                 ))}
-                {rightPadCols > 0 && <td colSpan={rightPadCols} aria-hidden className="border-b border-border p-0" />}
+                {rightPadCols > 0 && <td colSpan={rightPadCols} aria-hidden className="border-b border-line p-0" />}
               </tr>
             );
           }
@@ -831,8 +854,16 @@ export function EditableGrid({
 
         {displayRows.length === 0 && newRows.length === 0 && (
           <tr>
-            <td colSpan={columns.length + 1} className="px-3 py-6 text-center text-muted-foreground">
-              无数据
+            <td colSpan={columns.length + 1} className="p-0">
+              <div className="flex h-[320px] flex-col items-center justify-center gap-3">
+                <span className="flex h-14 w-14 items-center justify-center rounded-2xl border border-border/70 bg-muted/30">
+                  <Icon name="database" className="h-7 w-7 text-muted-foreground/40" strokeWidth={1.4}  />
+                </span>
+                <div className="text-center">
+                  <div className="text-[length:calc(var(--pref-fs)*1.05)] font-medium text-muted-foreground">暂无数据</div>
+                  <div className="mt-1 text-2xs text-muted-foreground/70">该表没有符合条件的记录，可清除筛选条件或点击「刷新」重试</div>
+                </div>
+              </div>
             </td>
           </tr>
         )}

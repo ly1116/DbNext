@@ -47,7 +47,25 @@ export function detectDangerousSql(sql: string, environment: string): DangerousS
 export function parseDangerousSqlError(err: unknown): DangerousSqlInfo | null {
   if (!err || typeof err !== 'object') return null;
   const code = (err as { code?: unknown }).code;
-  if (code !== DANGEROUS_SQL_CODE) return null;
-  const info = (err as { details?: unknown }).details;
-  return info && typeof info === 'object' ? (info as DangerousSqlInfo) : null;
+  const rawInfo = (err as { details?: unknown }).details;
+  // 正常路径：自定义属性 code/details 跨 IPC 保留
+  if (code === DANGEROUS_SQL_CODE && rawInfo && typeof rawInfo === 'object') {
+    return rawInfo as DangerousSqlInfo;
+  }
+  // 兜底路径：Electron IPC 传 Error 时自定义属性 code/details 会丢失，只剩 message。
+  // 主进程抛出的文案固定为「危险操作需确认：XXX 语句」，据此识别，避免二次确认框不弹、
+  // 用户卡在错误态无「确定」可点。sql/environment 尽力从残留 details 还原，缺失则留空。
+  const message = (err as { message?: unknown }).message;
+  if (typeof message === 'string') {
+    const m = message.match(/危险操作需确认[：:]\s*(DROP|TRUNCATE|DELETE|UPDATE|MERGE)\s*语句/);
+    if (m) {
+      const partial = rawInfo && typeof rawInfo === 'object' ? (rawInfo as Partial<DangerousSqlInfo>) : {};
+      return {
+        sql: partial.sql ?? '',
+        kind: m[1].toUpperCase() as DangerousSqlInfo['kind'],
+        environment: partial.environment ?? '',
+      };
+    }
+  }
+  return null;
 }

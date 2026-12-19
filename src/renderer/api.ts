@@ -234,7 +234,11 @@ function withDangerousGuard(base: DataroostApi): DataroostApi {
       return await base.runSql(connectionId, sql, db, confirmed);
     } catch (e) {
       const info = parseDangerousSqlError(e);
-      if (info && !confirmed) return confirmDangerous(info, () => base.runSql(connectionId, sql, db, true)) as Promise<QueryResult>;
+      // details 跨 IPC 丢失时 sql 为空，用本次调用实参补回，保证确认框能显示具体语句
+      if (info && !confirmed) {
+        const full = { ...info, sql: info.sql || sql };
+        return confirmDangerous(full, () => base.runSql(connectionId, sql, db, true)) as Promise<QueryResult>;
+      }
       throw e;
     }
   };
@@ -243,7 +247,10 @@ function withDangerousGuard(base: DataroostApi): DataroostApi {
       return await base.runScript(connectionId, script, db, confirmed);
     } catch (e) {
       const info = parseDangerousSqlError(e);
-      if (info && !confirmed) return confirmDangerous(info, () => base.runScript(connectionId, script, db, true)) as Promise<ScriptResult>;
+      if (info && !confirmed) {
+        const full = { ...info, sql: info.sql || script };
+        return confirmDangerous(full, () => base.runScript(connectionId, script, db, true)) as Promise<ScriptResult>;
+      }
       throw e;
     }
   };
