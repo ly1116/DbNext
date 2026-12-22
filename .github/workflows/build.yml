@@ -84,13 +84,15 @@ jobs:
           fi
 
       - name: Repackage DMG after signing
-        # 签名后重新生成 DMG，保证 DMG 内的 app 带 ad-hoc 签名
+        # 签名后重新生成 DMG，保证 DMG 内的 app 带 ad-hoc 签名；
+        # Tauri v2 默认 DMG 名不含版本号（DataRoost_arm64.dmg），这里显式补上版本。
         run: |
           OUT="src-tauri/target/${{ matrix.target }}/release/bundle/macos"
-          DMG=$(ls "$OUT"/*.dmg 2>/dev/null | head -1)
+          VERSION=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          DMG="$OUT/DataRoost_${VERSION}_${{ matrix.arch_label }}.dmg"
           rm -f "$OUT"/*.dmg
-          hdiutil create -volname DataRoost -srcfolder "$OUT/DataRoost.app" -ov -format UDZO "${DMG:-$OUT/DataRoost_${{ matrix.arch_label }}.dmg}"
-          echo "repackaged: $(ls "$OUT"/*.dmg)"
+          hdiutil create -volname DataRoost -srcfolder "$OUT/DataRoost.app" -ov -format UDZO "$DMG"
+          echo "repackaged: $DMG"
 
       - name: Upload macOS DMG to Release
         uses: softprops/action-gh-release@v2
@@ -139,6 +141,17 @@ jobs:
 
       - name: Build Tauri bundle
         run: npx tauri build --target x86_64-pc-windows-msvc
+
+      - name: Normalize Windows installer name
+        # 与各平台统一为 DataRoost_<version>_<arch>.<ext>
+        run: |
+          OUT="src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis"
+          VERSION=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          EXE=$(ls "$OUT"/*.exe 2>/dev/null | head -1)
+          if [ -z "$EXE" ]; then echo "NSIS installer not found in $OUT" && exit 1; fi
+          TARGET="$OUT/DataRoost_${VERSION}_x64.exe"
+          if [ "$EXE" != "$TARGET" ]; then mv "$EXE" "$TARGET"; fi
+          echo "installer: $TARGET"
 
       - name: Upload Windows installer to Release
         uses: softprops/action-gh-release@v2

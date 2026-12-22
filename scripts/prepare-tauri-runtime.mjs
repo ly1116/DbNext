@@ -11,18 +11,40 @@
  *   runtime/node_modules/        生产依赖闭包（~12MB，剔除 .node 原生扩展）
  *
  * 用法：
- *   node scripts/prepare-tauri-runtime.mjs <target>
+ *   node scripts/prepare-tauri-runtime.mjs <target> [--local-node]
  *   target ∈ darwin-arm64 | darwin-x64 | win32-x64 | linux-x64
  *
+ * CI 优化（2026-12-22）：
+ * - CI 环境（CI=true）直接复用 setup-node 已安装的 Node（process.execPath），
+ *   跳过 nodejs.org 下载与 zip 解压，彻底规避 Windows 上 Expand-Archive /
+ *   CDN 下载不稳定的问题，同时每个 stage 打印检查点日志便于定位。
+ * - 依赖复制改为手写递归（跳过 symlink、兼容只读属性），规避 Windows
+ *   fs.cpSync 在 node_modules 上的 EPERM / 长路径问题。
+ *
  * 设计取舍：
- * - 用 Node 官方 dist 下载，版本固定（NODE_VERSION），避免漂移。
+ * - 本地验证仍走 Node 官方 dist 下载，版本固定（NODE_VERSION），避免漂移。
  * - build:sidecar 用 packages:external 策略，运行时从 runtime/node_modules 解析。
  * - oracledb 走 thin mode（纯 JS），故剔除 *.node 原生扩展不影响功能。
  *
  * @since 3.0.0
  */
 import { spawnSync } from 'node:child_process';
-import { createWriteStream, existsSync, mkdirSync, readFileSync, rmSync, cpSync, readdirSync, statSync } from 'node:fs';
+import {
+  closeSync,
+  copyFileSync,
+  cpSync,
+  chmodSync,
+  createWriteStream,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  readSync,
+  rmSync,
+  statSync,
+} from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { pipeline } from 'node:stream/promises';
@@ -54,6 +76,7 @@ if (!target || !TARGETS[target]) {
   process.exit(1);
 }
 
+const USE_CI_NODE = process.env.CI === 'true' || process.argv.includes('--local-node');
 const spec = TARGETS[target];
 const url = `https://nodejs.org/dist/${NODE_VERSION}/${spec.pkg}.${spec.ext}`;
 const tmpRoot = resolve(ROOT, '.runtime-tmp');
@@ -61,33 +84,60 @@ const archive = join(tmpRoot, `${spec.pkg}.${spec.ext}`);
 
 function run(cmd, args) {
   const r = spawnSync(cmd, args, { stdio: 'inherit', cwd: ROOT });
+  if (r.error) throw new Error(`${cmd} 执行失败: ${r.error.message}`);
   if (r.status !== 0) throw new Error(`${cmd} ${args.join(' ')} 失败 (exit ${r.status})`);
 }
 
 async function download() {
-  console.log(`[prepare] 下载 Node 运行时: ${url}`);
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`下载失败: HTTP ${res.status}`);
-  mkdirSync(dirname(archive), { recursive: true });
-  await pipeline(Readable.fromWeb(res.body), createWriteStream(archive));
-  const size = statSync(archive).size;
-  console.log(`[prepare] 下载完成: ${(size / 1024 / 1024).toFixed(1)} MB`);
-  // 校验文件头，防止 CDN 偶发返回 HTML 错误页却被当成正常包（解压时报莫名的 gzip/tar 错误）
   const MAGIC = { 'tar.gz': [0x1f, 0x8b], 'tar.xz': [0xfd, 0x37, 0x7a, 0x58, 0x5a, 0x00], 'zip': [0x50, 0x4b] };
-  const head = readFileSync(archive).subarray(0, 8);
-  const expect = MAGIC[spec.ext];
-  if (!expect?.every((b, i) => head[i] === b)) {
-    throw new Error(`下载内容不是有效的 ${spec.ext}（文件头异常，疑似 CDN 返回错误页）: ${archive}`);
+  let lastErr;
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      console.log(`[prepare] 下载 Node 运行时 (${attempt}/3): ${url}`);
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      mkdirSync(dirname(archive), { recursive: true });
+      await pipeline(Readable.fromWeb(res.body), createWriteStream(archive));
+      const size = statSync(archive).size;
+      console.log(`[prepare] 下载完成: ${(size / 1024 / 1024).toFixed(1)} MB`);
+      // 校验文件头，防止 CDN 偶发返回 HTML 错误页却被当成正常包（解压时报莫名的 gzip/tar 错误）
+      const fd = openSyncRead(archive);
+      const head = Buffer.alloc(8);
+      try {
+        readSyncFd(fd, head);
+      } finally {
+        closeSyncFd(fd);
+      }
+      const expect = MAGIC[spec.ext];
+      if (!expect?.every((b, i) => head[i] === b)) {
+        throw new Error(`下载内容不是有效的 ${spec.ext}（文件头异常，疑似 CDN 返回错误页）: ${archive}`);
+      }
+      return;
+    } catch (err) {
+      lastErr = err;
+      console.warn(`[prepare] 下载失败: ${err.message}`);
+      rmSync(archive, { force: true });
+    }
   }
+  throw new Error(`Node 运行时下载 3 次均失败: ${lastErr?.message}`);
 }
 
-/** Windows: 用 PowerShell Expand-Archive 解压 zip，避免依赖未预装的 unzip */
+// 仅读取文件头 8 字节，避免把整个 30MB 归档读进内存
+function openSyncRead(p) { return openSync(p, 'r'); }
+function readSyncFd(fd, buf) { readSync(fd, buf, 0, 8, 0); }
+function closeSyncFd(fd) { closeSync(fd); }
+
+/** Windows: 优先用系统自带 bsdtar（支持 zip），失败再回退 PowerShell Expand-Archive */
 function extractZip(zipPath, outDir) {
+  const tar = spawnSync('tar', ['-xf', zipPath, '-C', outDir], { stdio: 'inherit', cwd: ROOT });
+  if (tar.status === 0) return;
+  console.warn('[prepare] tar 解压 zip 失败，回退 PowerShell Expand-Archive...');
   const ps = [
     '-NoProfile', '-Command',
-    `Expand-Archive -LiteralPath '${zipPath}' -DestinationPath '${outDir}' -Force`,
+    `Expand-Archive -LiteralPath "${zipPath}" -DestinationPath "${outDir}" -Force`,
   ];
-  const r = spawnSync('powershell', ps, { stdio: 'inherit', cwd: ROOT });
+  const r = spawnSync('powershell.exe', ps, { stdio: 'inherit', cwd: ROOT });
+  if (r.error) throw new Error(`Expand-Archive 执行失败: ${r.error.message}`);
   if (r.status !== 0) throw new Error(`Expand-Archive 失败 (exit ${r.status})`);
 }
 
@@ -96,21 +146,24 @@ function extractNode() {
   rmSync(join(tmpRoot, 'extract'), { recursive: true, force: true });
   mkdirSync(join(tmpRoot, 'extract'), { recursive: true });
   if (spec.ext === 'zip') {
-    // 用 Windows 自带的 PowerShell 解压，不依赖第三方 unzip
     extractZip(archive, join(tmpRoot, 'extract'));
   } else {
     // tar 的解压 flag 必须与下载文件的压缩格式一致：
     //   tar.gz -> -xzf (gzip)   tar.xz -> -xJf (xz)
-    // 之前统一用 -xzf 解 xz 包，导致 CI 上 "gzip: stdin: not in gzip format"。
     const flag = spec.ext === 'tar.xz' ? '-xJf' : '-xzf';
     run('tar', [flag, archive, '-C', join(tmpRoot, 'extract')]);
   }
   const src = join(tmpRoot, 'extract', spec.pkg, spec.bin);
   if (!existsSync(src)) throw new Error(`解压后找不到 Node 二进制: ${src}`);
+  return src;
+}
+
+function installNodeBinary(src) {
   mkdirSync(RUNTIME, { recursive: true });
   const dst = join(RUNTIME, spec.out);
+  rmSync(dst, { force: true });
   cpSync(src, dst);
-  if (target !== 'win32-x64') run('chmod', ['+x', dst]);
+  if (target !== 'win32-x64') chmodSync(dst, 0o755);
   console.log(`[prepare] Node 二进制就绪: ${dst}`);
 }
 
@@ -129,6 +182,32 @@ function collectDeps() {
   return seen;
 }
 
+/** 兼容 Windows 的递归复制：跳过 symlink，遇到只读文件先 chmod 再复制 */
+function copyTree(src, dst) {
+  const st = lstatSync(src);
+  if (st.isSymbolicLink()) return;
+  if (st.isDirectory()) {
+    mkdirSync(dst, { recursive: true });
+    for (const name of readdirSync(src)) {
+      if (name === '.bin') continue;
+      copyTree(join(src, name), join(dst, name));
+    }
+    return;
+  }
+  if (!st.isFile()) return;
+  mkdirSync(dirname(dst), { recursive: true });
+  try {
+    copyFileSync(src, dst);
+  } catch (err) {
+    if (err.code === 'EPERM' || err.code === 'EACCES') {
+      chmodSync(src, 0o644);
+      copyFileSync(src, dst);
+    } else {
+      throw err;
+    }
+  }
+}
+
 function copyDeps() {
   console.log(`[prepare] 复制生产依赖闭包...`);
   const dstModules = join(RUNTIME, 'node_modules');
@@ -137,10 +216,8 @@ function copyDeps() {
   const deps = collectDeps();
   for (const name of deps) {
     const src = join(ROOT, 'node_modules', name);
-    const dst = join(dstModules, name);
     if (!existsSync(src)) continue;
-    mkdirSync(dirname(dst), { recursive: true });
-    cpSync(src, dst, { recursive: true });
+    copyTree(src, join(dstModules, name));
   }
   console.log(`[prepare] 依赖就绪: ${deps.size} 个包`);
 }
@@ -153,9 +230,19 @@ function copySidecar() {
 }
 
 async function main() {
+  console.log(`[prepare] 开始准备运行时: target=${target}, CI=${USE_CI_NODE ? '自带 Node' : '下载 Node'}`);
   rmSync(RUNTIME, { recursive: true, force: true });
-  await download();
-  extractNode();
+  if (USE_CI_NODE) {
+    const major = Number(process.versions.node.split('.')[0]);
+    if (major !== 20) {
+      console.warn(`[prepare] CI Node 主版本为 ${major}（期望 20），仍继续使用`);
+    }
+    console.log(`[prepare] 复用当前 Node: ${process.execPath} (${process.version})`);
+    installNodeBinary(process.execPath);
+  } else {
+    await download();
+    installNodeBinary(extractNode());
+  }
   copyDeps();
   copySidecar();
   rmSync(tmpRoot, { recursive: true, force: true });
