@@ -145,11 +145,14 @@ jobs:
       - name: Normalize Windows installer name
         # 与各平台统一为 DataRoost_<version>_<arch>.<ext>
         run: |
-          OUT="src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis"
+          OUT="src-tauri/target/x86_64-pc-windows-msvc/release/bundle"
           VERSION=$(node -p "require('./src-tauri/tauri.conf.json').version")
-          EXE=$(ls "$OUT"/*.exe 2>/dev/null | head -1)
+          echo "bundle files:"
+          find "$OUT" -maxdepth 3 -type f
+          EXE=$(find "$OUT" -type f -name '*.exe' -print -quit)
           if [ -z "$EXE" ]; then echo "NSIS installer not found in $OUT" && exit 1; fi
-          TARGET="$OUT/DataRoost_${VERSION}_x64.exe"
+          mkdir -p "$OUT/nsis"
+          TARGET="$OUT/nsis/DataRoost_${VERSION}_x64.exe"
           if [ "$EXE" != "$TARGET" ]; then mv "$EXE" "$TARGET"; fi
           echo "installer: $TARGET"
 
